@@ -55,6 +55,9 @@ live_app/storage/logs/login_attempts.json
 *.sql
 !setup.sql
 
+# --- Lane Counter ---
+lane_counter/
+
 # --- Temporäre Uploads ---
 tmp_uploads/
 live_app/tmp_uploads/
@@ -87,6 +90,10 @@ env/
 *.swo
 .DS_Store
 Thumbs.db
+
+# --- Interne Arbeits- und Analyseartefakte (nicht versionieren) ---
+.trae/
+_audit_export/
 
 # --- Release / Build-Artefakte ---
 *.zip
