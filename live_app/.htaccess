@@ -1,0 +1,15 @@
+AddDefaultCharset UTF-8
+AddCharset UTF-8 .css .js .json .svg .txt .html
+
+# @doc-note Defense-in-Depth: private Anwendung, kein Verzeichnislisting und keine MultiViews (SEC-05).
+Options -Indexes -MultiViews
+
+<IfModule mod_authz_core.c>
+    Require all denied
+</IfModule>
+<IfModule !mod_authz_core.c>
+    <IfModule mod_access_compat.c>
+        Order deny,allow
+        Deny from all
+    </IfModule>
+</IfModule>

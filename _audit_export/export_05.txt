@@ -1,0 +1,2715 @@
+================================================================================
+FILE: live_app/includes/functions.php (224 Zeilen)
+================================================================================
+   1 | <?php
+   2 | /**
+   3 |  * @doc-file
+   4 |  * @doc-id live_app.includes.functions
+   5 |  * @doc-kind shared-library
+   6 |  * @doc-purpose Bietet zentrale Hilfsfunktionen fuer Sicherheit, Authentifizierung, Registrierung, Teams, Analytics und Live-Auswertungen.
+   7 |  * @doc-entry Wird von privaten PHP-Seiten und APIs eingebunden.
+   8 |  * @doc-input PDO, Session, Umgebungswerte und Rohdaten aus der gemeinsamen Datenbank.
+   9 |  * @doc-output Wiederverwendbare Fach- und Infrastruktur-Funktionen.
+  10 |  * @doc-side-effects Liest Session und Umgebungswerte, erzeugt Tokens, sendet Requests und berechnet Auswertungen.
+  11 |  */
+  12 | declare(strict_types=1);
+  13 | 
+  14 | // @doc-section session-bootstrap-delegation
+  15 | // @doc-purpose Diese Bibliothek startet bewusst keine eigene Session und definiert keine Session-Helfer.
+  16 | // @doc-note Die Funktionen app_session_configured_path(), app_session_ensure_storage_dir(),
+  17 | //           app_session_bootstrap_path(), safe_substr() sowie der Session-Start werden ausschliesslich in
+  18 | //           includes/db_connect.php bereitgestellt (Single Source of Truth).
+  19 | // @doc-note Reihenfolge: includes/db_connect.php wird vor includes/functions.php eingebunden. Diese Datei
+  20 | //           bleibt auch isoliert ladbar, da sie beim Laden weder eine Session startet noch eine der
+  21 | //           delegierten Funktionen aufruft und db_connect.php nur zur Laufzeit benoetigt.
+  22 | // @doc-note Der multibyte-sichere Kurzhelfer safe_substr() wird von dieser Bibliothek intern genutzt und
+  23 | //           muss daher zur Laufzeit durch includes/db_connect.php bereitgestellt sein.
+  24 | // @doc-input Keine.
+  25 | // @doc-output Keine.
+  26 | 
+  27 | // @doc-note ARCH-08: Zentrale Veranstaltungs-Konfiguration (EVENT_NAME, ORG_NAME, POOL_LENGTH_M, LANE_COUNT)
+  28 | //           wird hier sichergestellt, damit auch Seiten, die nur functions.php einbinden (z. B. impressum.php),
+  29 | //           die Konstanten zur Verfuegung haben. db_connect.php laedt dieselbe Datei bereits per require_once.
+  30 | require_once __DIR__ . '/../config/event.php';
+  31 | 
+  32 | // @doc-section session-and-auth-bootstrap
+  33 | // @doc-purpose Kapselt Session-Schutz, CSRF-Helfer und die grundlegende Login-Verwaltung.
+  34 | /**
+  35 |  * @doc-function live_app.includes.functions.escape
+  36 |  * @doc-purpose Wandelt einen Wert HTML-sicher fuer die Ausgabe um.
+  37 |  * @doc-param string|null $value Rohwert.
+  38 |  * @doc-return string HTML-escaped Wert.
+  39 |  * @doc-note SEC-17: Zentrale HTML-Ausgabe mit ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML5. ENT_SUBSTITUTE
+  40 |  *           ersetzt ungueltige Sequenzen statt einen Leerstring zu liefern; ENT_HTML5 deckt moderne
+  41 |  *           Entitaeten ab. export_html()/tf_escape()/json_live_html() delegieren hierher.
+  42 |  *
+  43 |  * @param string|null $value Rohwert.
+  44 |  * @return string HTML-escaped Wert.
+  45 |  */
+  46 | function escape(?string $value): string
+  47 | {
+  48 |     return htmlspecialchars((string)($value ?? ''), ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML5, 'UTF-8');
+  49 | }
+  50 | 
+  51 | /**
+  52 |  * @doc-function live_app.includes.functions.db_escape_like
+  53 |  * @doc-purpose Entschaerft einen Suchbegriff fuer die Verwendung in einem SQL-LIKE-Muster.
+  54 |  * @doc-param string $value Roher Suchbegriff.
+  55 |  * @doc-return string Wert, in dem die Jokerzeichen % und _ sowie der Escape-Backslash maskiert sind.
+  56 |  * @doc-note SEC-14: Maskiert % und _ mit Backslash. MySQL nutzt den Backslash als Standard-Escape fuer LIKE,
+  57 |  *           daher erweitert eine Nutzereingabe wie "%" das Suchmuster nicht mehr. Werte bleiben parametrisiert.
+  58 |  *
+  59 |  * @param string $value Roher Suchbegriff.
+  60 |  * @return string Maskierter Suchbegriff.
+  61 |  */
+  62 | function db_escape_like(string $value): string
+  63 | {
+  64 |     return str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $value);
+  65 | }
+  66 | 
+  67 | // @doc-section asset-helpers
+  68 | // @doc-purpose Sucht gemeinsame Frontend-Assets robust in privaten und oeffentlichen Projektpfaden und liefert eine stabile Versionskennung.
+  69 | /**
+  70 |  * @doc-function live_app.includes.functions.app_asset_candidate_paths
+  71 |  * @doc-purpose Liefert die moeglichen absoluten Dateipfade fuer ein relatives Frontend-Asset.
+  72 |  * @doc-param string $relativePath Relativer Asset-Pfad ab dem App-Verzeichnis.
+  73 |  * @doc-return array Liste der Kandidatenpfade in Prioritaetsreihenfolge (live_web, danach App-Verzeichnis).
+  74 |  * @doc-note ARCH-07: Single Source of Truth fuer Frontend-Assets ist live_web/. Der Pfad unterhalb von
+  75 |  *           live_app/ (Duplikat) wird nur noch als letzter Ausweichkandidat geprueft, falls das Asset in
+  76 |  *           einer aelteren Deployment-Variante ausschliesslich dort liegt.
+  77 |  *
+  78 |  * @param string $relativePath Relativer Asset-Pfad ab dem App-Verzeichnis.
+  79 |  * @return array Liste der Kandidatenpfade in Prioritaetsreihenfolge (live_web, danach App-Verzeichnis).
+  80 |  */
+  81 | function app_asset_candidate_paths(string $relativePath): array
+  82 | {
+  83 |     $normalized = ltrim(str_replace(['\\', '/'], DIRECTORY_SEPARATOR, $relativePath), DIRECTORY_SEPARATOR);
+  84 |     $appRoot = dirname(__DIR__);
+  85 |     $projectRoot = dirname($appRoot);
+  86 | 
+  87 |     return [
+  88 |         $projectRoot . DIRECTORY_SEPARATOR . 'live_web' . DIRECTORY_SEPARATOR . $normalized,
+  89 |         $appRoot . DIRECTORY_SEPARATOR . $normalized,
+  90 |     ];
+  91 | }
+  92 | 
+  93 | /**
+  94 |  * @doc-function live_app.includes.functions.app_asset_real_path
+  95 |  * @doc-purpose Ermittelt den ersten tatsaechlich vorhandenen Dateipfad eines Frontend-Assets.
+  96 |  * @doc-param string $relativePath Relativer Asset-Pfad ab dem App-Verzeichnis.
+  97 |  * @doc-return string|null Erster existierender Pfad oder null, wenn kein Kandidat existiert.
+  98 |  *
+  99 |  * @param string $relativePath Relativer Asset-Pfad ab dem App-Verzeichnis.
+ 100 |  * @return string|null Erster existierender Pfad oder null, wenn kein Kandidat existiert.
+ 101 |  */
+ 102 | function app_asset_real_path(string $relativePath): ?string
+ 103 | {
+ 104 |     foreach (app_asset_candidate_paths($relativePath) as $candidate) {
+ 105 |         if (is_file($candidate)) {
+ 106 |             return $candidate;
+ 107 |         }
+ 108 |     }
+ 109 | 
+ 110 |     return null;
+ 111 | }
+ 112 | 
+ 113 | /**
+ 114 |  * @doc-function live_app.includes.functions.app_asset_version
+ 115 |  * @doc-purpose Erzeugt eine cachebare Versionskennung aus dem Aenderungszeitpunkt eines Assets.
+ 116 |  * @doc-param string $relativePath Relativer Asset-Pfad ab dem App-Verzeichnis.
+ 117 |  * @doc-return string Versionskennung (Zeitstempel, 'present' oder 'missing').
+ 118 |  *
+ 119 |  * @param string $relativePath Relativer Asset-Pfad ab dem App-Verzeichnis.
+ 120 |  * @return string Versionskennung (Zeitstempel, 'present' oder 'missing').
+ 121 |  */
+ 122 | function app_asset_version(string $relativePath): string
+ 123 | {
+ 124 |     $realPath = app_asset_real_path($relativePath);
+ 125 |     if ($realPath === null) {
+ 126 |         return 'missing';
+ 127 |     }
+ 128 | 
+ 129 |     $mtime = @filemtime($realPath);
+ 130 |     if ($mtime === false) {
+ 131 |         return 'present';
+ 132 |     }
+ 133 | 
+ 134 |     return (string)((int)$mtime);
+ 135 | }
+ 136 | 
+ 137 | // @doc-section module-delegation
+ 138 | // @doc-purpose Die ehemalige Monolithdatei ist in Themenmodule aufgeteilt (ARCH-01). Sie werden hier
+ 139 | //             gebuendelt eingebunden, damit bestehende require-Aufrufe von functions.php unveraendert bleiben.
+ 140 | require_once __DIR__ . '/auth.php';
+ 141 | require_once __DIR__ . '/webauthn.php';
+ 142 | require_once __DIR__ . '/registration.php';
+ 143 | require_once __DIR__ . '/live_analytics.php';
+ 144 | 
+ 145 | // @doc-section bug-report
+ 146 | // @doc-purpose Stellt einen auf jeder Seite sichtbaren Melde-Button bereit, ueber den Tester dem Entwickler
+ 147 | //             mit einem Klick eine vorbereitete Bug-Report-E-Mail senden koennen.
+ 148 | // @doc-note TEMPORAER (nur Testphase): Zum Entfernen diesen gesamten @doc-section bis Dateiende loeschen
+ 149 | //           und alle Aufrufe von bug_report_fab() in den Seiten entfernen.
+ 150 | // @doc-note SEC-16: Der Button ist Opt-in und nur im Entwicklungsmodus sichtbar. Er wird ausschliesslich
+ 151 | //           ausgegeben, wenn BUG_REPORT_ENABLED explizit auf 1/true/yes/on gesetzt ist und APP_ENV auf
+ 152 | //           development/dev/local steht. Empfaenger ist per BUG_REPORT_EMAIL aenderbar.
+ 153 | /**
+ 154 |  * @doc-function live_app.includes.functions.bug_report_fab
+ 155 |  * @doc-purpose Liefert das Markup eines schwebenden Melde-Buttons mit vorbereitetem mailto-Link zum Bug-Report.
+ 156 |  * @doc-return string Fertiges HTML (Stylesheet-Link und Anker) oder leerer String, wenn deaktiviert oder in einem eingebetteten Frame.
+ 157 |  * @doc-note Der Mailtext enthaelt die aufgerufene Seite, Uhrzeit und Browserkennung als Kontext,
+ 158 |  *           damit der Entwickler den Fehlerort schneller findet.
+ 159 |  * @doc-note In eingebetteten Frames (z. B. Admin-Inhalts-Iframe) wird bewusst nichts ausgegeben,
+ 160 |  *           damit die Melde-Moeglichkeit pro Seite nur einmal erscheint.
+ 161 |  *
+ 162 |  * @return string Fertiges HTML (Stylesheet-Link und Anker) oder leerer String.
+ 163 |  */
+ 164 | function bug_report_fab(): string
+ 165 | {
+ 166 |     // @doc-note Empfaenger: per Umgebungsvariable ueberschreibbar, Vorbelegung ist die Bug-Report-Adresse des Entwicklers.
+ 167 |     $defaultEmail = 'bugreport@dlrg.corbinianschuessler.de';
+ 168 | 
+ 169 |     // @doc-note SEC-16: Opt-in (explizit aktiv) und Dev-only. Ohne gesetztes Flag oder ausserhalb der
+ 170 |     //           Entwicklungsumgebung wird nichts ausgegeben, damit der Melde-Button nie in Produktion erscheint.
+ 171 |     $enabledRaw = getenv('BUG_REPORT_ENABLED');
+ 172 |     if ($enabledRaw === false) {
+ 173 |         $enabledRaw = $_ENV['BUG_REPORT_ENABLED'] ?? '';
+ 174 |     }
+ 175 |     $enabled = strtolower(trim((string)$enabledRaw));
+ 176 |     if (!in_array($enabled, ['1', 'true', 'yes', 'on'], true)) {
+ 177 |         return '';
+ 178 |     }
+ 179 |     $envRaw = getenv('APP_ENV');
+ 180 |     if ($envRaw === false) {
+ 181 |         $envRaw = $_ENV['APP_ENV'] ?? 'production';
+ 182 |     }
+ 183 |     if (!in_array(strtolower(trim((string)$envRaw)), ['development', 'dev', 'local'], true)) {
+ 184 |         return '';
+ 185 |     }
+ 186 | 
+ 187 |     $email = trim((string)(getenv('BUG_REPORT_EMAIL') ?: $defaultEmail));
+ 188 |     if ($email === '' || strpos($email, '@') === false) {
+ 189 |         return '';
+ 190 |     }
+ 191 | 
+ 192 |     // @doc-note Kein Button in eingebetteten Frames, damit er pro Seite nur einmal erscheint.
+ 193 |     if (strtolower((string)($_SERVER['HTTP_SEC_FETCH_DEST'] ?? '')) === 'iframe') {
+ 194 |         return '';
+ 195 |     }
+ 196 | 
+ 197 |     // @doc-note SEC-08: Basis-URL stammt aus APP_ORIGIN statt aus dem (faelschbaren) Host-Header; die Query
+ 198 |     //           der aufgerufenen Seite wird entfernt, damit keine Parameter in den Mailtext gelangen.
+ 199 |     $origin = webauthn_expected_origin();
+ 200 |     $host = $origin !== '' ? (string)(parse_url($origin, PHP_URL_HOST) ?: '') : '';
+ 201 |     $requestPath = (string)parse_url((string)($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH);
+ 202 |     $pageUrl = $origin !== '' ? $origin . $requestPath : $requestPath;
+ 203 | 
+ 204 |     $subject = 'Bug-Report 24h-Schwimmen' . ($host !== '' ? ' (' . $host . ')' : '');
+ 205 |     $body = "Beschreibung des Fehlers:\n\n\n---\nSeite: " . $pageUrl
+ 206 |         . "\nZeitpunkt: " . date('d.m.Y H:i:s')
+ 207 |         . "\nBrowser: " . (string)($_SERVER['HTTP_USER_AGENT'] ?? '');
+ 208 |     $href = 'mailto:' . $email
+ 209 |         . '?subject=' . rawurlencode($subject)
+ 210 |         . '&body=' . rawurlencode($body);
+ 211 | 
+ 212 |     // @doc-note ARCH-01: Die Styles des Buttons liegen als eigenes Asset vor (live_web/assets/bug-report.css);
+ 213 |     //           hier wird nur noch ein <link> ausgegeben, damit die Seiten ohne Inline-<style> auskommen.
+ 214 |     // @doc-note Der Basis-Pfad wird aus dem aufgerufenen Skript abgeleitet und entfernt zugleich ein
+ 215 |     //           etwaiges /dashboard/-Segment, damit auch die Dashboard-Unterseiten den Webroot treffen.
+ 216 |     $scriptPath = str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? ''));
+ 217 |     $webBase = rtrim((string)preg_replace('#/(?:dashboard/)?[^/]+\.php$#', '', $scriptPath), '/');
+ 218 |     $cssHref = $webBase . '/assets/bug-report.css?v=' . rawurlencode(app_asset_version('assets/bug-report.css'));
+ 219 | 
+ 220 |     return '<link rel="stylesheet" href="' . escape($cssHref) . '">'
+ 221 |         . '<a class="bug-report-fab" href="' . escape($href) . '" title="Fehler an den Entwickler melden" rel="noopener">🐞 Bug melden</a>';
+ 222 | }
+ 223 | 
+ 224 | 
+
+================================================================================
+FILE: live_app/includes/lc_bridge.php (757 Zeilen)
+================================================================================
+   1 | <?php
+   2 | /**
+   3 |  * @doc-file
+   4 |  * @doc-id live_app.includes.lc_bridge
+   5 |  * @doc-kind library
+   6 |  * @doc-purpose Uebernimmt bezahlte Teilnehmer mit vergebener Startnummer aus der CheckDeck-Tabelle
+   7 |  *             teilnehmer in die LaneCounter-Tabelle schwimmer derselben Datenbank und kapselt den
+   8 |  *             gedrosselten Hintergrundlauf fuer Umgebungen ohne Cron.
+   9 |  * @doc-entry Wird von scripts/lc_bridge.php (CLI) und vom Bootstrap includes/db_connect.php genutzt.
+  10 |  * @doc-input Gemeinsame MySQL-Datenbank; Zugangsdaten ueber LC_DB_USER/LC_DB_PASS (auf dem Webspace identisch mit DB_USER/DB_PASS).
+  11 |  * @doc-output Statistikarray mit Kandidaten- und Aenderungszahl.
+  12 |  * @doc-side-effects Haelt die LaneCounter-Tabelle schwimmer mit den bezahlten Teilnehmern synchron, pflegt
+  13 |  *                  die Bindungstabelle lc_bindung (Nummer <-> Teilnehmer) und uebertraegt beim Freigeben einer
+  14 |  *                  Nummer deren Bahnenstand in teilnehmer.geschwommene_bahnen.
+  15 |  * @doc-note Bindungsverfahren: Wechselt der Teilnehmer einer Nummer, werden die Live-Felder der betroffenen
+  16 |  *           schwimmer-Zeile zurueckgesetzt, damit die Bahnen des Vorgaengers nie uebernommen werden.
+  17 |  *           Faellt eine Nummer aus dem Soll (Freigabe oder Zahlung entzogen), wird die Zeile entfernt.
+  18 |  *           Eine vorhandene schwimmer-Zeile ohne Bindungsnachweis (etwa vom Zaehler angelegt) wird
+  19 |  *           uebernommen und behaelt ihre Live-Felder.
+  20 |  * @doc-note Bahnen-Uebertrag: Beim Entfernen einer Nummer geht ihr bisheriger bahnanzahl-Stand an
+  21 |  *           teilnehmer.geschwommene_bahnen; bindet sich dieselbe Person an eine neue Nummer, startet diese
+  22 |  *           mit dem uebertragenen Stand. Der Rueckschreib laeuft ueber die CheckDeck-Verbindung (writebackPdo).
+  23 |  * @doc-note Zeitfenster-Bahnen (Urkundengrundlage): LaneCounter protokolliert jede Bahn mit Zeitstempel in
+  24 |  *           actions. Die Bruecke spiegelt diese ADD-Ereignisse dauerhaft und personenbezogen nach
+  25 |  *           bahn_ereignisse. Die Zuordnung zu den Zeitfenstern (lane_timeframes) berechnet CheckDeck beim
+  26 |  *           Anzeigen, die Zeitstempel werden dafuer von UTC in die Serverlokalzeit umgerechnet.
+  27 |  * @doc-note Spiegel-Reihenfolge: Ereignisse werden immer VOR dem Bindungsabgleich uebertragen, damit die
+  28 |  *           Bahnen einer Nummer noch ihrem bisherigen Inhaber zugeordnet werden, bevor die Nummer entfaellt
+  29 |  *           oder an einen anderen Teilnehmer wechselt. Das Wasserzeichen lc_bindung.letzte_action_id
+  30 |  *           verhindert, dass ein neuer Inhaber die Bahnen des Vorgaengers erbt.
+  31 |  * @doc-note Zugangsdaten: Die Bruecke liest ihre Verbindung aus LC_DB_USER/LC_DB_PASS. Auf dem
+  32 |  *           Strato-Webspace existiert pro Datenbank nur EIN Benutzer, daher tragen beide Variablenpaare
+  33 |  *           dieselben Werte; eine Rechte-Trennung ueber zwei DB-Benutzer gibt es nicht.
+  34 |  * @doc-note Ohne gesetzte LC_DB_USER/LC_DB_PASS ist die Bruecke inaktiv.
+  35 |  * @doc-note Der gedrosselte Lauf haelt Fehler bewusst zurueck und protokolliert sie, damit der
+  36 |  *           normale Seitenaufruf nicht beeintraechtigt wird.
+  37 |  */
+  38 | declare(strict_types=1);
+  39 | 
+  40 | if (!defined('LC_BRIDGE_INTERVAL_S')) {
+  41 |     define('LC_BRIDGE_INTERVAL_S', 60);
+  42 | }
+  43 | 
+  44 | if (!defined('LC_BRIDGE_TZ')) {
+  45 |     define('LC_BRIDGE_TZ', 'Europe/Berlin');
+  46 | }
+  47 | 
+  48 | /**
+  49 |  * @doc-function live_app.includes.lc_bridge.lc_bridge_env
+  50 |  * @doc-purpose Liest einen Konfigurationswert aus der Umgebung oder aus $_ENV.
+  51 |  * @doc-param string $key Schluesselname.
+  52 |  * @doc-return string|null Wert oder null, wenn nicht gesetzt bzw. leer.
+  53 |  *
+  54 |  * @param string $key Schluesselname.
+  55 |  * @return string|null Wert oder null, wenn nicht gesetzt bzw. leer.
+  56 |  */
+  57 | function lc_bridge_env(string $key): ?string
+  58 | {
+  59 |     $v = getenv($key);
+  60 |     if ($v !== false && $v !== '') {
+  61 |         return $v;
+  62 |     }
+  63 |     if (isset($_ENV[$key]) && $_ENV[$key] !== '') {
+  64 |         return (string)$_ENV[$key];
+  65 |     }
+  66 |     return null;
+  67 | }
+  68 | 
+  69 | /**
+  70 |  * @doc-function live_app.includes.lc_bridge.lc_bridge_configured
+  71 |  * @doc-purpose Prueft, ob alle fuer die Bruecke noetigen Zugangsdaten gesetzt sind.
+  72 |  * @doc-return bool true, wenn die Bruecke konfiguriert und damit aktiv ist.
+  73 |  *
+  74 |  * @return bool true, wenn die Bruecke konfiguriert und damit aktiv ist.
+  75 |  */
+  76 | function lc_bridge_configured(): bool
+  77 | {
+  78 |     return lc_bridge_env('DB_HOST') !== null
+  79 |         && lc_bridge_env('DB_NAME') !== null
+  80 |         && lc_bridge_env('LC_DB_USER') !== null
+  81 |         && lc_bridge_env('LC_DB_PASS') !== null;
+  82 | }
+  83 | 
+  84 | /**
+  85 |  * @doc-function live_app.includes.lc_bridge.lc_bridge_connect
+  86 |  * @doc-purpose Baut eine PDO-Verbindung mit den LaneCounter-Zugangsdaten auf.
+  87 |  * @doc-return PDO Verbindung zur gemeinsamen Datenbank.
+  88 |  * @doc-throws RuntimeException Wenn die Zugangsdaten unvollstaendig sind.
+  89 |  *
+  90 |  * @return PDO Verbindung zur gemeinsamen Datenbank.
+  91 |  */
+  92 | function lc_bridge_connect(): PDO
+  93 | {
+  94 |     if (!lc_bridge_configured()) {
+  95 |         throw new RuntimeException('LC-Bruecke ist nicht konfiguriert (DB_HOST/DB_NAME/LC_DB_USER/LC_DB_PASS).');
+  96 |     }
+  97 | 
+  98 |     $dsn = 'mysql:host=' . (string)lc_bridge_env('DB_HOST')
+  99 |         . ';dbname=' . (string)lc_bridge_env('DB_NAME')
+ 100 |         . ';charset=utf8mb4';
+ 101 | 
+ 102 |     return new PDO($dsn, (string)lc_bridge_env('LC_DB_USER'), (string)lc_bridge_env('LC_DB_PASS'), [
+ 103 |         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+ 104 |         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+ 105 |         PDO::ATTR_EMULATE_PREPARES => false,
+ 106 |         PDO::ATTR_TIMEOUT => 5,
+ 107 |     ]);
+ 108 | }
+ 109 | 
+ 110 | /**
+ 111 |  * @doc-function live_app.includes.lc_bridge.lc_bridge_table_exists
+ 112 |  * @doc-purpose Prueft, ob eine Tabelle in der verbundenen Datenbank existiert.
+ 113 |  * @doc-param PDO $pdo Aktive Datenbankverbindung.
+ 114 |  * @doc-param string $table Tabellenname.
+ 115 |  * @doc-return bool true, wenn die Tabelle vorhanden ist.
+ 116 |  *
+ 117 |  * @param PDO $pdo Aktive Datenbankverbindung.
+ 118 |  * @param string $table Tabellenname.
+ 119 |  * @return bool true, wenn die Tabelle vorhanden ist.
+ 120 |  */
+ 121 | function lc_bridge_table_exists(PDO $pdo, string $table): bool
+ 122 | {
+ 123 |     $stmt = $pdo->prepare('SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? LIMIT 1');
+ 124 |     $stmt->execute([$table]);
+ 125 |     return (bool)$stmt->fetchColumn();
+ 126 | }
+ 127 | 
+ 128 | /**
+ 129 |  * @doc-function live_app.includes.lc_bridge.lc_bridge_column_exists
+ 130 |  * @doc-purpose Prueft, ob eine Spalte in der verbundenen Datenbank existiert.
+ 131 |  * @doc-param PDO $pdo Aktive Datenbankverbindung.
+ 132 |  * @doc-param string $table Tabellenname.
+ 133 |  * @doc-param string $column Spaltenname.
+ 134 |  * @doc-return bool true, wenn die Spalte vorhanden ist.
+ 135 |  *
+ 136 |  * @param PDO $pdo Aktive Datenbankverbindung.
+ 137 |  * @param string $table Tabellenname.
+ 138 |  * @param string $column Spaltenname.
+ 139 |  * @return bool true, wenn die Spalte vorhanden ist.
+ 140 |  */
+ 141 | function lc_bridge_column_exists(PDO $pdo, string $table, string $column): bool
+ 142 | {
+ 143 |     $stmt = $pdo->prepare('SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ? LIMIT 1');
+ 144 |     $stmt->execute([$table, $column]);
+ 145 |     return (bool)$stmt->fetchColumn();
+ 146 | }
+ 147 | 
+ 148 | /**
+ 149 |  * @doc-function live_app.includes.lc_bridge.lc_bridge_parse_add
+ 150 |  * @doc-purpose Zerlegt den parameter-Text einer LaneCounter-Action in Schwimmernummer und Bahnenzahl.
+ 151 |  * @doc-param string $parameter JSON-Text im Format [nummer, anzahl, bahnnr].
+ 152 |  * @doc-return array{nummer:int,bahnen:int}|null Nummer und vorzeichenbehaftete Bahnenzahl oder null bei ungueltigem Text.
+ 153 |  * @doc-note Die Bahnenzahl ist bewusst vorzeichenbehaftet, da LaneCounter auch Ruecknahmen (-1) protokolliert.
+ 154 |  *
+ 155 |  * @param string $parameter JSON-Text im Format [nummer, anzahl, bahnnr].
+ 156 |  * @return array{nummer:int,bahnen:int}|null
+ 157 |  */
+ 158 | function lc_bridge_parse_add(string $parameter): ?array
+ 159 | {
+ 160 |     $decoded = json_decode($parameter, true);
+ 161 |     if (!is_array($decoded) || !isset($decoded[0]) || !is_numeric($decoded[0])) {
+ 162 |         return null;
+ 163 |     }
+ 164 |     $nummer = (int)$decoded[0];
+ 165 |     if ($nummer <= 0) {
+ 166 |         return null;
+ 167 |     }
+ 168 |     $bahnen = (isset($decoded[1]) && is_numeric($decoded[1])) ? (int)$decoded[1] : 0;
+ 169 |     return ['nummer' => $nummer, 'bahnen' => $bahnen];
+ 170 | }
+ 171 | 
+ 172 | /**
+ 173 |  * @doc-function live_app.includes.lc_bridge.lc_bridge_local_datetime
+ 174 |  * @doc-purpose Rechnet einen LaneCounter-Zeitstempel (UTC) in die lokale Ereigniszeit um.
+ 175 |  * @doc-param string $raw Zeitstempel aus actions.zeitstempel, ueblicherweise ISO-8601 mit Z.
+ 176 |  * @doc-return string|null Lokale Zeit als 'Y-m-d H:i:s' oder null bei unlesbarem Wert.
+ 177 |  * @doc-note LaneCounter sendet Zeitstempel per new Date().toISOString() in UTC. Die Zeitfenster in
+ 178 |  *           lane_timeframes sind dagegen lokale Uhrzeiten ohne Zeitzone, daher wird hier in LC_BRIDGE_TZ
+ 179 |  *           (Europe/Berlin) umgerechnet.
+ 180 |  *
+ 181 |  * @param string $raw Zeitstempel aus actions.zeitstempel.
+ 182 |  * @return string|null
+ 183 |  */
+ 184 | function lc_bridge_local_datetime(string $raw): ?string
+ 185 | {
+ 186 |     $raw = trim($raw);
+ 187 |     if ($raw === '') {
+ 188 |         return null;
+ 189 |     }
+ 190 |     if (preg_match('/[Zz]$/', $raw) === 1) {
+ 191 |         $raw = substr($raw, 0, -1) . '+00:00';
+ 192 |     }
+ 193 |     try {
+ 194 |         $local = (new DateTimeImmutable($raw, new DateTimeZone('UTC')))
+ 195 |             ->setTimezone(new DateTimeZone(LC_BRIDGE_TZ));
+ 196 |     } catch (Throwable $e) {
+ 197 |         return null;
+ 198 |     }
+ 199 |     return $local->format('Y-m-d H:i:s');
+ 200 | }
+ 201 | 
+ 202 | /**
+ 203 |  * @doc-function live_app.includes.lc_bridge.lc_bridge_mirror_events
+ 204 |  * @doc-purpose Spiegelt neue LaneCounter-ADD-Ereignisse dauerhaft und personenbezogen nach bahn_ereignisse.
+ 205 |  * @doc-param PDO $readPdo Verbindung mit den LaneCounter-Zugangsdaten (liest actions, schreibt lc_bindung).
+ 206 |  * @doc-param PDO $writePdo CheckDeck-Verbindung (schreibt bahn_ereignisse).
+ 207 |  * @doc-param array<int,array{teilnehmer_id:int,watermark:int}> $bindings Gebundene Nummern samt Wasserzeichen.
+ 208 |  * @doc-param int $actionCeiling Hoechste bereits vorhandene Action-ID; wird als neues Wasserzeichen gesetzt.
+ 209 |  * @doc-return int Anzahl neu gespiegelter Ereignisse.
+ 210 |  * @doc-note Es werden nur ADD-Aktionen mit id groesser als das jeweilige Wasserzeichen uebernommen. Die
+ 211 |  *           Eindeutigkeit von quelle_action_id verhindert Doppelaufnahmen, daher wird ein bereits gespiegeltes
+ 212 |  *           Ereignis nie einem neuen Inhaber zugeordnet.
+ 213 |  * @doc-note Nach dem Spiegeln wird das Wasserzeichen jeder gebundenen Nummer auf die Obergrenze gezogen,
+ 214 |  *           damit der naechste Lauf nur den neuen Zuwachs liest.
+ 215 |  *
+ 216 |  * @param PDO $readPdo Verbindung mit den LaneCounter-Zugangsdaten.
+ 217 |  * @param PDO $writePdo CheckDeck-Verbindung.
+ 218 |  * @param array<int,array{teilnehmer_id:int,watermark:int}> $bindings Gebundene Nummern samt Wasserzeichen.
+ 219 |  * @param int $actionCeiling Hoechste bereits vorhandene Action-ID.
+ 220 |  * @return int Anzahl neu gespiegelter Ereignisse.
+ 221 |  */
+ 222 | function lc_bridge_mirror_events(PDO $readPdo, PDO $writePdo, array $bindings, int $actionCeiling): int
+ 223 | {
+ 224 |     if ($bindings === [] || $actionCeiling <= 0) {
+ 225 |         return 0;
+ 226 |     }
+ 227 | 
+ 228 |     $floor = null;
+ 229 |     foreach ($bindings as $binding) {
+ 230 |         $watermark = (int)$binding['watermark'];
+ 231 |         if ($floor === null || $watermark < $floor) {
+ 232 |             $floor = $watermark;
+ 233 |         }
+ 234 |     }
+ 235 |     if ($floor === null || $floor >= $actionCeiling) {
+ 236 |         return 0;
+ 237 |     }
+ 238 | 
+ 239 |     $stmt = $readPdo->prepare("SELECT id, zeitstempel, parameter FROM actions WHERE kommando = 'ADD' AND id > ? AND id <= ? ORDER BY id ASC");
+ 240 |     $stmt->execute([$floor, $actionCeiling]);
+ 241 | 
+ 242 |     $byNumber = [];
+ 243 |     foreach ($stmt->fetchAll() as $row) {
+ 244 |         $parsed = lc_bridge_parse_add((string)$row['parameter']);
+ 245 |         if ($parsed === null) {
+ 246 |             continue;
+ 247 |         }
+ 248 |         $byNumber[$parsed['nummer']][] = [
+ 249 |             'id'          => (int)$row['id'],
+ 250 |             'zeitstempel' => (string)$row['zeitstempel'],
+ 251 |             'bahnen'      => $parsed['bahnen'],
+ 252 |         ];
+ 253 |     }
+ 254 | 
+ 255 |     $insEvent = $writePdo->prepare('INSERT INTO bahn_ereignisse (teilnehmer_id, nummer, zeitstempel, bahnen, quelle_action_id) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE id = id');
+ 256 |     $updWatermark = $readPdo->prepare('UPDATE lc_bindung SET letzte_action_id = ? WHERE nummer = ?');
+ 257 | 
+ 258 |     $inserted = 0;
+ 259 |     foreach ($bindings as $nummer => $binding) {
+ 260 |         $watermark = (int)$binding['watermark'];
+ 261 |         foreach ($byNumber[$nummer] ?? [] as $event) {
+ 262 |             if ($event['id'] <= $watermark) {
+ 263 |                 continue;
+ 264 |             }
+ 265 |             $zeit = lc_bridge_local_datetime($event['zeitstempel']);
+ 266 |             if ($zeit === null) {
+ 267 |                 error_log('lc_bridge: Bahn-Ereignis ' . $event['id'] . ' hat einen unlesbaren Zeitstempel und wird uebersprungen.');
+ 268 |                 continue;
+ 269 |             }
+ 270 |             try {
+ 271 |                 $insEvent->execute([(int)$binding['teilnehmer_id'], $nummer, $zeit, $event['bahnen'], $event['id']]);
+ 272 |                 $inserted++;
+ 273 |             } catch (Throwable $e) {
+ 274 |                 error_log('lc_bridge: Bahn-Ereignis ' . $event['id'] . ' konnte nicht gespiegelt werden: ' . $e->getMessage());
+ 275 |             }
+ 276 |         }
+ 277 |         $updWatermark->execute([$actionCeiling, $nummer]);
+ 278 |     }
+ 279 | 
+ 280 |     return $inserted;
+ 281 | }
+ 282 | 
+ 283 | /**
+ 284 |  * @doc-function live_app.includes.lc_bridge.lc_bridge_sync
+ 285 |  * @doc-purpose Uebernimmt alle bezahlten Teilnehmer mit Startnummer in die schwimmer-Tabelle, pflegt die
+ 286 |  *             Bindungstabelle lc_bindung, spiegelt die Bahn-Ereignisse nach bahn_ereignisse und uebertraegt
+ 287 |  *             beim Freigeben den Bahnenstand in den Teilnehmer.
+ 288 |  * @doc-param PDO $pdo Verbindung mit den LaneCounter-Zugangsdaten (liest und schreibt schwimmer/lc_bindung,
+ 289 |  *                    liest actions).
+ 290 |  * @doc-param PDO|null $writebackPdo Optionale CheckDeck-Verbindung; nur ueber sie werden
+ 291 |  *                                   teilnehmer.geschwommene_bahnen und die gespiegelten Bahn-Ereignisse
+ 292 |  *                                   (bahn_ereignisse) geschrieben. Ohne sie laeuft nur der Bindungsabgleich.
+ 293 |  * @doc-return array{candidates:int,inserted:int,updated:int,adopted:int,reset:int,removed:int,carried:int,events:int,affected:int}
+ 294 |  *         Kandidatenzahl, angelegte, aktualisierte, uebernommene, zurueckgesetzte, entfernte, uebertragene
+ 295 |  *         Zeilen sowie die Zahl der neu gespiegelten Bahn-Ereignisse.
+ 296 |  * @doc-throws RuntimeException Wenn eine der beteiligten Tabellen fehlt.
+ 297 |  * @doc-note Soll ist die Menge (Startnummer -> Teilnehmer) aller bezahlten Teilnehmer mit Nummer. startnummer
+ 298 |  *           ist durch uniq_teilnehmer_startnummer eindeutig, daher gehoert jede Nummer hoechstens einem Teilnehmer.
+ 299 |  * @doc-note Bindungswechsel loest einen harten Reset der Live-Felder aus; ein Nummernwechsel nimmt dadurch
+ 300 |  *           nie die Bahnen des vorherigen Schwimmers mit.
+ 301 |  * @doc-note Uebertrag: Verlaesst eine Nummer das Soll (Freigabe, Zahlung entzogen, Wechsel), wird ihr
+ 302 |  *           bisheriger bahnanzahl-Stand in teilnehmer.geschwommene_bahnen geschrieben (ueberschrieben, nicht
+ 303 |  *           addiert). Bindet sich dieselbe Person spaeter an eine neue Nummer, startet deren Live-Zeile mit
+ 304 |  *           diesem Stand, damit die geschwommenen Bahnen ueber die Nummern hinweg erhalten bleiben.
+ 305 |  * @doc-note Bahn-Ereignisse: Vor dem Bindungsabgleich werden die ADD-Ereignisse aller aktuell gebundenen
+ 306 |  *           Nummern personenbezogen nach bahn_ereignisse gespiegelt (Zeitstempel UTC -> lokal). Der
+ 307 |  *           Bindungsabgleich laeuft danach, damit eine entfernte oder neu vergebene Nummer ihre Bahnen noch
+ 308 |  *           an den bisherigen Inhaber abgibt.
+ 309 |  *
+ 310 |  * @param PDO $pdo Verbindung mit den LaneCounter-Zugangsdaten.
+ 311 |  * @param PDO|null $writebackPdo Optionale CheckDeck-Verbindung fuer den Rueckschreib in teilnehmer und
+ 312 |  *                               bahn_ereignisse.
+ 313 |  * @return array{candidates:int,inserted:int,updated:int,adopted:int,reset:int,removed:int,carried:int,events:int,affected:int}
+ 314 |  *         Kandidatenzahl, angelegte, aktualisierte, uebernommene, zurueckgesetzte, entfernte, uebertragene
+ 315 |  *         Zeilen sowie die Zahl der neu gespiegelten Bahn-Ereignisse.
+ 316 |  */
+ 317 | function lc_bridge_sync(PDO $pdo, ?PDO $writebackPdo = null): array
+ 318 | {
+ 319 |     if (!lc_bridge_table_exists($pdo, 'teilnehmer')) {
+ 320 |         throw new RuntimeException('Tabelle teilnehmer fehlt.');
+ 321 |     }
+ 322 |     if (!lc_bridge_table_exists($pdo, 'schwimmer')) {
+ 323 |         throw new RuntimeException('Tabelle schwimmer fehlt; LaneCounter-Webroot einmal aufrufen, damit init_db() sie anlegt.');
+ 324 |     }
+ 325 |     if (!lc_bridge_table_exists($pdo, 'lc_bindung')) {
+ 326 |         throw new RuntimeException('Tabelle lc_bindung fehlt; Migration ausfuehren (php live_app/scripts/migrate.php --force).');
+ 327 |     }
+ 328 | 
+ 329 |     // @doc-note Voraussetzungen fuer den Ereignis-Spiegel. Fehlt eine der Tabellen oder die Wasserzeichen-
+ 330 |     //           spalte, laeuft nur der Bindungsabgleich; es wird dann nichts gespiegelt, damit keine Bahn
+ 331 |     //           doppelt oder einem falschen Inhaber zugeordnet wird.
+ 332 |     $hasBindWatermark = lc_bridge_column_exists($pdo, 'lc_bindung', 'letzte_action_id');
+ 333 |     $hasActionLog     = lc_bridge_table_exists($pdo, 'actions');
+ 334 |     $hasEventMirror   = lc_bridge_table_exists($pdo, 'bahn_ereignisse');
+ 335 |     $mirrorEnabled    = $writebackPdo !== null && $hasBindWatermark && $hasActionLog && $hasEventMirror;
+ 336 | 
+ 337 |     // @doc-note Obergrenze der bereits vorhandenen Aktionen. Sie dient als Startwasserzeichen fuer neue oder
+ 338 |     //           neu vergebene Bindungen, damit ein neuer Inhaber nie die Bahnen des Vorgaengers erbt.
+ 339 |     $actionCeiling = 0;
+ 340 |     if ($hasActionLog) {
+ 341 |         $maxActionId = $pdo->query('SELECT MAX(id) FROM actions')->fetchColumn();
+ 342 |         $actionCeiling = ($maxActionId !== null && $maxActionId !== false) ? (int)$maxActionId : 0;
+ 343 |     }
+ 344 | 
+ 345 |     // @doc-note Soll: bezahlte Teilnehmer mit vergebener Startnummer.
+ 346 |     $soll = [];
+ 347 |     $stmt = $pdo->query(
+ 348 |         "SELECT t.startnummer AS nummer, t.id AS teilnehmer_id, t.vorname, t.nachname, t.volljaehrig, t.teamname
+ 349 |            FROM teilnehmer t
+ 350 |           WHERE t.bezahlt = 1
+ 351 |             AND t.startnummer IS NOT NULL
+ 352 |             AND t.startnummer > 0"
+ 353 |     );
+ 354 |     foreach ($stmt->fetchAll() as $row) {
+ 355 |         $soll[(int)$row['nummer']] = $row;
+ 356 |     }
+ 357 | 
+ 358 |     // @doc-note Ist: aktuell gebundene Nummern aus lc_bindung samt Wasserzeichen des Ereignis-Spiegels.
+ 359 |     $ist = [];
+ 360 |     $istWatermark = [];
+ 361 |     $istCols = $hasBindWatermark ? 'nummer, teilnehmer_id, letzte_action_id' : 'nummer, teilnehmer_id';
+ 362 |     foreach ($pdo->query('SELECT ' . $istCols . ' FROM lc_bindung')->fetchAll() as $row) {
+ 363 |         $nummer = (int)$row['nummer'];
+ 364 |         $ist[$nummer] = (int)$row['teilnehmer_id'];
+ 365 |         $istWatermark[$nummer] = $hasBindWatermark ? (int)$row['letzte_action_id'] : 0;
+ 366 |     }
+ 367 | 
+ 368 |     // @doc-note Vorhandene schwimmer-Zeilen inklusive Bahnenstand, damit zwischen "anlegen", "uebernehmen"
+ 369 |     //           und dem Bahnen-Uebertrag unterschieden werden kann.
+ 370 |     $existing = [];
+ 371 |     $liveCount = [];
+ 372 |     foreach ($pdo->query('SELECT nummer, bahnanzahl FROM schwimmer')->fetchAll() as $row) {
+ 373 |         $nummer = (int)$row['nummer'];
+ 374 |         $existing[$nummer] = true;
+ 375 |         $liveCount[$nummer] = (int)$row['bahnanzahl'];
+ 376 |     }
+ 377 | 
+ 378 |     // @doc-note Uebertragsstand je Teilnehmer. Er wird beim Entfernen einer Nummer in PHP mitgefuehrt, damit
+ 379 |     //           eine Neubindung im selben Lauf bereits den frischen Stand erhaelt. Fehlt die Spalte (Migration
+ 380 |     //           noch nicht gelaufen), bleibt der Uebertrag neutral.
+ 381 |     $hasLedger = lc_bridge_column_exists($pdo, 'teilnehmer', 'geschwommene_bahnen');
+ 382 |     $ledger = [];
+ 383 |     if ($hasLedger) {
+ 384 |         // @doc-note ARCH-06: Nur Teilnehmer mit bereits uebertragenem Bahnenstand laden, damit kein
+ 385 |         //           Full-Table-Scan auf teilnehmer bei jedem Bridge-Lauf entsteht. Fehlende Eintraege
+ 386 |         //           werden spaeter neutral mit 0 behandelt.
+ 387 |         foreach ($pdo->query('SELECT id, geschwommene_bahnen FROM teilnehmer WHERE geschwommene_bahnen > 0')->fetchAll() as $row) {
+ 388 |             $ledger[(int)$row['id']] = (int)$row['geschwommene_bahnen'];
+ 389 |         }
+ 390 |     }
+ 391 | 
+ 392 |     $stats = [
+ 393 |         'candidates' => count($soll),
+ 394 |         'inserted'   => 0,
+ 395 |         'updated'    => 0,
+ 396 |         'adopted'    => 0,
+ 397 |         'reset'      => 0,
+ 398 |         'removed'    => 0,
+ 399 |         'carried'    => 0,
+ 400 |         'events'     => 0,
+ 401 |         'affected'   => 0,
+ 402 |     ];
+ 403 | 
+ 404 |     // @doc-note Der Insert ist idempotent (ON DUPLICATE KEY UPDATE), damit ein paralleler Zaehler-Eintrag die
+ 405 |     //           Zeile nicht mit einem Duplikatfehler abbrechen laesst; die Live-Felder bleiben dabei unberuehrt.
+ 406 |     $insRow   = $pdo->prepare('INSERT INTO schwimmer (nummer, vorname, nachname, istKind, gruppe, bahnanzahl, strecke, auf_bahn, aktiv) VALUES (?, ?, ?, ?, ?, ?, 0, 0, 0) ON DUPLICATE KEY UPDATE vorname = VALUES(vorname), nachname = VALUES(nachname), istKind = VALUES(istKind), gruppe = VALUES(gruppe)');
+ 407 |     $updRow   = $pdo->prepare('UPDATE schwimmer SET vorname = ?, nachname = ?, istKind = ?, gruppe = ? WHERE nummer = ?');
+ 408 |     $adoptRow = $pdo->prepare('UPDATE schwimmer SET vorname = ?, nachname = ?, istKind = ?, gruppe = ?, bahnanzahl = ? WHERE nummer = ?');
+ 409 |     $resetRow = $pdo->prepare('UPDATE schwimmer SET vorname = ?, nachname = ?, istKind = ?, gruppe = ?, bahnanzahl = ?, strecke = 0, auf_bahn = 0, aktiv = 0 WHERE nummer = ?');
+ 410 |     $delRow   = $pdo->prepare('DELETE FROM schwimmer WHERE nummer = ?');
+ 411 |     // @doc-note Neue und neu vergebene Bindungen starten mit dem aktuellen Wasserzeichen, damit der neue
+ 412 |     //           Inhaber keine Bahnen des Vorgaengers erbt. Fortgeschriebene Bindungen laufen nicht hier durch.
+ 413 |     $insBind = $hasBindWatermark
+ 414 |         ? $pdo->prepare('INSERT INTO lc_bindung (nummer, teilnehmer_id, letzte_action_id) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE teilnehmer_id = VALUES(teilnehmer_id), letzte_action_id = VALUES(letzte_action_id)')
+ 415 |         : $pdo->prepare('INSERT INTO lc_bindung (nummer, teilnehmer_id) VALUES (?, ?) ON DUPLICATE KEY UPDATE teilnehmer_id = VALUES(teilnehmer_id)');
+ 416 |     $bindNumber = static function (int $bindNummer, int $bindTid) use ($insBind, $hasBindWatermark, $actionCeiling): void {
+ 417 |         if ($hasBindWatermark) {
+ 418 |             $insBind->execute([$bindNummer, $bindTid, $actionCeiling]);
+ 419 |         } else {
+ 420 |             $insBind->execute([$bindNummer, $bindTid]);
+ 421 |         }
+ 422 |     };
+ 423 |     $delBind  = $pdo->prepare('DELETE FROM lc_bindung WHERE nummer = ?');
+ 424 | 
+ 425 |     // @doc-note Entfernungen laufen zuerst, damit ein gleichzeitiger Nummernwechsel den frischen Uebertragsstand
+ 426 |     //           der neuen Nummer bereits vorfindet.
+ 427 |     $nummern = array_keys($soll + $ist);
+ 428 |     sort($nummern);
+ 429 |     $entfernen = [];
+ 430 |     $uebrige = [];
+ 431 |     foreach ($nummern as $nummer) {
+ 432 |         if (isset($soll[$nummer])) {
+ 433 |             $uebrige[] = $nummer;
+ 434 |         } else {
+ 435 |             $entfernen[] = $nummer;
+ 436 |         }
+ 437 |     }
+ 438 | 
+ 439 |     // @doc-note Rueckschreibungen werden gesammelt und erst nach dem Commit ueber die CheckDeck-Verbindung angewendet.
+ 440 |     $writebacks = [];
+ 441 | 
+ 442 |     // @doc-note Ereignis-Spiegel (Flush): Erst die Bahn-Ereignisse der aktuell gebundenen Nummern sichern,
+ 443 |     //           bevor Nummern entfernt oder neu vergeben werden. So wird jede Bahn noch ihrem bisherigen
+ 444 |     //           Inhaber zugeordnet. Fehler werden protokolliert und blockieren den Bindungsabgleich nicht.
+ 445 |     if ($mirrorEnabled) {
+ 446 |         try {
+ 447 |             $bindings = [];
+ 448 |             foreach ($ist as $nummer => $tid) {
+ 449 |                 $bindings[$nummer] = [
+ 450 |                     'teilnehmer_id' => (int)$tid,
+ 451 |                     'watermark'     => (int)($istWatermark[$nummer] ?? 0),
+ 452 |                 ];
+ 453 |             }
+ 454 |             $stats['events'] = lc_bridge_mirror_events($pdo, $writebackPdo, $bindings, $actionCeiling);
+ 455 |         } catch (Throwable $e) {
+ 456 |             error_log('lc_bridge: Spiegeln der Bahn-Ereignisse fehlgeschlagen: ' . $e->getMessage());
+ 457 |         }
+ 458 |     }
+ 459 | 
+ 460 |     $pdo->beginTransaction();
+ 461 |     try {
+ 462 |         foreach (array_merge($entfernen, $uebrige) as $nummer) {
+ 463 |             $inSoll  = isset($soll[$nummer]);
+ 464 |             $inIst   = isset($ist[$nummer]);
+ 465 |             $sollTid = $inSoll ? (int)$soll[$nummer]['teilnehmer_id'] : null;
+ 466 | 
+ 467 |             if ($inSoll) {
+ 468 |                 $vorname  = (string)$soll[$nummer]['vorname'];
+ 469 |                 $nachname = (string)$soll[$nummer]['nachname'];
+ 470 |                 // @doc-note volljaehrig wird invertiert zu istKind; teamname wird zur Gruppe.
+ 471 |                 $istKind  = (int)$soll[$nummer]['volljaehrig'] === 1 ? 0 : 1;
+ 472 |                 $gruppe   = trim((string)($soll[$nummer]['teamname'] ?? ''));
+ 473 |             }
+ 474 | 
+ 475 |             if ($inSoll && !$inIst) {
+ 476 |                 // @doc-note Keine Bindung: neu anlegen oder vorhandene, zaehlerangelegte Zeile uebernehmen.
+ 477 |                 $uebertrag = (int)($ledger[$sollTid] ?? 0);
+ 478 |                 if (!isset($existing[$nummer])) {
+ 479 |                     $insRow->execute([$nummer, $vorname, $nachname, $istKind, $gruppe, $uebertrag]);
+ 480 |                     $stats['inserted']++;
+ 481 |                 } else {
+ 482 |                     // @doc-note Bereits gezaehlte Bahnen der Zaehler-Zeile bleiben erhalten und werden dem
+ 483 |                     //           Uebertragsstand hinzugerechnet.
+ 484 |                     $adoptRow->execute([$vorname, $nachname, $istKind, $gruppe, (int)($liveCount[$nummer] ?? 0) + $uebertrag, $nummer]);
+ 485 |                     $stats['adopted']++;
+ 486 |                 }
+ 487 |                 $bindNumber($nummer, $sollTid);
+ 488 |             } elseif ($inSoll && $ist[$nummer] !== $sollTid) {
+ 489 |                 // @doc-note ARCH-12: Die Nummer wechselt an einen anderen Teilnehmer. Vor dem Reset der
+ 490 |                 //           Live-Zeile zwingend den bisherigen Bahnenstand des Vorgaengers (altTid) in den
+ 491 |                 //           Ledger und die Rueckschreibungen uebernehmen - analog zum Freigabe-Zweig. Ohne
+ 492 |                 //           dies gingen die Bahnen des Vorgaengers bei einem Nummernwechsel verloren.
+ 493 |                 $altTid = (int)$ist[$nummer];
+ 494 |                 $stand  = (int)($liveCount[$nummer] ?? 0);
+ 495 |                 $ledger[$altTid] = $stand;
+ 496 |                 $writebacks[] = [$stand, $altTid];
+ 497 |                 $stats['carried']++;
+ 498 |                 // @doc-note Erst nach gesichertem Vorgaenger-Stand die Live-Felder auf den Uebertragsstand
+ 499 |                 //           des neuen Inhabers setzen (Ledger wurde in diesem Lauf ggf. bereits aufgefrischt).
+ 500 |                 $resetRow->execute([$vorname, $nachname, $istKind, $gruppe, (int)($ledger[$sollTid] ?? 0), $nummer]);
+ 501 |                 $bindNumber($nummer, $sollTid);
+ 502 |                 $stats['reset']++;
+ 503 |             } elseif ($inSoll) {
+ 504 |                 // @doc-note Gleicher Teilnehmer: nur Stammdaten auffrischen, Live-Felder unangetastet.
+ 505 |                 $updRow->execute([$vorname, $nachname, $istKind, $gruppe, $nummer]);
+ 506 |                 $stats['updated']++;
+ 507 |             } else {
+ 508 |                 // @doc-note Freigabe oder Zahlung entzogen: Bahnenstand an den Teilnehmer uebertragen und Zeile entfernen.
+ 509 |                 if ($inIst) {
+ 510 |                     $altTid = (int)$ist[$nummer];
+ 511 |                     $stand  = (int)($liveCount[$nummer] ?? 0);
+ 512 |                     $ledger[$altTid] = $stand;
+ 513 |                     $writebacks[] = [$stand, $altTid];
+ 514 |                     $stats['carried']++;
+ 515 |                 }
+ 516 |                 $delRow->execute([$nummer]);
+ 517 |                 $delBind->execute([$nummer]);
+ 518 |                 $stats['removed']++;
+ 519 |             }
+ 520 |         }
+ 521 |         $pdo->commit();
+ 522 |     } catch (Throwable $e) {
+ 523 |         if ($pdo->inTransaction()) {
+ 524 |             $pdo->rollBack();
+ 525 |         }
+ 526 |         throw $e;
+ 527 |     }
+ 528 | 
+ 529 |     // @doc-note Nur die CheckDeck-Seite darf teilnehmer fortschreiben; Fehler werden protokolliert, der bereits
+ 530 |     //           abgeschlossene Live-Abgleich bleibt davon unberuehrt.
+ 531 |     if ($writebackPdo !== null && $hasLedger && $writebacks !== []) {
+ 532 |         try {
+ 533 |             $updLedger = $writebackPdo->prepare('UPDATE teilnehmer SET geschwommene_bahnen = ? WHERE id = ?');
+ 534 |             foreach ($writebacks as $writeback) {
+ 535 |                 $updLedger->execute([$writeback[0], $writeback[1]]);
+ 536 |             }
+ 537 |         } catch (Throwable $e) {
+ 538 |             error_log('lc_bridge: Rueckschreib des Bahnenstands fehlgeschlagen: ' . $e->getMessage());
+ 539 |         }
+ 540 |     }
+ 541 | 
+ 542 |     $stats['affected'] = $stats['inserted'] + $stats['updated'] + $stats['adopted'] + $stats['reset'] + $stats['removed'];
+ 543 | 
+ 544 |     return $stats;
+ 545 | }
+ 546 | 
+ 547 | /**
+ 548 |  * @doc-function live_app.includes.lc_bridge.lc_bridge_overview
+ 549 |  * @doc-purpose Ermittelt Kennzahlen und verwaiste schwimmer-Zeilen fuer die Bruecken-Verwaltungsseite.
+ 550 |  * @doc-param PDO $pdo Verbindung mit den LaneCounter-Zugangsdaten.
+ 551 |  * @doc-return array{candidates:int,live_rows:int,bound:int,orphans:list<array<string,mixed>>,harmless:int}
+ 552 |  *         Kandidatenzahl, Zeilen in schwimmer, gebundene Nummern, verwaiste Zeilen und davon harmlose (ohne Bahnen).
+ 553 |  * @doc-note Verwaist bedeutet: schwimmer-Zeile ohne bezahlten Teilnehmer mit dieser Nummer.
+ 554 |  *
+ 555 |  * @param PDO $pdo Verbindung mit den LaneCounter-Zugangsdaten.
+ 556 |  * @return array{candidates:int,live_rows:int,bound:int,orphans:list<array<string,mixed>>,harmless:int}
+ 557 |  */
+ 558 | function lc_bridge_overview(PDO $pdo): array
+ 559 | {
+ 560 |     $candidates = (int)$pdo->query(
+ 561 |         'SELECT COUNT(*) FROM teilnehmer WHERE bezahlt = 1 AND startnummer IS NOT NULL AND startnummer > 0'
+ 562 |     )->fetchColumn();
+ 563 |     $liveRows = (int)$pdo->query('SELECT COUNT(*) FROM schwimmer')->fetchColumn();
+ 564 |     $bound = lc_bridge_table_exists($pdo, 'lc_bindung')
+ 565 |         ? (int)$pdo->query('SELECT COUNT(*) FROM lc_bindung')->fetchColumn()
+ 566 |         : 0;
+ 567 | 
+ 568 |     $orphans = $pdo->query(
+ 569 |         "SELECT s.nummer, s.vorname, s.nachname, s.bahnanzahl
+ 570 |            FROM schwimmer s
+ 571 |            LEFT JOIN teilnehmer t ON t.startnummer = s.nummer AND t.bezahlt = 1
+ 572 |           WHERE t.id IS NULL
+ 573 |           ORDER BY s.nummer ASC"
+ 574 |     )->fetchAll();
+ 575 | 
+ 576 |     $harmless = 0;
+ 577 |     foreach ($orphans as $orphan) {
+ 578 |         if ((int)$orphan['bahnanzahl'] === 0) {
+ 579 |             $harmless++;
+ 580 |         }
+ 581 |     }
+ 582 | 
+ 583 |     return [
+ 584 |         'candidates' => $candidates,
+ 585 |         'live_rows'  => $liveRows,
+ 586 |         'bound'      => $bound,
+ 587 |         'orphans'    => $orphans,
+ 588 |         'harmless'   => $harmless,
+ 589 |     ];
+ 590 | }
+ 591 | 
+ 592 | /**
+ 593 |  * @doc-function live_app.includes.lc_bridge.lc_bridge_cleanup_harmless
+ 594 |  * @doc-purpose Entfernt verwaiste schwimmer-Zeilen ohne Bahnen (Datensparsamkeit) samt zugehoeriger Bindungen.
+ 595 |  * @doc-param PDO $pdo Verbindung mit den LaneCounter-Zugangsdaten.
+ 596 |  * @doc-return int Anzahl entfernter Zeilen.
+ 597 |  * @doc-note Es werden ausschliesslich Zeilen geloescht, die keinem bezahlten Teilnehmer zugeordnet sind und
+ 598 |  *           deren bahnanzahl 0 betraegt. Zeilen mit gezaehlten Bahnen bleiben unangetastet.
+ 599 |  *
+ 600 |  * @param PDO $pdo Verbindung mit den LaneCounter-Zugangsdaten.
+ 601 |  * @return int Anzahl entfernter Zeilen.
+ 602 |  */
+ 603 | function lc_bridge_cleanup_harmless(PDO $pdo): int
+ 604 | {
+ 605 |     $rows = $pdo->query(
+ 606 |         "SELECT s.nummer
+ 607 |            FROM schwimmer s
+ 608 |            LEFT JOIN teilnehmer t ON t.startnummer = s.nummer AND t.bezahlt = 1
+ 609 |           WHERE t.id IS NULL AND s.bahnanzahl = 0"
+ 610 |     )->fetchAll(PDO::FETCH_COLUMN);
+ 611 | 
+ 612 |     if (!$rows) {
+ 613 |         return 0;
+ 614 |     }
+ 615 | 
+ 616 |     $nummern = array_map('intval', $rows);
+ 617 |     $placeholders = implode(',', array_fill(0, count($nummern), '?'));
+ 618 | 
+ 619 |     $pdo->beginTransaction();
+ 620 |     try {
+ 621 |         $pdo->prepare("DELETE FROM schwimmer WHERE nummer IN ($placeholders)")->execute($nummern);
+ 622 |         if (lc_bridge_table_exists($pdo, 'lc_bindung')) {
+ 623 |             $pdo->prepare("DELETE FROM lc_bindung WHERE nummer IN ($placeholders)")->execute($nummern);
+ 624 |         }
+ 625 |         $pdo->commit();
+ 626 |     } catch (Throwable $e) {
+ 627 |         if ($pdo->inTransaction()) {
+ 628 |             $pdo->rollBack();
+ 629 |         }
+ 630 |         throw $e;
+ 631 |     }
+ 632 | 
+ 633 |     return count($nummern);
+ 634 | }
+ 635 | 
+ 636 | /**
+ 637 |  * @doc-function live_app.includes.lc_bridge.lc_bridge_paths
+ 638 |  * @doc-purpose Ermittelt Marker- und Sperrdatei der Bruecke, sofern der Lauf im Requestzyklus zulaessig ist.
+ 639 |  * @doc-return array{marker:string,lock:string}|null Pfade oder null, wenn der Lauf unterbleiben soll.
+ 640 |  * @doc-note Buendelt die gemeinsamen Vorpruefungen des gedrosselten und des erzwungenen Laufs.
+ 641 |  *
+ 642 |  * @return array{marker:string,lock:string}|null
+ 643 |  */
+ 644 | function lc_bridge_paths(): ?array
+ 645 | {
+ 646 |     if (PHP_SAPI === 'cli') {
+ 647 |         return null;
+ 648 |     }
+ 649 |     if (defined('APP_LC_BRIDGE_DISABLED') && APP_LC_BRIDGE_DISABLED) {
+ 650 |         return null;
+ 651 |     }
+ 652 |     if (!lc_bridge_configured()) {
+ 653 |         return null;
+ 654 |     }
+ 655 | 
+ 656 |     $storageDir = APP_ROOT . DIRECTORY_SEPARATOR . 'storage';
+ 657 |     if (!is_dir($storageDir) || !is_writable($storageDir)) {
+ 658 |         return null;
+ 659 |     }
+ 660 | 
+ 661 |     return [
+ 662 |         'marker' => $storageDir . DIRECTORY_SEPARATOR . '.lc_bridge.last',
+ 663 |         'lock' => $storageDir . DIRECTORY_SEPARATOR . '.lc_bridge.lock',
+ 664 |     ];
+ 665 | }
+ 666 | 
+ 667 | /**
+ 668 |  * @doc-function live_app.includes.lc_bridge.lc_bridge_maybe_run
+ 669 |  * @doc-purpose Fuehrt die Bruecke hoechstens einmal je LC_BRIDGE_INTERVAL_S im Web-Requestzyklus aus.
+ 670 |  * @doc-param PDO|null $writebackPdo Optionale CheckDeck-Verbindung fuer den Bahnen-Rueckschreib.
+ 671 |  * @doc-return void
+ 672 |  * @doc-side-effects Schreibt die Markerdatei storage/.lc_bridge.last und protokolliert Fehler.
+ 673 |  * @doc-note Der Lauf wird per Dateisperre serialisiert, damit parallele Aufrufe nicht doppelt schreiben.
+ 674 |  *
+ 675 |  * @param PDO|null $writebackPdo Optionale CheckDeck-Verbindung fuer den Bahnen-Rueckschreib.
+ 676 |  * @return void
+ 677 |  */
+ 678 | function lc_bridge_maybe_run(?PDO $writebackPdo = null): void
+ 679 | {
+ 680 |     $paths = lc_bridge_paths();
+ 681 |     if ($paths === null) {
+ 682 |         return;
+ 683 |     }
+ 684 | 
+ 685 |     $marker = $paths['marker'];
+ 686 |     $lockPath = $paths['lock'];
+ 687 | 
+ 688 |     if (is_file($marker) && (time() - (int)@filemtime($marker)) < LC_BRIDGE_INTERVAL_S) {
+ 689 |         return;
+ 690 |     }
+ 691 | 
+ 692 |     $lock = @fopen($lockPath, 'c');
+ 693 |     if ($lock === false) {
+ 694 |         return;
+ 695 |     }
+ 696 |     if (!flock($lock, LOCK_EX | LOCK_NB)) {
+ 697 |         fclose($lock);
+ 698 |         return;
+ 699 |     }
+ 700 | 
+ 701 |     try {
+ 702 |         clearstatcache(true, $marker);
+ 703 |         if (is_file($marker) && (time() - (int)@filemtime($marker)) < LC_BRIDGE_INTERVAL_S) {
+ 704 |             return;
+ 705 |         }
+ 706 |         lc_bridge_sync(lc_bridge_connect(), $writebackPdo);
+ 707 |     } catch (Throwable $e) {
+ 708 |         error_log('lc_bridge: ' . $e->getMessage());
+ 709 |     } finally {
+ 710 |         @touch($marker);
+ 711 |         flock($lock, LOCK_UN);
+ 712 |         fclose($lock);
+ 713 |     }
+ 714 | }
+ 715 | 
+ 716 | /**
+ 717 |  * @doc-function live_app.includes.lc_bridge.lc_bridge_run_now
+ 718 |  * @doc-purpose Erzwingt einen Bruecken-Lauf und ignoriert dabei bewusst das Drosselintervall.
+ 719 |  * @doc-param PDO|null $writebackPdo Optionale CheckDeck-Verbindung fuer den Bahnen-Rueckschreib.
+ 720 |  * @doc-return void
+ 721 |  * @doc-side-effects Schreibt die Markerdatei storage/.lc_bridge.last und protokolliert Fehler.
+ 722 |  * @doc-note Gedacht als Sofort-Ausloeser nach fachlichen Ereignissen, etwa der Startnummernvergabe,
+ 723 |  *           damit neue Teilnehmer nicht bis zu LC_BRIDGE_INTERVAL_S auf die Uebernahme warten.
+ 724 |  * @doc-note Fehler werden wie beim gedrosselten Lauf zurueckgehalten, damit der ausloesende Request
+ 725 |  *           durch die Bruecke nie beeintraechtigt wird.
+ 726 |  * @doc-note Der Aufrufer muss sicherstellen, dass die ausloesende Aenderung bereits committet ist;
+ 727 |  *           die Bruecke nutzt eine eigene Verbindung und sieht offene Transaktionen nicht.
+ 728 |  *
+ 729 |  * @param PDO|null $writebackPdo Optionale CheckDeck-Verbindung fuer den Bahnen-Rueckschreib.
+ 730 |  * @return void
+ 731 |  */
+ 732 | function lc_bridge_run_now(?PDO $writebackPdo = null): void
+ 733 | {
+ 734 |     $paths = lc_bridge_paths();
+ 735 |     if ($paths === null) {
+ 736 |         return;
+ 737 |     }
+ 738 | 
+ 739 |     $lock = @fopen($paths['lock'], 'c');
+ 740 |     if ($lock === false) {
+ 741 |         return;
+ 742 |     }
+ 743 |     if (!flock($lock, LOCK_EX | LOCK_NB)) {
+ 744 |         fclose($lock);
+ 745 |         return;
+ 746 |     }
+ 747 | 
+ 748 |     try {
+ 749 |         lc_bridge_sync(lc_bridge_connect(), $writebackPdo);
+ 750 |     } catch (Throwable $e) {
+ 751 |         error_log('lc_bridge: ' . $e->getMessage());
+ 752 |     } finally {
+ 753 |         @touch($paths['marker']);
+ 754 |         flock($lock, LOCK_UN);
+ 755 |         fclose($lock);
+ 756 |     }
+ 757 | }
+
+================================================================================
+FILE: live_app/includes/live_analytics.php (1071 Zeilen)
+================================================================================
+   1 | <?php
+   2 | /**
+   3 |  * @doc-file
+   4 |  * @doc-id live_app.includes.live_analytics
+   5 |  * @doc-kind shared-library
+   6 |  * @doc-purpose Liest die Live-Daten aus den LaneCounter-Tabellen und berechnet Kennzahlen fuer Dashboard und Kiosk.
+   7 |  * @doc-entry Wird von includes/functions.php per require_once eingebunden.
+   8 |  * @doc-input LaneCounter-Verbindung (PDO), Rohpayload und Cachedateien.
+   9 |  * @doc-output Normalisierte Uebersichtsmodelle mit Bahnen-, Zeitfenster- und Highlight-Kennzahlen.
+  10 |  * @doc-side-effects Liest die gemeinsame Datenbank und schreibt/liest den Dateicache storage/.live_overview.cache.json.
+  11 |  * @doc-note ARCH-01: Aus der frueheren Monolithdatei includes/functions.php ausgelagertes Themenmodul;
+  12 |  *           functions.php bindet es per require_once ein (abwaertskompatibel).
+  13 |  */
+  14 | declare(strict_types=1);
+  15 | 
+  16 | // @doc-section json-live-data
+  17 | // @doc-purpose Liest die Live-Schwimmdaten aus den LaneCounter-Tabellen der gemeinsamen MySQL-Datenbank und
+  18 | //             bereitet daraus Kennzahlen fuer Dashboard- und Kioskansichten auf.
+  19 | /**
+  20 |  * @doc-function live_app.includes.live_analytics.live_decode_parameter
+  21 |  * @doc-purpose Normalisiert den Parameterwert einer Action zu einer Werteliste.
+  22 |  * @doc-param mixed $rawValue Rohwert (Array, JSON-String oder CSV-String).
+  23 |  * @doc-return array Liste der dekodierten Parameterwerte.
+  24 |  *
+  25 |  * @param mixed $rawValue Rohwert (Array, JSON-String oder CSV-String).
+  26 |  * @return array Liste der dekodierten Parameterwerte.
+  27 |  */
+  28 | function live_decode_parameter($rawValue): array
+  29 | {
+  30 |     if (is_array($rawValue)) {
+  31 |         return array_values($rawValue);
+  32 |     }
+  33 | 
+  34 |     if (!is_string($rawValue) || trim($rawValue) === '') {
+  35 |         return [];
+  36 |     }
+  37 | 
+  38 |     $decoded = json_decode($rawValue, true);
+  39 |     if (is_array($decoded)) {
+  40 |         return array_values($decoded);
+  41 |     }
+  42 | 
+  43 |     $parts = array_map('trim', explode(',', trim($rawValue, "[]() \t\r\n")));
+  44 |     $values = [];
+  45 |     foreach ($parts as $part) {
+  46 |         if ($part === '') {
+  47 |             continue;
+  48 |         }
+  49 |         $values[] = is_numeric($part) ? (int)$part : $part;
+  50 |     }
+  51 | 
+  52 |     return $values;
+  53 | }
+  54 | 
+  55 | /**
+  56 |  * @doc-function live_app.includes.live_analytics.live_mysql_read_action_stats
+  57 |  * @doc-purpose Ermittelt die leichtgewichtigen Action-Kennzahlen (5m/15m-Takt, letzter ADD, Gesamtzahl) per SQL-Aggregat.
+  58 |  * @doc-param PDO $lcPdo LaneCounter-Verbindung zur gemeinsamen Datenbank.
+  59 |  * @doc-return array{recent_5m:int,recent_15m:int,last_add_at:int|null,total:int} Aggregatwerte ohne Rohdatentransfer.
+  60 |  * @doc-note ARCH-02: Ersetzt den frueheren Full-Table-Scan in live_mysql_read_payload(). Es werden nur noch
+  61 |  *           aggregierte Kennzahlen gelesen; die Top-Listen stammen direkt aus der bereits aggregierten
+  62 |  *           Tabelle schwimmer. Die Zeitgrenzen werden als ISO-8601-UTC-String formatiert, weil LaneCounter
+  63 |  *           actions.zeitstempel ueber new Date().toISOString() (z. B. 2026-11-25T21:15:00Z) schreibt und
+  64 |  *           diese Schreibweise lexikografisch sortierbar ist.
+  65 |  *
+  66 |  * @param PDO $lcPdo LaneCounter-Verbindung zur gemeinsamen Datenbank.
+  67 |  * @return array{recent_5m:int,recent_15m:int,last_add_at:int|null,total:int}
+  68 |  */
+  69 | function live_mysql_read_action_stats(PDO $lcPdo): array
+  70 | {
+  71 |     $stats = [
+  72 |         'recent_5m' => 0,
+  73 |         'recent_15m' => 0,
+  74 |         'last_add_at' => null,
+  75 |         'total' => 0,
+  76 |     ];
+  77 | 
+  78 |     try {
+  79 |         $cut5 = gmdate('Y-m-d\TH:i:s\Z', time() - 300);
+  80 |         $cut15 = gmdate('Y-m-d\TH:i:s\Z', time() - 900);
+  81 |         $stmt = $lcPdo->prepare(
+  82 |             "SELECT
+  83 |                 COUNT(*) AS total,
+  84 |                 COALESCE(SUM(CASE WHEN zeitstempel >= ? THEN 1 ELSE 0 END), 0) AS recent_5m,
+  85 |                 COALESCE(SUM(CASE WHEN zeitstempel >= ? THEN 1 ELSE 0 END), 0) AS recent_15m,
+  86 |                 MAX(zeitstempel) AS last_add_at
+  87 |              FROM actions
+  88 |              WHERE kommando = 'ADD'"
+  89 |         );
+  90 |         $stmt->execute([$cut5, $cut15]);
+  91 |         $row = $stmt->fetch(PDO::FETCH_ASSOC) ?: [];
+  92 | 
+  93 |         $stats['total'] = (int)($row['total'] ?? 0);
+  94 |         $stats['recent_5m'] = (int)($row['recent_5m'] ?? 0);
+  95 |         $stats['recent_15m'] = (int)($row['recent_15m'] ?? 0);
+  96 |         $rawLast = $row['last_add_at'] ?? null;
+  97 |         if (is_string($rawLast) && trim($rawLast) !== '') {
+  98 |             $parsed = strtotime($rawLast);
+  99 |             $stats['last_add_at'] = $parsed !== false ? $parsed : null;
+ 100 |         }
+ 101 |     } catch (Throwable $e) {
+ 102 |         // @doc-note Fehler duerfen den Live-Betrieb nicht stoppen: Kennzahlen bleiben dann bei 0/null.
+ 103 |         if (function_exists('app_log_error')) {
+ 104 |             app_log_error('Live-Action-Statistik fehlgeschlagen: ' . $e->getMessage());
+ 105 |         }
+ 106 |     }
+ 107 | 
+ 108 |     return $stats;
+ 109 | }
+ 110 | 
+ 111 | /**
+ 112 |  * @doc-function live_app.includes.live_analytics.live_mysql_read_payload
+ 113 |  * @doc-purpose Liest die aggregierten Schwimmerdaten aus der gemeinsamen MySQL-Datenbank und ergaenzt leichtgewichtige Action-Kennzahlen.
+ 114 |  * @doc-param PDO $lcPdo LaneCounter-Verbindung zur gemeinsamen Datenbank.
+ 115 |  * @doc-return array Payload mit 'alleSchwimmer', 'actions', 'statMessages' und 'action_stats'.
+ 116 |  * @doc-note ARCH-02: Die fruehere Vollabfrage von actions (Full-Table-Scan bei jedem 15s-Poll) entfaellt.
+ 117 |  *           topListen basieren auf der bereits aggregierten Tabelle schwimmer; 'actions' bleibt als leere
+ 118 |  *           Liste erhalten, damit json_live_apply_action_stats() weiterhin abwaertskompatibel arbeitet.
+ 119 |  *
+ 120 |  * @param PDO $lcPdo LaneCounter-Verbindung zur gemeinsamen Datenbank.
+ 121 |  * @return array Payload mit 'alleSchwimmer', 'actions', 'statMessages' und 'action_stats'.
+ 122 |  */
+ 123 | function live_mysql_read_payload(PDO $lcPdo): array
+ 124 | {
+ 125 |     $swimmers = $lcPdo
+ 126 |         ->query('SELECT nummer, vorname, nachname, istKind, gruppe, bahnanzahl, strecke, auf_bahn, aktiv FROM schwimmer ORDER BY nummer ASC')
+ 127 |         ->fetchAll() ?: [];
+ 128 | 
+ 129 |     return [
+ 130 |         'alleSchwimmer' => array_values(array_filter($swimmers, 'is_array')),
+ 131 |         'actions' => [],
+ 132 |         'statMessages' => [],
+ 133 |         'action_stats' => live_mysql_read_action_stats($lcPdo),
+ 134 |     ];
+ 135 | }
+ 136 | 
+ 137 | /**
+ 138 |  * @doc-function live_app.includes.live_analytics.json_live_normalize_name
+ 139 |  * @doc-purpose Bildet einen anzeigbaren Namen aus Vor-, Nachname oder Nummer.
+ 140 |  * @doc-param array $row Rohe Schwimmerdaten.
+ 141 |  * @doc-return string Anzeigename oder Fallback wie 'Schwimmer <Nummer>' bzw. 'Unbekannt'.
+ 142 |  *
+ 143 |  * @param array $row Rohe Schwimmerdaten.
+ 144 |  * @return string Anzeigename oder Fallback wie 'Schwimmer <Nummer>' bzw. 'Unbekannt'.
+ 145 |  */
+ 146 | function json_live_normalize_name(array $row): string
+ 147 | {
+ 148 |     $first = trim((string)($row['vorname'] ?? ''));
+ 149 |     $last = trim((string)($row['nachname'] ?? ''));
+ 150 |     $full = trim($first . ' ' . $last);
+ 151 |     if ($full !== '' && $full !== '-') {
+ 152 |         return $full;
+ 153 |     }
+ 154 | 
+ 155 |     $nummer = isset($row['nummer']) ? (string)$row['nummer'] : '';
+ 156 |     return $nummer !== '' ? ('Schwimmer ' . $nummer) : 'Unbekannt';
+ 157 | }
+ 158 | 
+ 159 | /**
+ 160 |  * @doc-function live_app.includes.live_analytics.json_live_normalize_swimmer_map
+ 161 |  * @doc-purpose Vereinheitlicht die unterschiedlichen Schwimmerquellen der JSON zu einer Map nach Nummer.
+ 162 |  * @doc-param array $payload Roh-Payload der Schwimm-JSON.
+ 163 |  * @doc-return array Nach Schwimmernummer sortierte, normalisierte Schwimmerdaten.
+ 164 |  *
+ 165 |  * @param array $payload Roh-Payload der Schwimm-JSON.
+ 166 |  * @return array Nach Schwimmernummer sortierte, normalisierte Schwimmerdaten.
+ 167 |  */
+ 168 | function json_live_normalize_swimmer_map(array $payload): array
+ 169 | {
+ 170 |     $normalized = [];
+ 171 | 
+ 172 |     if (isset($payload['alleSchwimmer']) && is_array($payload['alleSchwimmer'])) {
+ 173 |         foreach ($payload['alleSchwimmer'] as $row) {
+ 174 |             if (!is_array($row)) {
+ 175 |                 continue;
+ 176 |             }
+ 177 |             $nummer = (int)($row['nummer'] ?? 0);
+ 178 |             if ($nummer <= 0) {
+ 179 |                 continue;
+ 180 |             }
+ 181 | 
+ 182 |             $normalized[$nummer] = [
+ 183 |                 'nummer' => $nummer,
+ 184 |                 'name' => json_live_normalize_name($row),
+ 185 |                 'vorname' => trim((string)($row['vorname'] ?? '')),
+ 186 |                 'nachname' => trim((string)($row['nachname'] ?? '')),
+ 187 |                 'gruppe' => trim((string)($row['gruppe'] ?? '')),
+ 188 |                 'bahnen' => (int)($row['bahnanzahl'] ?? $row['bahnen'] ?? 0),
+ 189 |                 'aktiv' => (int)($row['aktiv'] ?? 0) === 1,
+ 190 |                 'auf_bahn' => (int)($row['auf_bahn'] ?? $row['aufBahn'] ?? 0),
+ 191 |                 'ist_kind' => (int)($row['istKind'] ?? 0) === 1,
+ 192 |             ];
+ 193 |         }
+ 194 |     }
+ 195 | 
+ 196 |     if (isset($payload['schwimmer']) && is_array($payload['schwimmer'])) {
+ 197 |         foreach ($payload['schwimmer'] as $row) {
+ 198 |             if (!is_array($row)) {
+ 199 |                 continue;
+ 200 |             }
+ 201 |             $nummer = (int)($row['nummer'] ?? 0);
+ 202 |             if ($nummer <= 0) {
+ 203 |                 continue;
+ 204 |             }
+ 205 | 
+ 206 |             $base = $normalized[$nummer] ?? [
+ 207 |                 'nummer' => $nummer,
+ 208 |                 'name' => json_live_normalize_name($row),
+ 209 |                 'vorname' => trim((string)($row['vorname'] ?? '')),
+ 210 |                 'nachname' => trim((string)($row['nachname'] ?? '')),
+ 211 |                 'gruppe' => '',
+ 212 |                 'bahnen' => 0,
+ 213 |                 'aktiv' => false,
+ 214 |                 'auf_bahn' => 0,
+ 215 |                 'ist_kind' => false,
+ 216 |             ];
+ 217 | 
+ 218 |             $base['name'] = json_live_normalize_name($row);
+ 219 |             $base['vorname'] = trim((string)($row['vorname'] ?? $base['vorname']));
+ 220 |             $base['nachname'] = trim((string)($row['nachname'] ?? $base['nachname']));
+ 221 |             $base['bahnen'] = (int)($row['bahnen'] ?? $base['bahnen']);
+ 222 |             $base['aktiv'] = !empty($row['aktiv']) || $base['aktiv'];
+ 223 |             $base['auf_bahn'] = (int)($row['aufBahn'] ?? $row['auf_bahn'] ?? $base['auf_bahn']);
+ 224 |             $normalized[$nummer] = $base;
+ 225 |         }
+ 226 |     }
+ 227 | 
+ 228 |     ksort($normalized);
+ 229 |     return $normalized;
+ 230 | }
+ 231 | 
+ 232 | /**
+ 233 |  * @doc-function live_app.includes.live_analytics.json_live_action_timestamp
+ 234 |  * @doc-purpose Ermittelt den Zeitstempel einer Action aus verschiedenen moeglichen Feldern.
+ 235 |  * @doc-param array $action Action-Datensatz.
+ 236 |  * @doc-return int|null Unix-Zeitstempel oder null, wenn keiner ermittelbar ist.
+ 237 |  *
+ 238 |  * @param array $action Action-Datensatz.
+ 239 |  * @return int|null Unix-Zeitstempel oder null, wenn keiner ermittelbar ist.
+ 240 |  */
+ 241 | function json_live_action_timestamp(array $action): ?int
+ 242 | {
+ 243 |     $keys = ['timestamp', 'created_at', 'createdAt', 'time', 'datetime', 'date'];
+ 244 |     foreach ($keys as $key) {
+ 245 |         if (!isset($action[$key])) {
+ 246 |             continue;
+ 247 |         }
+ 248 |         $value = $action[$key];
+ 249 |         if (is_int($value) || (is_string($value) && ctype_digit($value))) {
+ 250 |             $ts = (int)$value;
+ 251 |             if ($ts > 0) {
+ 252 |                 return $ts;
+ 253 |             }
+ 254 |         }
+ 255 |         if (is_string($value) && trim($value) !== '') {
+ 256 |             $ts = strtotime($value);
+ 257 |             if ($ts !== false) {
+ 258 |                 return $ts;
+ 259 |             }
+ 260 |         }
+ 261 |     }
+ 262 | 
+ 263 |     return null;
+ 264 | }
+ 265 | 
+ 266 | /**
+ 267 |  * @doc-function live_app.includes.live_analytics.json_live_action_command
+ 268 |  * @doc-purpose Liest das Kommando einer Action in Normalform (Grossbuchstaben).
+ 269 |  * @doc-param array $action Action-Datensatz.
+ 270 |  * @doc-return string Kommando in Grossbuchstaben oder leerer String.
+ 271 |  *
+ 272 |  * @param array $action Action-Datensatz.
+ 273 |  * @return string Kommando in Grossbuchstaben oder leerer String.
+ 274 |  */
+ 275 | function json_live_action_command(array $action): string
+ 276 | {
+ 277 |     $command = $action['command'] ?? $action['kommando'] ?? $action['aktion'] ?? '';
+ 278 |     return strtoupper(trim((string)$command));
+ 279 | }
+ 280 | 
+ 281 | /**
+ 282 |  * @doc-function live_app.includes.live_analytics.json_live_prepare_actions
+ 283 |  * @doc-purpose Reichert Actions um Kommando und Zeitstempel an und sortiert sie chronologisch.
+ 284 |  * @doc-param array $payload Roh-Payload der Schwimm-JSON.
+ 285 |  * @doc-return array Sortierte Actions mit internen Feldern '_command' und '_timestamp'.
+ 286 |  *
+ 287 |  * @param array $payload Roh-Payload der Schwimm-JSON.
+ 288 |  * @return array Sortierte Actions mit internen Feldern '_command' und '_timestamp'.
+ 289 |  */
+ 290 | function json_live_prepare_actions(array $payload): array
+ 291 | {
+ 292 |     $rawActions = $payload['actions'] ?? [];
+ 293 |     if (!is_array($rawActions)) {
+ 294 |         return [];
+ 295 |     }
+ 296 | 
+ 297 |     $actions = [];
+ 298 |     foreach ($rawActions as $action) {
+ 299 |         if (!is_array($action)) {
+ 300 |             continue;
+ 301 |         }
+ 302 |         $action['_command'] = json_live_action_command($action);
+ 303 |         $action['_timestamp'] = json_live_action_timestamp($action);
+ 304 |         $actions[] = $action;
+ 305 |     }
+ 306 | 
+ 307 |     usort($actions, static function (array $a, array $b): int {
+ 308 |         $timeCmp = (int)($a['_timestamp'] ?? 0) <=> (int)($b['_timestamp'] ?? 0);
+ 309 |         if ($timeCmp !== 0) {
+ 310 |             return $timeCmp;
+ 311 |         }
+ 312 |         return (int)($a['id'] ?? 0) <=> (int)($b['id'] ?? 0);
+ 313 |     });
+ 314 | 
+ 315 |     return $actions;
+ 316 | }
+ 317 | 
+ 318 | /**
+ 319 |  * @doc-function live_app.includes.live_analytics.json_live_apply_action_stats
+ 320 |  * @doc-purpose Aggregiert Bahnen und Aktivstatus aus den Actions in die Schwimmerkarte.
+ 321 |  * @doc-param array<int, array<string, mixed>> $swimmerMap Schwimmerdaten nach Nummer.
+ 322 |  * @doc-param list<array<string, mixed>> $actions Vorbereitete Action-Datensaetze.
+ 323 |  * @doc-return array<int, array<string, mixed>> Aktualisierte Schwimmerkarte inkl. Actions ohne Stammdaten.
+ 324 |  *
+ 325 |  * @param array<int, array<string, mixed>> $swimmerMap Schwimmerdaten nach Nummer.
+ 326 |  * @param list<array<string, mixed>> $actions Vorbereitete Action-Datensaetze.
+ 327 |  * @return array<int, array<string, mixed>> Aktualisierte Schwimmerkarte inkl. Actions ohne Stammdaten.
+ 328 |  */
+ 329 | function json_live_apply_action_stats(array $swimmerMap, array $actions): array
+ 330 | {
+ 331 |     $statsByNumber = [];
+ 332 | 
+ 333 |     foreach ($actions as $action) {
+ 334 |         $nummer = (int)($action['nummer'] ?? $action['startnummer'] ?? 0);
+ 335 |         if ($nummer <= 0) {
+ 336 |             continue;
+ 337 |         }
+ 338 | 
+ 339 |         if (!isset($statsByNumber[$nummer])) {
+ 340 |             $statsByNumber[$nummer] = [
+ 341 |                 'bahnen' => 0,
+ 342 |                 'aktiv' => null,
+ 343 |                 'action_lane' => 0,
+ 344 |                 'last_add_at' => null,
+ 345 |                 'last_action_at' => null,
+ 346 |                 'add_events' => 0,
+ 347 |             ];
+ 348 |         }
+ 349 | 
+ 350 |         $command = (string)($action['_command'] ?? '');
+ 351 |         $timestamp = $action['_timestamp'] ?? null;
+ 352 |         if (is_int($timestamp)) {
+ 353 |             $statsByNumber[$nummer]['last_action_at'] = $timestamp;
+ 354 |         }
+ 355 | 
+ 356 |         if ($command === 'ADD') {
+ 357 |             $delta = (int)($action['delta'] ?? 1);
+ 358 |             $statsByNumber[$nummer]['bahnen'] += $delta;
+ 359 |             $statsByNumber[$nummer]['add_events']++;
+ 360 |             if (is_int($timestamp)) {
+ 361 |                 $statsByNumber[$nummer]['last_add_at'] = $timestamp;
+ 362 |             }
+ 363 |             $laneValue = (int)($action['lane'] ?? 0);
+ 364 |             if ($laneValue > 0) {
+ 365 |                 $statsByNumber[$nummer]['action_lane'] = $laneValue;
+ 366 |             }
+ 367 |             continue;
+ 368 |         }
+ 369 | 
+ 370 |         if ($command === 'ACT') {
+ 371 |             $statsByNumber[$nummer]['aktiv'] = ((int)($action['delta'] ?? 0)) === 1;
+ 372 |         }
+ 373 |     }
+ 374 | 
+ 375 |     foreach ($swimmerMap as $nummer => &$swimmer) {
+ 376 |         $stats = $statsByNumber[$nummer] ?? null;
+ 377 |         if (!is_array($stats)) {
+ 378 |             // @doc-note ARCH-02: Ohne Action-Daten bleiben die aus der Tabelle schwimmer stammenden
+ 379 |             //           Aggregatwerte (bahnanzahl/aktiv/auf_bahn) erhalten. Ein Nullsetzen wuerde die
+ 380 |             //           Live-Listen zerstoeren, sobald actions nicht mehr vollstaendig eingelesen wird.
+ 381 |             continue;
+ 382 |         }
+ 383 | 
+ 384 |         if ((int)($stats['add_events'] ?? 0) > 0) {
+ 385 |             $swimmer['bahnen'] = max(0, (int)($stats['bahnen'] ?? 0));
+ 386 |         }
+ 387 |         if ($stats['aktiv'] !== null) {
+ 388 |             $swimmer['aktiv'] = (bool)$stats['aktiv'];
+ 389 |         }
+ 390 |         $swimmer['action_lane'] = (int)($stats['action_lane'] ?? 0);
+ 391 |         $swimmer['last_add_at'] = $stats['last_add_at'];
+ 392 |         $swimmer['last_action_at'] = $stats['last_action_at'];
+ 393 |         $swimmer['add_events'] = (int)($stats['add_events'] ?? 0);
+ 394 |     }
+ 395 |     unset($swimmer);
+ 396 | 
+ 397 |     foreach ($statsByNumber as $nummer => $stats) {
+ 398 |         if (isset($swimmerMap[$nummer])) {
+ 399 |             continue;
+ 400 |         }
+ 401 | 
+ 402 |         $swimmerMap[$nummer] = [
+ 403 |             'nummer' => $nummer,
+ 404 |             'name' => 'Schwimmer ' . $nummer,
+ 405 |             'vorname' => '',
+ 406 |             'nachname' => '',
+ 407 |             'gruppe' => '',
+ 408 |             'bahnen' => max(0, (int)($stats['bahnen'] ?? 0)),
+ 409 |             'aktiv' => (bool)($stats['aktiv'] ?? false),
+ 410 |             'auf_bahn' => 0,
+ 411 |             'action_lane' => (int)($stats['action_lane'] ?? 0),
+ 412 |             'ist_kind' => false,
+ 413 |             'last_add_at' => $stats['last_add_at'],
+ 414 |             'last_action_at' => $stats['last_action_at'],
+ 415 |             'add_events' => (int)($stats['add_events'] ?? 0),
+ 416 |         ];
+ 417 |     }
+ 418 | 
+ 419 |     ksort($swimmerMap);
+ 420 |     return $swimmerMap;
+ 421 | }
+ 422 | 
+ 423 | /**
+ 424 |  * @doc-function live_app.includes.live_analytics.json_live_load_lane_timeframes
+ 425 |  * @doc-purpose Wertet aktive Zeitfenster aus und zaehlt die darin gespiegelten Bahn-Ereignisse.
+ 426 |  * @doc-param PDO $pdo Verbindung zur Verwaltungsdatenbank.
+ 427 |  * @doc-return array Liste der Zeitfenster mit Bahnen und eindeutigen Schwimmern.
+ 428 |  * @doc-note ARCH-02: Statt alle rohen actions in PHP durchzugehen, aggregiert diese Funktion direkt
+ 429 |  *           gegen den bereits personenbezogenen und indexierten Spiegel bahn_ereignisse (je Zeitfenster
+ 430 |  *           eine COUNT-Abfrage). Damit bleibt der Aufwand unabhaengig von der Gesamtzahl der actions.
+ 431 |  *
+ 432 |  * @param PDO $pdo Verbindung zur Verwaltungsdatenbank.
+ 433 |  * @return array Liste der Zeitfenster mit Bahnen und eindeutigen Schwimmern.
+ 434 |  */
+ 435 | function json_live_load_lane_timeframes(PDO $pdo): array
+ 436 | {
+ 437 |     $rows = [];
+ 438 |     try {
+ 439 |         $stmt = $pdo->query('SELECT id, name, start_at, end_at, active, sort_order FROM lane_timeframes WHERE active = 1 ORDER BY sort_order ASC, start_at ASC, end_at ASC, id ASC');
+ 440 |         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+ 441 |     } catch (Throwable $e) {
+ 442 |         return [];
+ 443 |     }
+ 444 | 
+ 445 |     $items = [];
+ 446 |     $agg = null;
+ 447 |     try {
+ 448 |         $agg = $pdo->prepare('SELECT COUNT(*) AS laps, COUNT(DISTINCT teilnehmer_id) AS unique_swimmers FROM bahn_ereignisse WHERE zeitstempel >= ? AND zeitstempel <= ?');
+ 449 |     } catch (Throwable $e) {
+ 450 |         $agg = null;
+ 451 |     }
+ 452 | 
+ 453 |     foreach ($rows as $row) {
+ 454 |         $start = trim((string)($row['start_at'] ?? ''));
+ 455 |         $end = trim((string)($row['end_at'] ?? ''));
+ 456 |         $laps = 0;
+ 457 |         $uniqueSwimmers = 0;
+ 458 | 
+ 459 |         // @doc-note Zeitfenster zaehlen die gespiegelten Ereignisse, deren Zeitstempel in den aktiven Bereich fallen.
+ 460 |         if ($agg instanceof PDOStatement && strtotime($start) !== false && strtotime($end) !== false) {
+ 461 |             try {
+ 462 |                 $agg->execute([$start, $end]);
+ 463 |                 $counts = $agg->fetch(PDO::FETCH_ASSOC) ?: [];
+ 464 |                 $laps = (int)($counts['laps'] ?? 0);
+ 465 |                 $uniqueSwimmers = (int)($counts['unique_swimmers'] ?? 0);
+ 466 |             } catch (Throwable $e) {
+ 467 |                 $laps = 0;
+ 468 |                 $uniqueSwimmers = 0;
+ 469 |             }
+ 470 |         }
+ 471 | 
+ 472 |         $items[] = [
+ 473 |             'name' => trim((string)($row['name'] ?? 'Zeitfenster')),
+ 474 |             'start_at' => $start,
+ 475 |             'end_at' => $end,
+ 476 |             'laps' => $laps,
+ 477 |             'unique_swimmers' => $uniqueSwimmers,
+ 478 |         ];
+ 479 |     }
+ 480 | 
+ 481 |     return $items;
+ 482 | }
+ 483 | 
+ 484 | /**
+ 485 |  * @doc-function live_app.includes.live_analytics.participant_lane_windows
+ 486 |  * @doc-purpose Ordnet die gespiegelten Bahn-Ereignisse eines Teilnehmers den Zeitfenstern zu (Urkundengrundlage).
+ 487 |  * @doc-param PDO $pdo Verbindung zur Verwaltungsdatenbank.
+ 488 |  * @doc-param int $teilnehmerId ID des Teilnehmers.
+ 489 |  * @doc-return array{event_total:int,window_total:int,outside:int,windows:list<array{id:int,name:string,start_at:string,end_at:string,bahnen:int}>}
+ 490 |  *         Gesamtzahl der gespiegelten Bahnen, Summe je Fenster, Bahnen ausserhalb aller Fenster und die Fensterliste.
+ 491 |  * @doc-note Die Ereignisse stammen aus bahn_ereignisse (dauerhafter Spiegel) und werden anhand ihres Zeitstempels
+ 492 |  *           den aktiven Fenstern aus lane_timeframes zugeordnet. Ueberlappen sich Fenster, zaehlt das erste
+ 493 |  *           passende; Ereignisse ausserhalb aller Fenster landen in outside.
+ 494 |  *
+ 495 |  * @param PDO $pdo Verbindung zur Verwaltungsdatenbank.
+ 496 |  * @param int $teilnehmerId ID des Teilnehmers.
+ 497 |  * @return array{event_total:int,window_total:int,outside:int,windows:list<array{id:int,name:string,start_at:string,end_at:string,bahnen:int}>}
+ 498 |  */
+ 499 | function participant_lane_windows(PDO $pdo, int $teilnehmerId): array
+ 500 | {
+ 501 |     $result = [
+ 502 |         'event_total'  => 0,
+ 503 |         'window_total' => 0,
+ 504 |         'outside'      => 0,
+ 505 |         'windows'      => [],
+ 506 |     ];
+ 507 |     if ($teilnehmerId <= 0) {
+ 508 |         return $result;
+ 509 |     }
+ 510 | 
+ 511 |     $windows = $pdo->query('SELECT id, name, start_at, end_at FROM lane_timeframes WHERE active = 1 ORDER BY sort_order ASC, start_at ASC, end_at ASC, id ASC')->fetchAll(PDO::FETCH_ASSOC) ?: [];
+ 512 | 
+ 513 |     $stmt = $pdo->prepare('SELECT zeitstempel, bahnen FROM bahn_ereignisse WHERE teilnehmer_id = ? ORDER BY zeitstempel ASC, id ASC');
+ 514 |     $stmt->execute([$teilnehmerId]);
+ 515 |     $events = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+ 516 | 
+ 517 |     // @doc-note Fenstergrenzen einmal vorberechnen, damit pro Ereignis nur verglichen wird.
+ 518 |     $bounds = [];
+ 519 |     $buckets = [];
+ 520 |     foreach ($windows as $index => $window) {
+ 521 |         $bounds[$index] = [strtotime((string)$window['start_at']), strtotime((string)$window['end_at'])];
+ 522 |         $buckets[$index] = 0;
+ 523 |     }
+ 524 | 
+ 525 |     foreach ($events as $event) {
+ 526 |         $bahnen = (int)$event['bahnen'];
+ 527 |         $result['event_total'] += $bahnen;
+ 528 |         $ts = strtotime((string)$event['zeitstempel']);
+ 529 |         $matched = false;
+ 530 |         if ($ts !== false) {
+ 531 |             foreach ($bounds as $index => $bound) {
+ 532 |                 if ($bound[0] !== false && $bound[1] !== false && $ts >= $bound[0] && $ts <= $bound[1]) {
+ 533 |                     $buckets[$index] += $bahnen;
+ 534 |                     $matched = true;
+ 535 |                     break;
+ 536 |                 }
+ 537 |             }
+ 538 |         }
+ 539 |         if (!$matched) {
+ 540 |             $result['outside'] += $bahnen;
+ 541 |         }
+ 542 |     }
+ 543 | 
+ 544 |     foreach ($windows as $index => $window) {
+ 545 |         $result['windows'][] = [
+ 546 |             'id'       => (int)$window['id'],
+ 547 |             'name'     => trim((string)$window['name']),
+ 548 |             'start_at' => (string)$window['start_at'],
+ 549 |             'end_at'   => (string)$window['end_at'],
+ 550 |             'bahnen'   => $buckets[$index],
+ 551 |         ];
+ 552 |         $result['window_total'] += $buckets[$index];
+ 553 |     }
+ 554 | 
+ 555 |     return $result;
+ 556 | }
+ 557 | 
+ 558 | /**
+ 559 |  * @doc-function live_app.includes.live_analytics.json_live_build_overview
+ 560 |  * @doc-purpose Berechnet aus dem Live-Payload das vollstaendige Uebersichtsmodell fuer Dashboard und Kiosk.
+ 561 |  * @doc-param array $payload Roh-Payload der Live-Daten.
+ 562 |  * @doc-param PDO|null $pdo Optionale Verbindung fuer Zeitfenster-Statistiken.
+ 563 |  * @doc-param string $sourceMode Kennzeichnet die Datenquelle (z. B. 'mysql').
+ 564 |  * @doc-param string|null $sourcePath Pfad der Datenquelle fuer Metadaten.
+ 565 |  * @doc-return array Vollstaendiges Uebersichtsobjekt inkl. Totals, Toplisten und Highlights.
+ 566 |  *
+ 567 |  * @param array $payload Roh-Payload der Live-Daten.
+ 568 |  * @param PDO|null $pdo Optionale Verbindung fuer Zeitfenster-Statistiken.
+ 569 |  * @param string $sourceMode Kennzeichnet die Datenquelle (z. B. 'mysql').
+ 570 |  * @param string|null $sourcePath Pfad der Datenquelle fuer Metadaten.
+ 571 |  * @return array Vollstaendiges Uebersichtsobjekt inkl. Totals, Toplisten und Highlights.
+ 572 |  */
+ 573 | function json_live_build_overview(array $payload, ?PDO $pdo = null, string $sourceMode = 'mysql', ?string $sourcePath = null): array
+ 574 | {
+ 575 |     $poolLengthM = POOL_LENGTH_M;
+ 576 |     $laneCount = LANE_COUNT;
+ 577 |     $swimmerMap = json_live_normalize_swimmer_map($payload);
+ 578 |     $actions = json_live_prepare_actions($payload);
+ 579 |     $swimmerMap = json_live_apply_action_stats($swimmerMap, $actions);
+ 580 |     $swimmers = array_values($swimmerMap);
+ 581 |     $statMessages = $payload['statMessages'] ?? [];
+ 582 |     if (!is_array($statMessages)) {
+ 583 |         $statMessages = [];
+ 584 |     }
+ 585 | 
+ 586 |     $registered = count($swimmers);
+ 587 |     $active = 0;
+ 588 |     $inWater = 0;
+ 589 |     $kids = 0;
+ 590 |     $adults = 0;
+ 591 |     $grouped = 0;
+ 592 |     $ungrouped = 0;
+ 593 |     $lapsTotal = 0;
+ 594 |     $groups = [];
+ 595 |     $laneStats = [];
+ 596 | 
+ 597 |     // @doc-note Die JSON-Quellen liefern nicht immer identische Felder, daher laufen alle Berechnungen auf der normalisierten Schwimmerliste.
+ 598 |     foreach ($swimmers as $swimmer) {
+ 599 |         $laps = (int)($swimmer['bahnen'] ?? 0);
+ 600 |         $lane = (int)($swimmer['auf_bahn'] ?? 0);
+ 601 |         $group = trim((string)($swimmer['gruppe'] ?? ''));
+ 602 |         $isActive = !empty($swimmer['aktiv']);
+ 603 |         $isKid = !empty($swimmer['ist_kind']);
+ 604 | 
+ 605 |         $lapsTotal += $laps;
+ 606 |         if ($isActive) {
+ 607 |             $active++;
+ 608 |         }
+ 609 |         if ($lane > 0) {
+ 610 |             $inWater++;
+ 611 |             if (!isset($laneStats[$lane])) {
+ 612 |                 $laneStats[$lane] = [
+ 613 |                     'lane' => $lane,
+ 614 |                     'count' => 0,
+ 615 |                     'laps' => 0,
+ 616 |                     'swimmers' => 0,
+ 617 |                     'active_swimmers' => 0,
+ 618 |                     'avg_laps' => 0.0,
+ 619 |                 ];
+ 620 |             }
+ 621 |             $laneStats[$lane]['count']++;
+ 622 |             $laneStats[$lane]['swimmers']++;
+ 623 |             $laneStats[$lane]['laps'] += $laps;
+ 624 |             if ($isActive) {
+ 625 |                 $laneStats[$lane]['active_swimmers']++;
+ 626 |             }
+ 627 |         }
+ 628 |         if ($isKid) {
+ 629 |             $kids++;
+ 630 |         } else {
+ 631 |             $adults++;
+ 632 |         }
+ 633 |         if ($group !== '') {
+ 634 |             $grouped++;
+ 635 |             if (!isset($groups[$group])) {
+ 636 |                 $groups[$group] = [
+ 637 |                     'name' => $group,
+ 638 |                     'members' => 0,
+ 639 |                     'active_members' => 0,
+ 640 |                     'laps' => 0,
+ 641 |                 ];
+ 642 |             }
+ 643 |             $groups[$group]['members']++;
+ 644 |             $groups[$group]['laps'] += $laps;
+ 645 |             if ($isActive) {
+ 646 |                 $groups[$group]['active_members']++;
+ 647 |             }
+ 648 |         } else {
+ 649 |             $ungrouped++;
+ 650 |         }
+ 651 |     }
+ 652 | 
+ 653 |     foreach ($laneStats as &$laneRow) {
+ 654 |         $laneRow['avg_laps'] = $laneRow['swimmers'] > 0 ? round($laneRow['laps'] / $laneRow['swimmers'], 1) : 0.0;
+ 655 |         $laneRow['km'] = round(($laneRow['laps'] * $poolLengthM) / 1000, 1);
+ 656 |     }
+ 657 |     unset($laneRow);
+ 658 | 
+ 659 |     usort($swimmers, static function (array $a, array $b): int {
+ 660 |         $cmp = (int)($b['bahnen'] ?? 0) <=> (int)($a['bahnen'] ?? 0);
+ 661 |         if ($cmp !== 0) {
+ 662 |             return $cmp;
+ 663 |         }
+ 664 |         return (int)($a['nummer'] ?? 0) <=> (int)($b['nummer'] ?? 0);
+ 665 |     });
+ 666 | 
+ 667 |     $groupList = array_values($groups);
+ 668 |     usort($groupList, static function (array $a, array $b): int {
+ 669 |         $cmp = (int)($b['laps'] ?? 0) <=> (int)($a['laps'] ?? 0);
+ 670 |         if ($cmp !== 0) {
+ 671 |             return $cmp;
+ 672 |         }
+ 673 |         return strcasecmp((string)($a['name'] ?? ''), (string)($b['name'] ?? ''));
+ 674 |     });
+ 675 | 
+ 676 |     $laneList = array_values($laneStats);
+ 677 |     usort($laneList, static function (array $a, array $b): int {
+ 678 |         $cmp = (int)($b['active_swimmers'] ?? 0) <=> (int)($a['active_swimmers'] ?? 0);
+ 679 |         if ($cmp !== 0) {
+ 680 |             return $cmp;
+ 681 |         }
+ 682 |         return (int)($a['lane'] ?? 0) <=> (int)($b['lane'] ?? 0);
+ 683 |     });
+ 684 | 
+ 685 |     $configuredLaneList = [];
+ 686 |     for ($laneNumber = 1; $laneNumber <= $laneCount; $laneNumber++) {
+ 687 |         $laneRow = $laneStats[$laneNumber] ?? [
+ 688 |             'lane' => $laneNumber,
+ 689 |             'count' => 0,
+ 690 |             'laps' => 0,
+ 691 |             'swimmers' => 0,
+ 692 |             'active_swimmers' => 0,
+ 693 |             'avg_laps' => 0.0,
+ 694 |             'km' => 0.0,
+ 695 |         ];
+ 696 |         $laneRow['share_pct'] = $lapsTotal > 0 ? round((((int)$laneRow['laps']) / $lapsTotal) * 100, 1) : 0.0;
+ 697 |         $configuredLaneList[] = $laneRow;
+ 698 |     }
+ 699 | 
+ 700 |     $kidsList = array_values(array_filter($swimmers, static function (array $swimmer): bool {
+ 701 |         return !empty($swimmer['ist_kind']);
+ 702 |     }));
+ 703 |     $singlesList = array_values(array_filter($swimmers, static function (array $swimmer): bool {
+ 704 |         return trim((string)($swimmer['gruppe'] ?? '')) === '';
+ 705 |     }));
+ 706 | 
+ 707 |     $now = time();
+ 708 |     $recent5m = 0;
+ 709 |     $recent15m = 0;
+ 710 |     $lastAddAt = null;
+ 711 |     $actionStats = is_array($payload['action_stats'] ?? null) ? $payload['action_stats'] : null;
+ 712 |     if ($actionStats !== null) {
+ 713 |         // @doc-note ARCH-02: Kennzahlen kommen als SQL-Aggregat, ohne die actions-Tabelle in PHP zu laden.
+ 714 |         $recent5m = (int)($actionStats['recent_5m'] ?? 0);
+ 715 |         $recent15m = (int)($actionStats['recent_15m'] ?? 0);
+ 716 |         $statsLastAdd = $actionStats['last_add_at'] ?? null;
+ 717 |         $lastAddAt = is_int($statsLastAdd) ? $statsLastAdd : null;
+ 718 |     } else {
+ 719 |         // @doc-note Rueckfallpfad fuer Quellen, die weiterhin eine vollstaendige Action-Liste liefern.
+ 720 |         foreach ($actions as $action) {
+ 721 |             if ((string)($action['_command'] ?? '') !== 'ADD') {
+ 722 |                 continue;
+ 723 |             }
+ 724 |             $ts = $action['_timestamp'] ?? null;
+ 725 |             if (!is_int($ts)) {
+ 726 |                 continue;
+ 727 |             }
+ 728 |             if ($lastAddAt === null || $ts > $lastAddAt) {
+ 729 |                 $lastAddAt = $ts;
+ 730 |             }
+ 731 |             if ($ts >= ($now - 300)) {
+ 732 |                 $recent5m++;
+ 733 |             }
+ 734 |             if ($ts >= ($now - 900)) {
+ 735 |                 $recent15m++;
+ 736 |             }
+ 737 |         }
+ 738 |     }
+ 739 |     $actionTotal = $actionStats !== null ? (int)($actionStats['total'] ?? 0) : count($actions);
+ 740 | 
+ 741 |     $topSwimmer = $swimmers[0] ?? null;
+ 742 |     $topGroup = $groupList[0] ?? null;
+ 743 |     $timeframes = $pdo instanceof PDO ? json_live_load_lane_timeframes($pdo) : [];
+ 744 | 
+ 745 |     $decorateSwimmer = static function (array $swimmer) use ($poolLengthM): array {
+ 746 |         $laps = (int)($swimmer['bahnen'] ?? 0);
+ 747 |         $swimmer['km'] = round(($laps * $poolLengthM) / 1000, 1);
+ 748 |         return $swimmer;
+ 749 |     };
+ 750 |     $decorateTeam = static function (array $team) use ($poolLengthM): array {
+ 751 |         $laps = (int)($team['laps'] ?? 0);
+ 752 |         $members = (int)($team['members'] ?? 0);
+ 753 |         $team['km'] = round(($laps * $poolLengthM) / 1000, 1);
+ 754 |         $team['avg_laps_per_member'] = $members > 0 ? round($laps / $members, 1) : 0.0;
+ 755 |         return $team;
+ 756 |     };
+ 757 | 
+ 758 |     $swimmersAll = array_map($decorateSwimmer, $swimmers);
+ 759 |     $singlesAll = array_map($decorateSwimmer, $singlesList);
+ 760 |     $kidsAll = array_map($decorateSwimmer, $kidsList);
+ 761 |     $teamsAll = array_map($decorateTeam, $groupList);
+ 762 |     $swimmersTop10 = array_slice($swimmersAll, 0, 10);
+ 763 |     $swimmersTop25 = array_slice($swimmersAll, 0, 25);
+ 764 |     $singlesTop10 = array_slice($singlesAll, 0, 10);
+ 765 |     $singlesTop25 = array_slice($singlesAll, 0, 25);
+ 766 |     $kidsTop10 = array_slice($kidsAll, 0, 10);
+ 767 |     $kidsTop25 = array_slice($kidsAll, 0, 25);
+ 768 |     $teamsTop10 = array_slice($teamsAll, 0, 10);
+ 769 |     $teamsTop25 = array_slice($teamsAll, 0, 25);
+ 770 | 
+ 771 |     // @doc-note Funfacts bleiben absichtlich leichtgewichtig, damit sie auch bei duennen Live-Daten sinnvoll lesbar bleiben.
+ 772 |     $funfacts = [];
+ 773 |     if ($topSwimmer) {
+ 774 |         $funfacts[] = $topSwimmer['name'] . ' führt aktuell mit ' . (int)$topSwimmer['bahnen'] . ' Bahnen.';
+ 775 |     }
+ 776 |     if ($topGroup) {
+ 777 |         $funfacts[] = $topGroup['name'] . ' ist gerade das stärkste Team mit ' . (int)$topGroup['members'] . ' Mitgliedern.';
+ 778 |     }
+ 779 |     if ($registered > 0) {
+ 780 |         $funfacts[] = $kids . ' Kinder/Jugendliche und ' . $adults . ' Erwachsene sind aktuell in den Live-Daten sichtbar.';
+ 781 |     }
+ 782 |     $funfacts[] = 'Geschwommen wird auf insgesamt ' . $laneCount . ' Bahnen; jede Bahn zählt mit ' . $poolLengthM . ' m.';
+ 783 | 
+ 784 |     return [
+ 785 |         'ok' => true,
+ 786 |         'source_mode' => $sourceMode,
+ 787 |         'source_path' => $sourcePath,
+ 788 |         'file_path' => $sourcePath,
+ 789 |         'file_updated_at' => is_string($sourcePath) && is_file($sourcePath) ? date('c', (int)filemtime($sourcePath)) : null,
+ 790 |         'loaded_at' => date('c'),
+ 791 |         'pool_length_m' => $poolLengthM,
+ 792 |         'lane_count' => $laneCount,
+ 793 |         'totals' => [
+ 794 |             'registered' => $registered,
+ 795 |             'active' => $active,
+ 796 |             'in_water' => $inWater,
+ 797 |             'laps_total' => $lapsTotal,
+ 798 |             'groups' => count($groupList),
+ 799 |             'kids' => $kids,
+ 800 |             'adults' => $adults,
+ 801 |             'grouped' => $grouped,
+ 802 |             'ungrouped' => $ungrouped,
+ 803 |             'avg_laps' => $registered > 0 ? round($lapsTotal / $registered, 1) : 0.0,
+ 804 |             'actions' => $actionTotal,
+ 805 |             'stat_messages' => count($statMessages),
+ 806 |             'recent_5m' => $recent5m,
+ 807 |             'recent_15m' => $recent15m,
+ 808 |             'km_total' => round(($lapsTotal * $poolLengthM) / 1000, 1),
+ 809 |         ],
+ 810 |         'leaders' => array_slice(array_map(static function (array $swimmer): array {
+ 811 |             return [
+ 812 |                 'nummer' => $swimmer['nummer'],
+ 813 |                 'name' => $swimmer['name'],
+ 814 |                 'gruppe' => $swimmer['gruppe'],
+ 815 |                 'bahnen' => $swimmer['bahnen'],
+ 816 |             ];
+ 817 |         }, $swimmers), 0, 10),
+ 818 |         'active_swimmers' => array_values(array_map(static function (array $swimmer): array {
+ 819 |             return [
+ 820 |                 'nummer' => $swimmer['nummer'],
+ 821 |                 'name' => $swimmer['name'],
+ 822 |                 'gruppe' => $swimmer['gruppe'],
+ 823 |                 'bahnen' => $swimmer['bahnen'],
+ 824 |                 'auf_bahn' => $swimmer['auf_bahn'],
+ 825 |                 'ist_kind' => $swimmer['ist_kind'],
+ 826 |             ];
+ 827 |         }, array_values(array_filter($swimmers, static function (array $swimmer): bool {
+ 828 |             return !empty($swimmer['aktiv']);
+ 829 |         })))),
+ 830 |         'groups' => array_slice($groupList, 0, 10),
+ 831 |         // @doc-note ARCH-09: Die zuvor nur berechneten, aber nie ausgelieferten Bahn-Statistiken werden hier
+ 832 |         //           sauber an das Frontend angebunden (renderLanes() konsumiert lane_stats und highlights.busiest_lane).
+ 833 |         'lane_stats' => $laneList,
+ 834 |         'lane_ranking' => $laneList,
+ 835 |         'lane_configured_stats' => $configuredLaneList,
+ 836 |         'timeframes' => $timeframes,
+ 837 |         'toplists' => [
+ 838 |             'all' => $swimmersTop10,
+ 839 |             'all_25' => $swimmersTop25,
+ 840 |             'all_full' => $swimmersAll,
+ 841 |             'singles' => $singlesTop10,
+ 842 |             'singles_25' => $singlesTop25,
+ 843 |             'singles_full' => $singlesAll,
+ 844 |             'kids' => $kidsTop10,
+ 845 |             'kids_25' => $kidsTop25,
+ 846 |             'kids_full' => $kidsAll,
+ 847 |             'teams' => $teamsTop10,
+ 848 |             'teams_25' => $teamsTop25,
+ 849 |             'teams_full' => $teamsAll,
+ 850 |         ],
+ 851 |         'highlights' => [
+ 852 |             'top_swimmer' => $topSwimmer ? [
+ 853 |                 'nummer' => $topSwimmer['nummer'],
+ 854 |                 'name' => $topSwimmer['name'],
+ 855 |                 'bahnen' => $topSwimmer['bahnen'],
+ 856 |             ] : null,
+ 857 |             'top_group' => $topGroup ? [
+ 858 |                 'name' => $topGroup['name'],
+ 859 |                 'members' => $topGroup['members'],
+ 860 |                 'laps' => $topGroup['laps'],
+ 861 |             ] : null,
+ 862 |             'top_team' => $topGroup ? [
+ 863 |                 'name' => $topGroup['name'],
+ 864 |                 'members' => $topGroup['members'],
+ 865 |                 'laps' => $topGroup['laps'],
+ 866 |             ] : null,
+ 867 |             'busiest_lane' => $laneList[0] ?? null,
+ 868 |             'last_add_at' => $lastAddAt ? date('c', $lastAddAt) : null,
+ 869 |         ],
+ 870 |         'funfacts' => array_values(array_unique($funfacts)),
+ 871 |     ];
+ 872 | }
+ 873 | 
+ 874 | /**
+ 875 |  * @doc-function live_app.includes.live_analytics.live_overview_error_payload
+ 876 |  * @doc-purpose Erzeugt ein leeres Uebersichtsmodell mit Fehlermeldung im selben Schema.
+ 877 |  * @doc-param string $sourceMode Kennzeichnet die Datenquelle.
+ 878 |  * @doc-param string $sourcePath Pfad der Datenquelle.
+ 879 |  * @doc-param string $message Fehlermeldung.
+ 880 |  * @doc-return array Leeres Uebersichtsobjekt mit 'ok'=false und 'error'.
+ 881 |  *
+ 882 |  * @param string $sourceMode Kennzeichnet die Datenquelle.
+ 883 |  * @param string $sourcePath Pfad der Datenquelle.
+ 884 |  * @param string $message Fehlermeldung.
+ 885 |  * @return array Leeres Uebersichtsobjekt mit 'ok'=false und 'error'.
+ 886 |  */
+ 887 | function live_overview_error_payload(string $sourceMode, string $sourcePath, string $message): array
+ 888 | {
+ 889 |     return [
+ 890 |         'ok' => false,
+ 891 |         'source_mode' => $sourceMode,
+ 892 |         'source_path' => $sourcePath,
+ 893 |         'file_path' => $sourcePath,
+ 894 |         'file_updated_at' => is_file($sourcePath) ? date('c', (int)filemtime($sourcePath)) : null,
+ 895 |         'loaded_at' => date('c'),
+ 896 |         'pool_length_m' => POOL_LENGTH_M,
+ 897 |         'lane_count' => LANE_COUNT,
+ 898 |         'totals' => [
+ 899 |             'registered' => 0,
+ 900 |             'active' => 0,
+ 901 |             'in_water' => 0,
+ 902 |             'laps_total' => 0,
+ 903 |             'groups' => 0,
+ 904 |             'kids' => 0,
+ 905 |             'adults' => 0,
+ 906 |             'grouped' => 0,
+ 907 |             'ungrouped' => 0,
+ 908 |             'avg_laps' => 0.0,
+ 909 |             'actions' => 0,
+ 910 |             'stat_messages' => 0,
+ 911 |             'recent_5m' => 0,
+ 912 |             'recent_15m' => 0,
+ 913 |             'km_total' => 0.0,
+ 914 |         ],
+ 915 |         'leaders' => [],
+ 916 |         'active_swimmers' => [],
+ 917 |         'groups' => [],
+ 918 |         'lane_stats' => [],
+ 919 |         'lane_ranking' => [],
+ 920 |         'lane_configured_stats' => [],
+ 921 |         'timeframes' => [],
+ 922 |         'toplists' => [
+ 923 |             'all' => [],
+ 924 |             'all_25' => [],
+ 925 |             'all_full' => [],
+ 926 |             'singles' => [],
+ 927 |             'singles_25' => [],
+ 928 |             'singles_full' => [],
+ 929 |             'kids' => [],
+ 930 |             'kids_25' => [],
+ 931 |             'kids_full' => [],
+ 932 |             'teams' => [],
+ 933 |             'teams_25' => [],
+ 934 |             'teams_full' => [],
+ 935 |         ],
+ 936 |         'highlights' => [
+ 937 |             'top_swimmer' => null,
+ 938 |             'top_group' => null,
+ 939 |             'top_team' => null,
+ 940 |             'busiest_lane' => null,
+ 941 |             'last_add_at' => null,
+ 942 |         ],
+ 943 |         'funfacts' => [],
+ 944 |         'error' => $message,
+ 945 |     ];
+ 946 | }
+ 947 | 
+ 948 | /**
+ 949 |  * @doc-function live_app.includes.live_analytics.live_load_overview
+ 950 |  * @doc-purpose Laedt die Live-Uebersicht aus den LaneCounter-Tabellen der gemeinsamen MySQL-Datenbank mit Fehlerfallback.
+ 951 |  * @doc-param PDO|null $pdo Optionale CheckDeck-Verbindung fuer Zeitfenster-Statistiken.
+ 952 |  * @doc-return array Uebersichtsmodell oder Fehlerpayload.
+ 953 |  * @doc-note Die Live-Daten werden ueber LC_DB_USER/LC_DB_PASS gelesen. Auf dem Webspace ist das
+ 954 |  *           derselbe Datenbankbenutzer wie fuer CheckDeck (pro Datenbank nur ein Benutzer).
+ 955 |  * @doc-note Ohne gesetzte LaneCounter-Zugangsdaten liefert die Funktion einen Fehlerpayload.
+ 956 |  *
+ 957 |  * @param PDO|null $pdo Optionale CheckDeck-Verbindung fuer Zeitfenster-Statistiken.
+ 958 |  * @return array Uebersichtsmodell oder Fehlerpayload.
+ 959 |  */
+ 960 | function live_load_overview(?PDO $pdo = null): array
+ 961 | {
+ 962 |     if (!function_exists('lc_bridge_connect')) {
+ 963 |         require_once __DIR__ . '/lc_bridge.php';
+ 964 |     }
+ 965 | 
+ 966 |     if (!lc_bridge_configured()) {
+ 967 |         return live_overview_error_payload('mysql', '', 'LaneCounter-Datenbank ist nicht konfiguriert (LC_DB_USER/LC_DB_PASS).');
+ 968 |     }
+ 969 | 
+ 970 |     // @doc-note ARCH-02: Kurzlebiger File-Cache im privaten storage-Verzeichnis. Mehrere gleichzeitig
+ 971 |     //           offene Kiosk-/Beamer-Displays erzeugen so nur eine Datenbankabfrage pro TTL-Fenster.
+ 972 |     $cacheFile = function_exists('app_storage_dir') ? app_storage_dir('.live_overview.cache.json') : null;
+ 973 |     $cacheTtl = 7;
+ 974 |     if (is_string($cacheFile)) {
+ 975 |         $cached = live_overview_cache_read($cacheFile, $cacheTtl);
+ 976 |         if ($cached !== null) {
+ 977 |             return $cached;
+ 978 |         }
+ 979 |     }
+ 980 | 
+ 981 |     try {
+ 982 |         $payload = live_mysql_read_payload(lc_bridge_connect());
+ 983 |         $overview = json_live_build_overview($payload, $pdo, 'mysql', '');
+ 984 |         if (is_string($cacheFile) && ($overview['ok'] ?? false) === true) {
+ 985 |             live_overview_cache_write($cacheFile, $overview);
+ 986 |         }
+ 987 |         return $overview;
+ 988 |     } catch (Throwable $e) {
+ 989 |         // @doc-note Interne Fehlerdetails nur ins Log schreiben, nach aussen eine generische Meldung ausgeben (SEC-07).
+ 990 |         if (function_exists('app_log_error')) {
+ 991 |             app_log_error('Live-Übersicht fehlgeschlagen: ' . $e->getMessage());
+ 992 |         }
+ 993 |         return live_overview_error_payload('mysql', '', 'Live-Daten konnten nicht geladen werden.');
+ 994 |     }
+ 995 | }
+ 996 | 
+ 997 | /**
+ 998 |  * @doc-function live_app.includes.live_analytics.live_overview_cache_read
+ 999 |  * @doc-purpose Liest die zwischengespeicherte Live-Uebersicht, sofern sie innerhalb der TTL noch gueltig ist.
+1000 |  * @doc-param string $cacheFile Absoluter Pfad der Cache-Datei.
+1001 |  * @doc-param int $ttl Gueltigkeitsdauer in Sekunden.
+1002 |  * @doc-return array|null Zwischengespeicherte Uebersicht oder null bei fehlendem/abgelaufenem/unlesbarem Cache.
+1003 |  *
+1004 |  * @param string $cacheFile Absoluter Pfad der Cache-Datei.
+1005 |  * @param int $ttl Gueltigkeitsdauer in Sekunden.
+1006 |  * @return array|null Zwischengespeicherte Uebersicht oder null.
+1007 |  */
+1008 | function live_overview_cache_read(string $cacheFile, int $ttl): ?array
+1009 | {
+1010 |     if (!is_file($cacheFile)) {
+1011 |         return null;
+1012 |     }
+1013 |     $raw = @file_get_contents($cacheFile);
+1014 |     if (!is_string($raw) || $raw === '') {
+1015 |         return null;
+1016 |     }
+1017 |     $decoded = json_decode($raw, true);
+1018 |     if (!is_array($decoded) || !isset($decoded['ts'], $decoded['data']) || !is_array($decoded['data'])) {
+1019 |         return null;
+1020 |     }
+1021 |     if ((time() - (int)$decoded['ts']) >= $ttl) {
+1022 |         return null;
+1023 |     }
+1024 | 
+1025 |     return $decoded['data'];
+1026 | }
+1027 | 
+1028 | /**
+1029 |  * @doc-function live_app.includes.live_analytics.live_overview_cache_write
+1030 |  * @doc-purpose Schreibt die Live-Uebersicht atomar in die Cache-Datei.
+1031 |  * @doc-param string $cacheFile Absoluter Pfad der Cache-Datei.
+1032 |  * @doc-param array $overview Fertig berechnetes Uebersichtsmodell.
+1033 |  * @doc-return void
+1034 |  * @doc-note Der Schreibvorgang erfolgt ueber eine temporaere Datei und rename(), damit parallele Leser
+1035 |  *           nie eine halb geschriebene JSON-Datei sehen.
+1036 |  *
+1037 |  * @param string $cacheFile Absoluter Pfad der Cache-Datei.
+1038 |  * @param array $overview Fertig berechnetes Uebersichtsmodell.
+1039 |  * @return void
+1040 |  */
+1041 | function live_overview_cache_write(string $cacheFile, array $overview): void
+1042 | {
+1043 |     $json = json_encode(
+1044 |         ['ts' => time(), 'data' => $overview],
+1045 |         JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+1046 |     );
+1047 |     if ($json === false) {
+1048 |         return;
+1049 |     }
+1050 |     $tmp = $cacheFile . '.' . getmypid() . '.tmp';
+1051 |     if (@file_put_contents($tmp, $json, LOCK_EX) === false) {
+1052 |         return;
+1053 |     }
+1054 |     if (!@rename($tmp, $cacheFile)) {
+1055 |         @unlink($tmp);
+1056 |     }
+1057 | }
+1058 | 
+1059 | /**
+1060 |  * @doc-function live_app.includes.live_analytics.event_live_load_overview
+1061 |  * @doc-purpose Laedt die Veranstaltungs-Uebersicht ueber die allgemeine Live-Quelle.
+1062 |  * @doc-param PDO $pdo Verbindung fuer Zeitfenster-Statistiken.
+1063 |  * @doc-return array Uebersichtsmodell oder Fehlerpayload.
+1064 |  *
+1065 |  * @param PDO $pdo Verbindung fuer Zeitfenster-Statistiken.
+1066 |  * @return array Uebersichtsmodell oder Fehlerpayload.
+1067 |  */
+1068 | function event_live_load_overview(PDO $pdo): array
+1069 | {
+1070 |     return live_load_overview($pdo);
+1071 | }
+
+================================================================================
+FILE: live_app/includes/registration.php (647 Zeilen)
+================================================================================
+   1 | <?php
+   2 | /**
+   3 |  * @doc-file
+   4 |  * @doc-id live_app.includes.registration
+   5 |  * @doc-kind shared-library
+   6 |  * @doc-purpose Buendelt Teilnehmererstellung, Registrierungscodes, Team-Verwaltung, Startnummernvergabe und Anmelde-Benachrichtigungen.
+   7 |  * @doc-entry Wird von includes/functions.php per require_once eingebunden.
+   8 |  * @doc-input PDO, roh eingegebene Teilnehmer-/Teamdaten und Umgebungsvariablen.
+   9 |  * @doc-output Funktionen zur Teilnehmer- und Teamverwaltung inklusive Startnummernvergabe.
+  10 |  * @doc-side-effects Schreibt in die Datenbank (Teilnehmer, Teams, Startnummern) und kann Benachrichtigungen senden.
+  11 |  * @doc-note ARCH-01: Aus der frueheren Monolithdatei includes/functions.php ausgelagertes Themenmodul;
+  12 |  *           functions.php bindet es per require_once ein (abwaertskompatibel).
+  13 |  */
+  14 | declare(strict_types=1);
+  15 | 
+  16 | // @doc-section notifications
+  17 | // @doc-purpose Sendet optionale Benachrichtigungen an externe Kanäle, wenn neue Anmeldungen eingehen.
+  18 | /**
+  19 |  * @doc-function live_app.includes.registration.push_notify_new_registration
+  20 |  * @doc-purpose Meldet eine neue Anmeldung datensparsam an einen explizit konfigurierten ntfy-Kanal.
+  21 |  * @doc-return void
+  22 |  * @doc-note SEC-11: Der Versand erfolgt ausschliesslich, wenn NTFY_TOPIC und NTFY_URL bewusst gesetzt sind.
+  23 |  *           Der frueher hartcodierte Default https://ntfy.sh entfaellt, damit ohne explizite Konfiguration
+  24 |  *           keine Uebermittlung an Dritte (Drittland) stattfindet.
+  25 |  * @doc-note Es werden keine personenbezogenen Daten (Vor-/Nachname, Team) uebertragen; die Meldung ist rein
+  26 |  *           ereignisbezogen. Versandfehler werden bewusst ignoriert.
+  27 |  *
+  28 |  * @return void
+  29 |  */
+  30 | function push_notify_new_registration(): void
+  31 | {
+  32 |     $topic = trim((string)(getenv('NTFY_TOPIC') ?: ($_ENV['NTFY_TOPIC'] ?? '')));
+  33 |     $baseUrl = trim((string)(getenv('NTFY_URL') ?: ($_ENV['NTFY_URL'] ?? '')));
+  34 |     if ($topic === '' || $baseUrl === '') {
+  35 |         return;
+  36 |     }
+  37 | 
+  38 |     $title = 'Neue Anmeldung';
+  39 |     $message = 'Neue Anmeldung eingegangen.';
+  40 | 
+  41 |     $token = trim((string)(getenv('NTFY_TOKEN') ?: ($_ENV['NTFY_TOKEN'] ?? '')));
+  42 |     $url = rtrim($baseUrl, '/') . '/' . rawurlencode($topic);
+  43 | 
+  44 |     $headerTitle = preg_replace("/[\r\n]+/", ' ', $title);
+  45 |     $headers = [
+  46 |         'Content-Type: text/plain; charset=utf-8',
+  47 |         'Title: ' . $headerTitle,
+  48 |     ];
+  49 |     if ($token !== '') {
+  50 |         $headers[] = 'Authorization: Bearer ' . preg_replace("/[\r\n]+/", '', $token);
+  51 |     }
+  52 | 
+  53 |     try {
+  54 |         if (function_exists('curl_init')) {
+  55 |             $ch = curl_init($url);
+  56 |             curl_setopt($ch, CURLOPT_POST, true);
+  57 |             curl_setopt($ch, CURLOPT_POSTFIELDS, $message);
+  58 |             curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
+  59 |             curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+  60 |             curl_setopt($ch, CURLOPT_TIMEOUT, 3);
+  61 |             curl_exec($ch);
+  62 |             curl_close($ch);
+  63 |             return;
+  64 |         }
+  65 | 
+  66 |         $context = stream_context_create([
+  67 |             'http' => [
+  68 |                 'method' => 'POST',
+  69 |                 'header' => implode("\r\n", $headers) . "\r\n",
+  70 |                 'content' => $message,
+  71 |                 'timeout' => 3,
+  72 |             ],
+  73 |         ]);
+  74 |         @file_get_contents($url, false, $context);
+  75 |     } catch (Throwable $e) {
+  76 |         return;
+  77 |     }
+  78 | }
+  79 | 
+  80 | // @doc-section registration-codes
+  81 | // @doc-purpose Erzeugt, normalisiert und prueft abtippfreundliche Registrierungscodes inklusive Prüfziffer.
+  82 | /**
+  83 |  * @doc-function live_app.includes.registration.registration_code_alphabet
+  84 |  * @doc-purpose Liefert das abtippfreundliche Zeichenalphabet fuer Registrierungscodes.
+  85 |  * @doc-return string Alphabet ohne verwechselbare Zeichen (kein 0/O/1/I).
+  86 |  *
+  87 |  * @return string Alphabet ohne verwechselbare Zeichen (kein 0/O/1/I).
+  88 |  */
+  89 | function registration_code_alphabet(): string
+  90 | {
+  91 |     return '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+  92 | }
+  93 | 
+  94 | /**
+  95 |  * @doc-function live_app.includes.registration.registration_code_normalize
+  96 |  * @doc-purpose Vereinheitlicht einen Registrierungscode auf Grossbuchstaben ohne Trennzeichen.
+  97 |  * @doc-param string $code Roh-Code.
+  98 |  * @doc-return string Normalisierter Code.
+  99 |  *
+ 100 |  * @param string $code Roh-Code.
+ 101 |  * @return string Normalisierter Code.
+ 102 |  */
+ 103 | function registration_code_normalize(string $code): string
+ 104 | {
+ 105 |     $c = strtoupper($code);
+ 106 |     $c = preg_replace('/[^A-Z0-9]/', '', $c);
+ 107 |     return is_string($c) ? $c : '';
+ 108 | }
+ 109 | 
+ 110 | /**
+ 111 |  * @doc-function live_app.includes.registration.registration_name_normalize
+ 112 |  * @doc-purpose Bereinigt einen Namensstring und begrenzt dessen Laenge.
+ 113 |  * @doc-param string $name Roh-Name.
+ 114 |  * @doc-param int $maxLen Maximale Laenge; 0 bedeutet keine Begrenzung.
+ 115 |  * @doc-return string Bereinigter Name.
+ 116 |  *
+ 117 |  * @param string $name Roh-Name.
+ 118 |  * @param int $maxLen Maximale Laenge; 0 bedeutet keine Begrenzung.
+ 119 |  * @return string Bereinigter Name.
+ 120 |  */
+ 121 | function registration_name_normalize(string $name, int $maxLen = 100): string
+ 122 | {
+ 123 |     $name = trim($name);
+ 124 |     $name = preg_replace('/\s+/u', ' ', $name);
+ 125 |     $name = is_string($name) ? $name : '';
+ 126 |     if ($maxLen > 0) {
+ 127 |         $name = safe_substr($name, 0, $maxLen);
+ 128 |     }
+ 129 |     return $name;
+ 130 | }
+ 131 | 
+ 132 | /**
+ 133 |  * @doc-function live_app.includes.registration.registration_code_format
+ 134 |  * @doc-purpose Formatiert einen Registrierungscode in Vierergruppen fuer die Anzeige.
+ 135 |  * @doc-param string $code Roh-Code.
+ 136 |  * @doc-return string Formatierter Code mit Bindestrichen oder leerer String.
+ 137 |  *
+ 138 |  * @param string $code Roh-Code.
+ 139 |  * @return string Formatierter Code mit Bindestrichen oder leerer String.
+ 140 |  */
+ 141 | function registration_code_format(string $code): string
+ 142 | {
+ 143 |     $c = registration_code_normalize($code);
+ 144 |     if ($c === '') {
+ 145 |         return '';
+ 146 |     }
+ 147 |     $parts = str_split($c, 4);
+ 148 |     return implode('-', $parts);
+ 149 | }
+ 150 | 
+ 151 | /**
+ 152 |  * @doc-function live_app.includes.registration.luhn_mod_n_check_char
+ 153 |  * @doc-purpose Berechnet die Luhn-Mod-N-Pruefziffer fuer einen Code-Rumpf.
+ 154 |  * @doc-param string $body Code-Rumpf ohne Pruefziffer.
+ 155 |  * @doc-param string $alphabet Verwendetes Zeichenalphabet.
+ 156 |  * @doc-return string Berechnete Pruefziffer.
+ 157 |  * @doc-throws RuntimeException Wenn das Alphabet zu kurz ist oder ein Zeichen nicht im Alphabet vorkommt.
+ 158 |  *
+ 159 |  * @param string $body Code-Rumpf ohne Pruefziffer.
+ 160 |  * @param string $alphabet Verwendetes Zeichenalphabet.
+ 161 |  * @return string Berechnete Pruefziffer.
+ 162 |  * @throws RuntimeException Wenn das Alphabet zu kurz ist oder ein Zeichen ungueltig ist.
+ 163 |  */
+ 164 | function luhn_mod_n_check_char(string $body, string $alphabet): string
+ 165 | {
+ 166 |     $n = strlen($alphabet);
+ 167 |     if ($n < 2) {
+ 168 |         throw new RuntimeException('Alphabet zu kurz.');
+ 169 |     }
+ 170 | 
+ 171 |     $factor = 2;
+ 172 |     $sum = 0;
+ 173 | 
+ 174 |     for ($i = strlen($body) - 1; $i >= 0; $i--) {
+ 175 |         $ch = $body[$i];
+ 176 |         $codePoint = strpos($alphabet, $ch);
+ 177 |         if ($codePoint === false) {
+ 178 |             throw new RuntimeException('Ungültiges Zeichen im Code.');
+ 179 |         }
+ 180 | 
+ 181 |         $addend = $factor * $codePoint;
+ 182 |         $factor = ($factor === 2) ? 1 : 2;
+ 183 |         $addend = intdiv($addend, $n) + ($addend % $n);
+ 184 |         $sum += $addend;
+ 185 |     }
+ 186 | 
+ 187 |     $remainder = $sum % $n;
+ 188 |     $checkCodePoint = ($n - $remainder) % $n;
+ 189 |     return $alphabet[$checkCodePoint];
+ 190 | }
+ 191 | 
+ 192 | /**
+ 193 |  * @doc-function live_app.includes.registration.registration_code_generate
+ 194 |  * @doc-purpose Erzeugt einen neuen Registrierungscode mit angehaengter Pruefziffer.
+ 195 |  * @doc-param int $random_len Anzahl der Zufallszeichen im Rumpf.
+ 196 |  * @doc-return string Vollstaendiger Code inklusive Pruefziffer.
+ 197 |  *
+ 198 |  * @param int $random_len Anzahl der Zufallszeichen im Rumpf.
+ 199 |  * @return string Vollstaendiger Code inklusive Pruefziffer.
+ 200 |  */
+ 201 | function registration_code_generate(int $random_len = 9): string
+ 202 | {
+ 203 |     // @doc-note Der Code bleibt bewusst abtippfreundlich.
+ 204 |     // @doc-note Verwechslungszeichen wie 0/O oder 1/I werden vermieden.
+ 205 |     // @doc-note Eine abschliessende Pruefziffer erkennt typische Tipp- und Uebertragungsfehler.
+ 206 |     $alphabet = registration_code_alphabet();
+ 207 |     $body = '';
+ 208 |     for ($i = 0; $i < $random_len; $i++) {
+ 209 |         $body .= $alphabet[random_int(0, strlen($alphabet) - 1)];
+ 210 |     }
+ 211 |     $check = luhn_mod_n_check_char($body, $alphabet);
+ 212 |     return $body . $check;
+ 213 | }
+ 214 | 
+ 215 | /**
+ 216 |  * @doc-function live_app.includes.registration.registration_code_is_valid
+ 217 |  * @doc-purpose Prueft die Gueltigkeit eines Registrierungscodes anhand seiner Pruefziffer.
+ 218 |  * @doc-param string $code Zu pruefender Code.
+ 219 |  * @doc-return bool True, wenn der Code formal gueltig ist.
+ 220 |  *
+ 221 |  * @param string $code Zu pruefender Code.
+ 222 |  * @return bool True, wenn der Code formal gueltig ist.
+ 223 |  */
+ 224 | function registration_code_is_valid(string $code): bool
+ 225 | {
+ 226 |     $alphabet = registration_code_alphabet();
+ 227 |     $c = registration_code_normalize($code);
+ 228 |     if (strlen($c) < 2) {
+ 229 |         return false;
+ 230 |     }
+ 231 |     $body = substr($c, 0, -1);
+ 232 |     $check = substr($c, -1);
+ 233 | 
+ 234 |     try {
+ 235 |         return $check === luhn_mod_n_check_char($body, $alphabet);
+ 236 |     } catch (Throwable $e) {
+ 237 |         return false;
+ 238 |     }
+ 239 | }
+ 240 | 
+ 241 | /**
+ 242 |  * @doc-function live_app.includes.registration.registration_create_participant
+ 243 |  * @doc-purpose Legt einen neuen Teilnehmer nach einheitlicher Validierung, Dublettenpruefung und Team-Anlage an.
+ 244 |  * @doc-param PDO $pdo Aktive Datenbankverbindung.
+ 245 |  * @doc-param array $input Rohwerte der Anmeldung (vorname, nachname, volljaehrig, geschlecht, team_select,
+ 246 |  *                    new_team, bildton_ok, consent_ok).
+ 247 |  * @doc-return array Ergebnis mit 'success' (bool), 'error' (string), 'code' (string) sowie den Normalwerten
+ 248 |  *               'vorname', 'nachname', 'volljaehrig', 'geschlecht' und 'teamname'.
+ 249 |  * @doc-throws PDOException Wenn ein Fehler ausserhalb der Code-Kollision (SQLSTATE 23000) auftritt.
+ 250 |  * @doc-note ARCH-09: Gemeinsame Erstelllogik fuer die oeffentliche Anmeldung (index.php) und die interne
+ 251 |  *           Admin-Erfassung (admin.php). Ein neues Team wird erst nach vollstaendiger Validierung und
+ 252 |  *           Dublettenpruefung angelegt (ARCH-15). Der Bezahl-Code wird mit begrenztem Kollisions-Retry erzeugt.
+ 253 |  * @doc-note Die (optionale) Foto-/Ton-Einwilligung ist freiwillig (Art. 7 Abs. 4 DSGVO) und blockiert nur
+ 254 |  *           ueber 'consent_ok' (Teilnahmebedingungen und Datenschutz).
+ 255 |  *
+ 256 |  * @param PDO $pdo Aktive Datenbankverbindung.
+ 257 |  * @param array $input Rohwerte der Anmeldung.
+ 258 |  * @return array Ergebnis der Anlage.
+ 259 |  */
+ 260 | function registration_create_participant(PDO $pdo, array $input): array
+ 261 | {
+ 262 |     $vorname = registration_name_normalize((string)($input['vorname'] ?? ''), 100);
+ 263 |     $nachname = registration_name_normalize((string)($input['nachname'] ?? ''), 100);
+ 264 |     $volljaehrigRaw = $input['volljaehrig'] ?? null;
+ 265 |     $geschlecht = (string)($input['geschlecht'] ?? '');
+ 266 |     $teamSelectRaw = $input['team_select'] ?? '';
+ 267 |     $newTeam = $input['new_team'] ?? null;
+ 268 |     $bildtonOk = !empty($input['bildton_ok']);
+ 269 |     $consentOk = !empty($input['consent_ok']);
+ 270 | 
+ 271 |     $volljaehrig = null;
+ 272 |     if ($volljaehrigRaw === '1' || $volljaehrigRaw === '0') {
+ 273 |         $volljaehrig = (int)$volljaehrigRaw;
+ 274 |     }
+ 275 | 
+ 276 |     $result = [
+ 277 |         'success' => false,
+ 278 |         'error' => '',
+ 279 |         'code' => '',
+ 280 |         'vorname' => $vorname,
+ 281 |         'nachname' => $nachname,
+ 282 |         'volljaehrig' => $volljaehrig,
+ 283 |         'geschlecht' => $geschlecht,
+ 284 |         'teamname' => '',
+ 285 |     ];
+ 286 | 
+ 287 |     $teamSelect = $teamSelectRaw === null ? '' : (string)$teamSelectRaw;
+ 288 |     $teamId = null;
+ 289 |     $teamname = null;
+ 290 |     $teamNeedsCreate = false;
+ 291 |     if ($teamSelect === '__NEW__') {
+ 292 |         // @doc-note ARCH-15: Teamnamen nur normalisieren; das Team wird erst nach erfolgreicher Validierung angelegt.
+ 293 |         $teamname = team_name_normalize($newTeam);
+ 294 |         $teamNeedsCreate = $teamname !== null;
+ 295 |     } elseif ($teamSelect !== '' && ctype_digit($teamSelect)) {
+ 296 |         $teamId = (int)$teamSelect;
+ 297 |         $teamname = team_get_name_by_id($pdo, $teamId);
+ 298 |         if ($teamname === null) {
+ 299 |             $teamId = null;
+ 300 |         }
+ 301 |     }
+ 302 | 
+ 303 |     if ($vorname === '' || $nachname === '') {
+ 304 |         $result['error'] = 'Bitte Vorname und Nachname ausfüllen.';
+ 305 |         return $result;
+ 306 |     }
+ 307 |     if ($volljaehrig === null) {
+ 308 |         $result['error'] = 'Bitte den Altersstatus auswählen.';
+ 309 |         return $result;
+ 310 |     }
+ 311 |     if (!in_array($geschlecht, ['Männlich', 'Weiblich', 'Divers'], true)) {
+ 312 |         $result['error'] = 'Bitte ein Geschlecht auswählen.';
+ 313 |         return $result;
+ 314 |     }
+ 315 |     if ($teamSelect === '__NEW__' && $teamname === null) {
+ 316 |         $result['error'] = 'Bitte einen Teamnamen eingeben oder ein bestehendes Team wählen.';
+ 317 |         return $result;
+ 318 |     }
+ 319 |     if ($teamSelect !== '' && $teamSelect !== '__NEW__' && !ctype_digit($teamSelect)) {
+ 320 |         $result['error'] = 'Bitte ein gültiges Team wählen.';
+ 321 |         return $result;
+ 322 |     }
+ 323 |     if ($teamSelect !== '' && $teamSelect !== '__NEW__' && $teamId === null) {
+ 324 |         $result['error'] = 'Bitte ein gültiges Team wählen.';
+ 325 |         return $result;
+ 326 |     }
+ 327 |     if (!$consentOk) {
+ 328 |         $result['error'] = 'Bitte Teilnahmebedingungen und Datenschutzerklärung akzeptieren.';
+ 329 |         return $result;
+ 330 |     }
+ 331 | 
+ 332 |     $dup = $pdo->prepare('SELECT 1 FROM teilnehmer WHERE vorname = :vorname AND nachname = :nachname LIMIT 1');
+ 333 |     $dup->execute([':vorname' => $vorname, ':nachname' => $nachname]);
+ 334 |     if ((int)$dup->fetchColumn() === 1) {
+ 335 |         $result['error'] = 'Mit diesem Vor- und Nachnamen existiert bereits eine Anmeldung. Bitte nutze deinen bestehenden Screenshot/Code oder melde dich an der Kasse.';
+ 336 |         return $result;
+ 337 |     }
+ 338 | 
+ 339 |     // @doc-note ARCH-15: Neues Team erst nach vollstaendiger Validierung und Dublettenpruefung anlegen.
+ 340 |     if ($teamNeedsCreate && $teamname !== null) {
+ 341 |         $teamId = team_get_or_create_id($pdo, $teamname);
+ 342 |     }
+ 343 | 
+ 344 |     $stmt = $pdo->prepare(
+ 345 |         'INSERT INTO teilnehmer (code, vorname, nachname, volljaehrig, geschlecht, team_id, teamname, teilnahmebedingungen_akzeptiert, dsgvo_akzeptiert, bild_ton_akzeptiert)
+ 346 |          VALUES (:code, :vorname, :nachname, :volljaehrig, :geschlecht, :team_id, :teamname, :teilnahme, :dsgvo, :bildton)'
+ 347 |     );
+ 348 | 
+ 349 |     $code = '';
+ 350 |     for ($tries = 0; $tries < 6; $tries++) {
+ 351 |         $code = registration_code_generate(9);
+ 352 |         try {
+ 353 |             $stmt->execute([
+ 354 |                 ':code' => $code,
+ 355 |                 ':vorname' => $vorname,
+ 356 |                 ':nachname' => $nachname,
+ 357 |                 ':volljaehrig' => $volljaehrig,
+ 358 |                 ':geschlecht' => $geschlecht,
+ 359 |                 ':team_id' => $teamId,
+ 360 |                 ':teamname' => $teamname,
+ 361 |                 ':teilnahme' => 1,
+ 362 |                 ':dsgvo' => 1,
+ 363 |                 ':bildton' => $bildtonOk ? 1 : 0,
+ 364 |             ]);
+ 365 |             $result['success'] = true;
+ 366 |             $result['code'] = $code;
+ 367 |             $result['teamname'] = (string)($teamname ?? '');
+ 368 |             return $result;
+ 369 |         } catch (PDOException $e) {
+ 370 |             if ($e->getCode() === '23000') {
+ 371 |                 continue;
+ 372 |             }
+ 373 |             throw $e;
+ 374 |         }
+ 375 |     }
+ 376 | 
+ 377 |     $result['error'] = 'Anmeldung konnte nicht abgeschlossen werden. Bitte erneut versuchen.';
+ 378 |     return $result;
+ 379 | }
+ 380 | 
+ 381 | // @doc-section team-helpers
+ 382 | // @doc-purpose Vereinheitlicht Teamnamen und kapselt Team-Lookups beziehungsweise automatische Team-Anlage.
+ 383 | /**
+ 384 |  * @doc-function live_app.includes.registration.get_existing_teams
+ 385 |  * @doc-purpose Laedt alle benannten Teams als ID-Name-Paare.
+ 386 |  * @doc-param PDO $pdo MySQL-Verbindung.
+ 387 |  * @doc-return array Liste von Teams mit 'id' und 'name'.
+ 388 |  *
+ 389 |  * @param PDO $pdo MySQL-Verbindung.
+ 390 |  * @return array Liste von Teams mit 'id' und 'name'.
+ 391 |  */
+ 392 | function get_existing_teams(PDO $pdo): array
+ 393 | {
+ 394 |     $stmt = $pdo->query("
+ 395 |         SELECT id, name
+ 396 |         FROM teams
+ 397 |         WHERE name IS NOT NULL AND name <> ''
+ 398 |         ORDER BY name ASC
+ 399 |     ");
+ 400 |     $rows = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+ 401 |     $out = [];
+ 402 |     foreach ($rows as $r) {
+ 403 |         $id = isset($r['id']) ? (int)$r['id'] : 0;
+ 404 |         $name = isset($r['name']) ? (string)$r['name'] : '';
+ 405 |         if ($id > 0 && $name !== '') {
+ 406 |             $out[] = ['id' => $id, 'name' => $name];
+ 407 |         }
+ 408 |     }
+ 409 |     return $out;
+ 410 | }
+ 411 | 
+ 412 | /**
+ 413 |  * @doc-function live_app.includes.registration.team_name_normalize
+ 414 |  * @doc-purpose Bereinigt einen Teamnamen und begrenzt dessen Laenge.
+ 415 |  * @doc-param string|null $name Roh-Teamname.
+ 416 |  * @doc-return string|null Bereinigter Teamname oder null, wenn leer.
+ 417 |  *
+ 418 |  * @param string|null $name Roh-Teamname.
+ 419 |  * @return string|null Bereinigter Teamname oder null, wenn leer.
+ 420 |  */
+ 421 | function team_name_normalize(?string $name): ?string
+ 422 | {
+ 423 |     $in = trim((string)($name ?? ''));
+ 424 |     if ($in === '') {
+ 425 |         return null;
+ 426 |     }
+ 427 |     $n = registration_name_normalize($in, 150);
+ 428 |     return $n !== '' ? $n : null;
+ 429 | }
+ 430 | 
+ 431 | /**
+ 432 |  * @doc-function live_app.includes.registration.team_get_or_create_id
+ 433 |  * @doc-purpose Liefert die ID eines Teams und legt es bei Bedarf atomar neu an.
+ 434 |  * @doc-param PDO $pdo MySQL-Verbindung.
+ 435 |  * @doc-param string|null $teamname Teamname.
+ 436 |  * @doc-return int|null Team-ID oder null bei leerem Namen oder Fehler.
+ 437 |  *
+ 438 |  * @param PDO $pdo MySQL-Verbindung.
+ 439 |  * @param string|null $teamname Teamname.
+ 440 |  * @return int|null Team-ID oder null bei leerem Namen oder Fehler.
+ 441 |  */
+ 442 | function team_get_or_create_id(PDO $pdo, ?string $teamname): ?int
+ 443 | {
+ 444 |     $name = team_name_normalize($teamname);
+ 445 |     if ($name === null) {
+ 446 |         return null;
+ 447 |     }
+ 448 |     try {
+ 449 |         $stmt = $pdo->prepare('INSERT INTO teams (name) VALUES (?) ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)');
+ 450 |         $stmt->execute([$name]);
+ 451 |         $id = (int)$pdo->lastInsertId();
+ 452 |         return $id > 0 ? $id : null;
+ 453 |     } catch (Throwable $e) {
+ 454 |         try {
+ 455 |             $stmt = $pdo->prepare('SELECT id FROM teams WHERE name = ? LIMIT 1');
+ 456 |             $stmt->execute([$name]);
+ 457 |             $id = (int)$stmt->fetchColumn();
+ 458 |             return $id > 0 ? $id : null;
+ 459 |         } catch (Throwable $e2) {
+ 460 |             return null;
+ 461 |         }
+ 462 |     }
+ 463 | }
+ 464 | 
+ 465 | /**
+ 466 |  * @doc-function live_app.includes.registration.team_get_name_by_id
+ 467 |  * @doc-purpose Ermittelt den Namen eines Teams anhand seiner ID.
+ 468 |  * @doc-param PDO $pdo MySQL-Verbindung.
+ 469 |  * @doc-param int|null $team_id Team-ID.
+ 470 |  * @doc-return string|null Teamname oder null, wenn nicht vorhanden.
+ 471 |  *
+ 472 |  * @param PDO $pdo MySQL-Verbindung.
+ 473 |  * @param int|null $team_id Team-ID.
+ 474 |  * @return string|null Teamname oder null, wenn nicht vorhanden.
+ 475 |  */
+ 476 | function team_get_name_by_id(PDO $pdo, ?int $team_id): ?string
+ 477 | {
+ 478 |     $id = $team_id ?? null;
+ 479 |     if (!is_int($id) || $id <= 0) {
+ 480 |         return null;
+ 481 |     }
+ 482 |     try {
+ 483 |         $stmt = $pdo->prepare('SELECT name FROM teams WHERE id = ? LIMIT 1');
+ 484 |         $stmt->execute([$id]);
+ 485 |         $name = $stmt->fetchColumn();
+ 486 |         $name = is_string($name) ? $name : null;
+ 487 |         return $name !== null && $name !== '' ? $name : null;
+ 488 |     } catch (Throwable $e) {
+ 489 |         return null;
+ 490 |     }
+ 491 | }
+ 492 | 
+ 493 | // @doc-section startnummern
+ 494 | // @doc-purpose Liefert Vorschlaege und Zuweisungslogik fuer freie oder teamreservierte Startnummern.
+ 495 | /**
+ 496 |  * @doc-function live_app.includes.registration.get_next_startnummer_suggestion
+ 497 |  * @doc-purpose Schlaegt eine naechste Startnummer unter Bevorzugung teamreservierter Nummern vor.
+ 498 |  * @doc-param PDO $pdo MySQL-Verbindung.
+ 499 |  * @doc-param int|null $team_id Optionale Team-ID.
+ 500 |  * @doc-return int|null Vorgeschlagene Startnummer oder null, wenn keine frei ist.
+ 501 |  *
+ 502 |  * @param PDO $pdo MySQL-Verbindung.
+ 503 |  * @param int|null $team_id Optionale Team-ID.
+ 504 |  * @return int|null Vorgeschlagene Startnummer oder null, wenn keine frei ist.
+ 505 |  */
+ 506 | function get_next_startnummer_suggestion(PDO $pdo, ?int $team_id): ?int
+ 507 | {
+ 508 |     $nummer = null;
+ 509 | 
+ 510 |     // @doc-note Priorisiert zuerst eine bereits fuer das Team reservierte Nummer.
+ 511 |     if (is_int($team_id) && $team_id > 0) {
+ 512 |         $stmt = $pdo->prepare("SELECT nummer FROM startnummern WHERE status = 'reserviert' AND team_id = ? ORDER BY nummer ASC LIMIT 1");
+ 513 |         $stmt->execute([$team_id]);
+ 514 |         $nummer = $stmt->fetchColumn();
+ 515 |     }
+ 516 | 
+ 517 |     // @doc-note Faellt bei fehlender Teamreservierung auf die naechste freie Nummer zurueck.
+ 518 |     if (!$nummer) {
+ 519 |         $stmt = $pdo->query("SELECT nummer FROM startnummern WHERE status = 'frei' ORDER BY nummer ASC LIMIT 1");
+ 520 |         $nummer = $stmt->fetchColumn();
+ 521 |     }
+ 522 | 
+ 523 |     return $nummer ? (int)$nummer : null;
+ 524 | }
+ 525 | 
+ 526 | /**
+ 527 |  * Weist einem Teilnehmer transaktionssicher eine Startnummer zu.
+ 528 |  *
+ 529 |  * @doc-function assign_startnummer
+ 530 |  * @doc-purpose Kapselt Startnummernvergabe, Wunschnummernpruefung und optionale Zahlungsmarkierung in einer
+ 531 |  *             einzigen geschuetzten Transaktion und verhindert so TOCTOU-Race-Conditions.
+ 532 |  * @doc-param PDO $pdo MySQL-Verbindung (Verwaltungs-Datenbank).
+ 533 |  * @doc-param int $teilnehmer_id ID des Ziel-Teilnehmers.
+ 534 |  * @doc-param int|null $team_id Optionale Team-ID zur Bevorzugung reservierter Nummern; ohne Angabe wird die
+ 535 |  *                              Teamzuordnung des Teilnehmers verwendet.
+ 536 |  * @doc-param int $wunschnummer Wunschnummer > 0; 0 bedeutet automatische Vergabe.
+ 537 |  * @doc-param bool $markPaid Markiert den Teilnehmer in derselben Transaktion als bezahlt.
+ 538 |  * @doc-return int|null Vergebene Startnummer oder null, wenn keine Nummer verfuegbar ist.
+ 539 |  * @doc-throws RuntimeException Wenn der Teilnehmer fehlt, die Wunschnummer bereits vergeben ist oder das
+ 540 |  *                             UPDATE durch eine Statusaenderung nicht angewendet werden konnte.
+ 541 |  * @doc-note Eigene Transaktion wird nur gestartet, wenn der Aufrufer noch keine aktiv hat; eine bestehende
+ 542 |  *           Aufrufer-Transaktion wird nahtlos mitgenutzt.
+ 543 |  */
+ 544 | function assign_startnummer(PDO $pdo, int $teilnehmer_id, ?int $team_id, int $wunschnummer = 0, bool $markPaid = false): ?int
+ 545 | {
+ 546 |     $ownTransaction = !$pdo->inTransaction();
+ 547 |     if ($ownTransaction) {
+ 548 |         $pdo->beginTransaction();
+ 549 |     }
+ 550 | 
+ 551 |     try {
+ 552 |         // @doc-note Teilnehmer zuerst sperren, damit gleichzeitige Aufrufe serialisiert werden.
+ 553 |         $lock = $pdo->prepare('SELECT id, team_id, bezahlt, startnummer FROM teilnehmer WHERE id = ? LIMIT 1 FOR UPDATE');
+ 554 |         $lock->execute([$teilnehmer_id]);
+ 555 |         $teilnehmer = $lock->fetch(PDO::FETCH_ASSOC);
+ 556 |         if (!$teilnehmer) {
+ 557 |             throw new RuntimeException('Teilnehmer nicht gefunden.');
+ 558 |         }
+ 559 | 
+ 560 |         if (!is_int($team_id) || $team_id <= 0) {
+ 561 |             $team_id = ((int)($teilnehmer['team_id'] ?? 0)) > 0 ? (int)$teilnehmer['team_id'] : null;
+ 562 |         }
+ 563 |         $existing = (int)($teilnehmer['startnummer'] ?? 0);
+ 564 | 
+ 565 |         $nummer = 0;
+ 566 |         $target = null;
+ 567 | 
+ 568 |         if ($wunschnummer > 0) {
+ 569 |             // @doc-note Wunsch-Startnummer sperren und Konflikt mit einem anderen Teilnehmer sauber abweisen.
+ 570 |             $nLock = $pdo->prepare('SELECT nummer, status, teilnehmer_id FROM startnummern WHERE nummer = ? LIMIT 1 FOR UPDATE');
+ 571 |             $nLock->execute([$wunschnummer]);
+ 572 |             $target = $nLock->fetch(PDO::FETCH_ASSOC) ?: null;
+ 573 |             if (is_array($target)) {
+ 574 |                 $status = (string)($target['status'] ?? '');
+ 575 |                 $owner = (int)($target['teilnehmer_id'] ?? 0);
+ 576 |                 if ($status === 'vergeben' && $owner !== $teilnehmer_id) {
+ 577 |                     throw new RuntimeException('Startnummer ' . $wunschnummer . ' ist bereits vergeben.');
+ 578 |                 }
+ 579 |             }
+ 580 |             $nummer = $wunschnummer;
+ 581 |         } elseif ($existing > 0) {
+ 582 |             // @doc-note Eine bereits zugewiesene Nummer bleibt bestehen; Zeile wird zur Konsistenzpruefung gesperrt.
+ 583 |             $nummer = $existing;
+ 584 |             $nLock = $pdo->prepare('SELECT nummer, status, teilnehmer_id FROM startnummern WHERE nummer = ? LIMIT 1 FOR UPDATE');
+ 585 |             $nLock->execute([$existing]);
+ 586 |             $target = $nLock->fetch(PDO::FETCH_ASSOC) ?: null;
+ 587 |         } else {
+ 588 |             // @doc-note Automatische Vergabe: bevorzugt teamreservierte, sonst die naechste freie Nummer.
+ 589 |             if ($team_id !== null) {
+ 590 |                 $r = $pdo->prepare("SELECT nummer FROM startnummern WHERE status = 'reserviert' AND team_id = ? ORDER BY nummer ASC LIMIT 1 FOR UPDATE");
+ 591 |                 $r->execute([$team_id]);
+ 592 |                 $nummer = (int)($r->fetchColumn() ?: 0);
+ 593 |             }
+ 594 |             if ($nummer <= 0) {
+ 595 |                 $r = $pdo->query("SELECT nummer FROM startnummern WHERE status = 'frei' ORDER BY nummer ASC LIMIT 1 FOR UPDATE");
+ 596 |                 $nummer = (int)($r->fetchColumn() ?: 0);
+ 597 |             }
+ 598 |         }
+ 599 | 
+ 600 |         // @doc-note Beim Wechsel wird die alte Nummer des Teilnehmers zuerst freigegeben.
+ 601 |         if ($nummer > 0 && $existing > 0 && $existing !== $nummer) {
+ 602 |             $free = $pdo->prepare("UPDATE startnummern SET status = 'frei', reserviert_fuer = NULL, team_id = NULL, teilnehmer_id = NULL WHERE nummer = ? AND teilnehmer_id = ?");
+ 603 |             $free->execute([$existing, $teilnehmer_id]);
+ 604 |         }
+ 605 | 
+ 606 |         // @doc-note Zielnummer nur schreiben, wenn sie nicht bereits konsistent diesem Teilnehmer zugeordnet ist.
+ 607 |         $alreadyAssigned = is_array($target)
+ 608 |             && (string)($target['status'] ?? '') === 'vergeben'
+ 609 |             && (int)($target['teilnehmer_id'] ?? 0) === $teilnehmer_id
+ 610 |             && $existing === $nummer;
+ 611 | 
+ 612 |         if ($nummer > 0 && !$alreadyAssigned) {
+ 613 |             $pdo->prepare("INSERT IGNORE INTO startnummern (nummer, status) VALUES (?, 'frei')")->execute([$nummer]);
+ 614 |             $updS = $pdo->prepare("UPDATE startnummern SET status = 'vergeben', teilnehmer_id = ?, reserviert_fuer = NULL, team_id = NULL WHERE nummer = ? AND (status IN ('frei', 'reserviert') OR teilnehmer_id = ?)");
+ 615 |             $updS->execute([$teilnehmer_id, $nummer, $teilnehmer_id]);
+ 616 |             if ($updS->rowCount() === 0) {
+ 617 |                 throw new RuntimeException('Startnummer ' . $nummer . ' ist nicht verfügbar.');
+ 618 |             }
+ 619 |             $updT = $pdo->prepare("UPDATE teilnehmer SET startnummer = ? WHERE id = ?");
+ 620 |             $updT->execute([$nummer, $teilnehmer_id]);
+ 621 |         }
+ 622 | 
+ 623 |         if ($markPaid) {
+ 624 |             $updP = $pdo->prepare('UPDATE teilnehmer SET bezahlt = 1, bezahlt_am = COALESCE(bezahlt_am, NOW()) WHERE id = ?');
+ 625 |             $updP->execute([$teilnehmer_id]);
+ 626 |         }
+ 627 | 
+ 628 |         if ($ownTransaction) {
+ 629 |             $pdo->commit();
+ 630 | 
+ 631 |             // @doc-note Nach dem Commit sofort an den LaneCounter uebergeben, statt bis zu LC_BRIDGE_INTERVAL_S zu warten.
+ 632 |             //           Nur bei eigener Transaktion, weil die Bruecke eine eigene Verbindung nutzt und offene
+ 633 |             //           Transaktionen des Aufrufers nicht sieht. Die CheckDeck-Verbindung sichert dabei den
+ 634 |             //           Bahnenstand eines eventuellen Nummernwechsels am Teilnehmer.
+ 635 |             if (function_exists('lc_bridge_run_now')) {
+ 636 |                 lc_bridge_run_now($pdo);
+ 637 |             }
+ 638 |         }
+ 639 | 
+ 640 |         return $nummer > 0 ? $nummer : null;
+ 641 |     } catch (Throwable $e) {
+ 642 |         if ($ownTransaction && $pdo->inTransaction()) {
+ 643 |             $pdo->rollBack();
+ 644 |         }
+ 645 |         throw $e;
+ 646 |     }
+ 647 | }
+

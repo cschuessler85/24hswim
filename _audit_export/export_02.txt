@@ -1,0 +1,2020 @@
+================================================================================
+FILE: live_app/admin.php (1920 Zeilen)
+================================================================================
+   1 | <?php
+   2 | /**
+   3 |  * @doc-file
+   4 |  * @doc-id live_app.admin
+   5 |  * @doc-kind page-controller
+   6 |  * @doc-purpose Steuert die interne Admin-Oberflaeche, Formularaktionen und AJAX-Endpunkte fuer Teilnehmer, Teams und Auditdaten.
+   7 |  * @doc-entry HTTP-Aufruf durch berechtigte Benutzer oder AJAX-Clients.
+   8 |  * @doc-input Session, Berechtigungen, Formulareingaben, CSRF-Token und Datenbank.
+   9 |  * @doc-output HTML der Admin-Seite oder JSON-Antworten fuer Einzelaktionen.
+  10 |  * @doc-side-effects Liest und schreibt Datenbankeintraege, Sessionstatus und HTTP-Antworten.
+  11 |  */
+  12 | declare(strict_types=1);
+  13 | 
+  14 | require_once __DIR__ . '/includes/db_connect.php';
+  15 | require_once __DIR__ . '/includes/functions.php';
+  16 | require_once __DIR__ . '/includes/admin_audit_endpoints.php';
+  17 | require_once __DIR__ . '/includes/admin_cashier_endpoints.php';
+  18 | require_once __DIR__ . '/includes/admin_participant_endpoints.php';
+  19 | require_once __DIR__ . '/includes/admin_team_endpoints.php';
+  20 | require_once __DIR__ . '/includes/admin_webauthn_endpoints.php';
+  21 | 
+  22 | // @doc-section logout-and-entry
+  23 | // @doc-purpose Behandelt fruehe Admin-Einstiege wie Logout, bevor weitere Controller-Logik ausgefuehrt wird.
+  24 | if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['action']) && $_POST['action'] === 'logout') {
+  25 |     if (!csrf_token_verify($_POST['csrf_token'] ?? null)) {
+  26 |         header('Location: admin.php');
+  27 |         exit;
+  28 |     }
+  29 |     auth_mark_http_logout();
+  30 |     auth_clear_session();
+  31 |     header('Location: admin.php?logout=1');
+  32 |     exit;
+  33 | }
+  34 | 
+  35 | $users_enabled = auth_users_enabled($pdo);
+  36 | $login_error = '';
+  37 | $login_notice = '';
+  38 | 
+  39 | $cash_error = '';
+  40 | $cash_success = '';
+  41 | $cash_row = null;
+  42 | $user_error = '';
+  43 | $user_success = '';
+  44 | $profile_error = '';
+  45 | $profile_success = '';
+  46 | $participant_error = '';
+  47 | $participant_success = '';
+  48 | $team_error = '';
+  49 | $team_success = '';
+  50 | $setup_mode = auth_is_setup_mode($pdo);
+  51 | $allow_setup_password = auth_allow_setup_password($pdo);
+  52 | $current_user = auth_current_user($pdo);
+  53 | $is_logged_in = $current_user !== null;
+  54 | $basic_auth_user = auth_http_user();
+  55 | $basic_auth_detected = $basic_auth_user !== null;
+  56 | 
+  57 | $login_mode_label = 'Benutzer-Login';
+  58 | $login_mode_message = 'Login ist nur per Benutzername/Passwort möglich.';
+  59 | $login_mode_alert_class = 'alert';
+  60 | if ($users_enabled && !$setup_mode) {
+  61 |     $login_mode_label = 'DB‑Login';
+  62 |     $login_mode_message = 'Login ist per Benutzername/Passwort möglich.';
+  63 |     $login_mode_alert_class = 'alert';
+  64 | } elseif ($setup_mode) {
+  65 |     $login_mode_label = 'Setup';
+  66 |     $login_mode_message = 'Es sind keine Nutzer angelegt. Lege den ersten Admin per CLI an: php scripts/create_admin.php <benutzername> admin (das Passwort wird interaktiv abgefragt)';
+  67 |     $login_mode_alert_class = 'alert alert-error no-autohide';
+  68 | } elseif ($users_enabled && $allow_setup_password) {
+  69 |     $login_mode_label = 'Recovery';
+  70 |     $login_mode_message = 'Recovery per Setup‑Passwort ist aktiviert. Nach dem Anlegen eines Admins ALLOW_SETUP_PASSWORD wieder auf 0 setzen.';
+  71 |     $login_mode_alert_class = 'alert alert-error no-autohide';
+  72 | } elseif (!$users_enabled && $allow_setup_password) {
+  73 |     $login_mode_label = 'Setup';
+  74 |     $login_mode_message = 'Nutzerverwaltung ist nicht verfügbar. Prüfe Datenbank und Migrationen.';
+  75 |     $login_mode_alert_class = 'alert alert-error no-autohide';
+  76 | }
+  77 | if (isset($_GET['logout']) && (string)$_GET['logout'] === '1') {
+  78 |     $login_notice = 'Du wurdest abgemeldet.';
+  79 |     if ($basic_auth_detected) {
+  80 |         $login_mode_message = 'Ein erkannter Basic-Auth-Header wird nach dem Logout für diese Browser-Sitzung ignoriert, bis du dich aktiv erneut anmeldest.';
+  81 |     }
+  82 | }
+  83 | 
+  84 | // @doc-section login-processing
+  85 | // @doc-purpose Prueft Login-Versuche fuer reguläre Benutzer und optionale Recovery-Pfade.
+  86 | if (!$is_logged_in && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && !isset($_POST['webauthn_action'])) {
+  87 |     if (!csrf_token_verify($_POST['csrf_token'] ?? null)) {
+  88 |         $login_error = 'Sicherheitsprüfung fehlgeschlagen. Bitte Seite neu laden und erneut versuchen.';
+  89 |     } else {
+  90 |         $u = (string)($_POST['login_username'] ?? '');
+  91 |         $p = (string)($_POST['login_password'] ?? '');
+  92 |         if (auth_login_with_credentials($pdo, $u, $p)) {
+  93 |             header('Location: admin.php');
+  94 |             exit;
+  95 |         }
+  96 |         if ($setup_mode) {
+  97 |             $login_error = 'Es existiert noch kein Benutzer. Lege zuerst per CLI einen Admin an.';
+  98 |         } elseif (!$users_enabled) {
+  99 |             $login_error = 'Nutzerverwaltung ist aktuell nicht verfügbar.';
+ 100 |         } elseif ($allow_setup_password) {
+ 101 |             $setupPassword = (string)($_POST['password'] ?? '');
+ 102 |             $setupHash = admin_password_hash_default();
+ 103 |             // @doc-note SEC-10: Der Recovery-Pfad unterliegt demselben Brute-Force-Schutz wie der regulaere Login.
+ 104 |             $recoveryIp = auth_login_client_ip();
+ 105 |             $recoveryLock = auth_login_is_locked($recoveryIp, '__setup_recovery__');
+ 106 |             if ($recoveryLock['locked']) {
+ 107 |                 $login_error = 'Zu viele Fehlversuche. Bitte später erneut versuchen.';
+ 108 |             } elseif ($setupPassword !== '' && $setupHash !== '' && password_verify($setupPassword, $setupHash)) {
+ 109 |                 auth_login_clear_attempts($recoveryIp, '__setup_recovery__');
+ 110 |                 admin_login();
+ 111 |                 header('Location: admin.php');
+ 112 |                 exit;
+ 113 |             } elseif ($setupHash === '') {
+ 114 |                 $login_error = 'Recovery ist aktiviert, aber ADMIN_SETUP_PASSWORD fehlt.';
+ 115 |             } else {
+ 116 |                 auth_login_record_failure($recoveryIp, '__setup_recovery__');
+ 117 |                 $login_error = 'Benutzername/Passwort oder Recovery-Passwort ist falsch.';
+ 118 |             }
+ 119 |         } else {
+ 120 |             $login_error = 'Benutzername oder Passwort ist falsch.';
+ 121 |         }
+ 122 |     }
+ 123 | }
+ 124 | 
+ 125 | // @doc-section webauthn-endpoints
+ 126 | // @doc-purpose WebAuthn-Anmeldung und Schluesselregistrierung sind in includes/admin_webauthn_endpoints.php
+ 127 | //             gekapselt (ARCH-01). Der Handler deckt beide Zustaende ab: Login nur ausgeloggt, Registrierung nur eingeloggt.
+ 128 | if (admin_handle_webauthn_ajax($pdo, $current_user)) {
+ 129 |     exit;
+ 130 | }
+ 131 | 
+ 132 | if (!$is_logged_in && (isset($_GET['ajax_action']) || (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['ajax_action'])))) {
+ 133 |     header('Content-Type: application/json');
+ 134 |     app_json_response(['success' => false, 'error' => 'Zugriff verweigert.'], 403);
+ 135 |     exit;
+ 136 | }
+ 137 | 
+ 138 | // @doc-section ajax-endpoints
+ 139 | // @doc-purpose Bedient alle JSON-Endpunkte fuer Suche, Teilnehmerpflege, Zahlstatus, Teams und Audit-Log.
+ 140 | // @doc-trigger GET ajax_action oder POST ajax_action
+ 141 | // @doc-output JSON-Antworten fuer die Admin-Oberflaeche
+ 142 | $rows = [];
+ 143 | $bahnSums = [];
+ 144 | if ($is_logged_in) {
+ 145 |     // @doc-note WebAuthn-Registrierung wird bereits oberhalb ueber admin_handle_webauthn_ajax() abgedeckt.
+ 146 | 
+ 147 |     if (admin_handle_audit_ajax($pdo, $current_user ?? [])) {
+ 148 |         exit;
+ 149 |     }
+ 150 | 
+ 151 |     // @doc-note ARCH-01: Kassen-, Teilnehmer- und Team-Endpunkte sind in eigene include-Module ausgelagert
+ 152 |     //           (admin_cashier_endpoints.php, admin_participant_endpoints.php, admin_team_endpoints.php).
+ 153 |     //           app_json_response() beendet den Request; das exit dient nur der Klarheit im Controller.
+ 154 |     if (admin_handle_cashier_ajax($pdo, $current_user ?? [])) {
+ 155 |         exit;
+ 156 |     }
+ 157 |     if (admin_handle_participant_ajax($pdo, $current_user ?? [])) {
+ 158 |         exit;
+ 159 |     }
+ 160 |     if (admin_handle_team_ajax($pdo, $current_user ?? [])) {
+ 161 |         exit;
+ 162 |     }
+ 163 | 
+ 164 |     // @doc-section user-management-actions
+ 165 |     // @doc-purpose Verarbeitet Benutzerverwaltung wie Anlegen, Rollenwechsel, Passwortwechsel und Loeschen.
+ 166 |     if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['user_action'])) {
+ 167 |         if (!csrf_token_verify($_POST['csrf_token'] ?? null)) {
+ 168 |             $user_error = 'Sicherheitsprüfung fehlgeschlagen. Bitte Seite neu laden und erneut versuchen.';
+ 169 |         } elseif (!$users_enabled) {
+ 170 |             $user_error = 'Nutzerverwaltung ist nicht verfügbar.';
+ 171 |         } elseif (!$setup_mode && !auth_can($pdo, 'users.manage')) {
+ 172 |             $user_error = 'Zugriff verweigert.';
+ 173 |         } else {
+ 174 |             $action = (string)$_POST['user_action'];
+ 175 |             if ($action === 'create_user') {
+ 176 |                 $new_username = trim((string)($_POST['new_username'] ?? ''));
+ 177 |                 $new_password = (string)($_POST['new_password'] ?? '');
+ 178 |                 $new_role = (string)($_POST['new_role'] ?? 'viewer');
+ 179 |                 if ($new_username === '' || $new_password === '') {
+ 180 |                     $user_error = 'Bitte Benutzername und Passwort angeben.';
+ 181 |                 } elseif (!in_array($new_role, ['admin', 'cashier', 'orga', 'viewer'], true)) {
+ 182 |                     $user_error = 'Ungültige Rolle.';
+ 183 |                 } else {
+ 184 |                     $pwCheck = auth_password_validate($new_password);
+ 185 |                     if (!$pwCheck['valid']) {
+ 186 |                         $user_error = implode(' ', $pwCheck['errors']);
+ 187 |                     } else {
+ 188 |                         try {
+ 189 |                             $stmt = $pdo->prepare('INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)');
+ 190 |                             $stmt->execute([$new_username, password_hash($new_password, PASSWORD_DEFAULT), $new_role]);
+ 191 |                             $new_id = (int)$pdo->lastInsertId();
+ 192 |                             if ($setup_mode) {
+ 193 |                                 auth_set_session($new_id, $new_username, $new_role);
+ 194 |                                 header('Location: admin.php');
+ 195 |                                 exit;
+ 196 |                             }
+ 197 |                             $user_success = 'Nutzer wurde angelegt.';
+ 198 |                         } catch (Throwable $e) {
+ 199 |                             $user_error = 'Nutzer konnte nicht angelegt werden.';
+ 200 |                         }
+ 201 |                     }
+ 202 |                 }
+ 203 |             } elseif ($action === 'update_role') {
+ 204 |                 $uid = (int)($_POST['user_id'] ?? 0);
+ 205 |                 $role = (string)($_POST['role'] ?? '');
+ 206 |                 if ($uid <= 0 || !in_array($role, ['admin', 'cashier', 'orga', 'viewer'], true)) {
+ 207 |                     $user_error = 'Ungültige Eingabe.';
+ 208 |                 } else {
+ 209 |                     try {
+ 210 |                         $currentRoleStmt = $pdo->prepare('SELECT role FROM users WHERE id = ? LIMIT 1');
+ 211 |                         $currentRoleStmt->execute([$uid]);
+ 212 |                         $currentRole = (string)($currentRoleStmt->fetchColumn() ?: '');
+ 213 | 
+ 214 |                         $adminCount = (int)$pdo->query("SELECT COUNT(*) FROM users WHERE role = 'admin'")->fetchColumn();
+ 215 | 
+ 216 |                         if ($currentRole === 'admin' && $role !== 'admin' && $adminCount <= 1) {
+ 217 |                             $user_error = 'Der letzte Admin kann nicht entfernt werden. Es muss mindestens ein Admin existieren.';
+ 218 |                         } else {
+ 219 |                         $stmt = $pdo->prepare('UPDATE users SET role = ? WHERE id = ?');
+ 220 |                         $stmt->execute([$role, $uid]);
+ 221 |                         $user_success = 'Rolle wurde geändert.';
+ 222 |                         }
+ 223 |                     } catch (Throwable $e) {
+ 224 |                         $user_error = 'Rolle konnte nicht geändert werden.';
+ 225 |                     }
+ 226 |                 }
+ 227 |             } elseif ($action === 'update_password') {
+ 228 |                 $uid = (int)($_POST['user_id'] ?? 0);
+ 229 |                 $pw = (string)($_POST['password'] ?? '');
+ 230 |                 if ($uid <= 0 || $pw === '') {
+ 231 |                     $user_error = 'Ungültige Eingabe.';
+ 232 |                 } else {
+ 233 |                     $pwCheck = auth_password_validate($pw);
+ 234 |                     if (!$pwCheck['valid']) {
+ 235 |                         $user_error = implode(' ', $pwCheck['errors']);
+ 236 |                     } else {
+ 237 |                     try {
+ 238 |                         $stmt = $pdo->prepare('UPDATE users SET password_hash = ? WHERE id = ?');
+ 239 |                         $stmt->execute([password_hash($pw, PASSWORD_DEFAULT), $uid]);
+ 240 |                         $user_success = 'Passwort wurde geändert.';
+ 241 |                     } catch (Throwable $e) {
+ 242 |                         $user_error = 'Passwort konnte nicht geändert werden.';
+ 243 |                     }
+ 244 |                     }
+ 245 |                 }
+ 246 |             } elseif ($action === 'delete_user') {
+ 247 |                 $uid = (int)($_POST['user_id'] ?? 0);
+ 248 |                 if ($uid <= 0) {
+ 249 |                     $user_error = 'Ungültige Eingabe.';
+ 250 |                 } else {
+ 251 |                     try {
+ 252 |                         $roleStmt = $pdo->prepare('SELECT role FROM users WHERE id = ? LIMIT 1');
+ 253 |                         $roleStmt->execute([$uid]);
+ 254 |                         $roleToDelete = (string)($roleStmt->fetchColumn() ?: '');
+ 255 |                         if ($roleToDelete === 'admin') {
+ 256 |                             $adminCount = (int)$pdo->query("SELECT COUNT(*) FROM users WHERE role = 'admin'")->fetchColumn();
+ 257 |                             if ($adminCount <= 1) {
+ 258 |                                 $user_error = 'Der letzte Admin kann nicht gelöscht werden. Es muss mindestens ein Admin existieren.';
+ 259 |                                 $roleToDelete = '';
+ 260 |                             }
+ 261 |                         }
+ 262 |                         if ($user_error !== '') {
+ 263 |                             // no-op
+ 264 |                         } else {
+ 265 |                         $stmt = $pdo->prepare('DELETE FROM users WHERE id = ?');
+ 266 |                         $stmt->execute([$uid]);
+ 267 |                         if ((int)($_SESSION['user_id'] ?? 0) === $uid) {
+ 268 |                             auth_clear_session();
+ 269 |                             header('Location: admin.php');
+ 270 |                             exit;
+ 271 |                         }
+ 272 |                         $user_success = 'Nutzer wurde gelöscht.';
+ 273 |                         }
+ 274 |                     } catch (Throwable $e) {
+ 275 |                         $user_error = 'Nutzer konnte nicht gelöscht werden.';
+ 276 |                     }
+ 277 |                 }
+ 278 |             }
+ 279 |         }
+ 280 |     }
+ 281 | 
+ 282 |     // @doc-section token-actions
+ 283 |     // @doc-purpose Generiert Zugriffstokens für autorisierte Benutzer (Admin). Das Klartext-Token wird nur einmal angezeigt.
+ 284 |     $generated_token = '';
+ 285 |     if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['token_action']) && $_POST['token_action'] === 'generate_token') {
+ 286 |         if (!csrf_token_verify($_POST['csrf_token'] ?? null)) {
+ 287 |             $user_error = 'Sicherheitsprüfung fehlgeschlagen. Bitte Seite neu laden und erneut versuchen.';
+ 288 |         } elseif (!$users_enabled || !auth_can($pdo, 'users.manage')) {
+ 289 |             $user_error = 'Zugriff verweigert.';
+ 290 |         } else {
+ 291 |             $description = trim((string)($_POST['token_description'] ?? ''));
+ 292 |             if ($description === '') {
+ 293 |                 $description = 'Token ' . date('Y-m-d H:i');
+ 294 |             }
+ 295 |             $rawToken = bin2hex(random_bytes(32));
+ 296 |             $tokenHash = hash('sha256', $rawToken);
+ 297 |             $uid = (int)($current_user['id'] ?? 0);
+ 298 |             try {
+ 299 |                 $stmt = $pdo->prepare('INSERT INTO access_tokens (token_hash, description, created_by) VALUES (?, ?, ?)');
+ 300 |                 $stmt->execute([$tokenHash, $description, $uid]);
+ 301 |                 $generated_token = $rawToken;
+ 302 |                 $user_success = 'Zugriffstoken wurde erstellt. Bitte kopieren Sie das Token sofort – es wird nur einmal angezeigt.';
+ 303 |             } catch (Throwable $e) {
+ 304 |                 $user_error = 'Token konnte nicht erstellt werden.';
+ 305 |             }
+ 306 |         }
+ 307 |     }
+ 308 | 
+ 309 |     // @doc-section token-actions
+ 310 |     // @doc-purpose Widerruft ein bestehendes Zugriffstoken, ohne es zu loeschen.
+ 311 |     if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['token_action']) && $_POST['token_action'] === 'revoke_token') {
+ 312 |         if (!csrf_token_verify($_POST['csrf_token'] ?? null)) {
+ 313 |             $user_error = 'Sicherheitsprüfung fehlgeschlagen. Bitte Seite neu laden und erneut versuchen.';
+ 314 |         } elseif (!$users_enabled || !auth_can($pdo, 'users.manage')) {
+ 315 |             $user_error = 'Zugriff verweigert.';
+ 316 |         } else {
+ 317 |             $tokenId = (int)($_POST['token_id'] ?? 0);
+ 318 |             if ($tokenId <= 0) {
+ 319 |                 $user_error = 'Ungültiges Token.';
+ 320 |             } else {
+ 321 |                 try {
+ 322 |                     // @doc-note SEC-13: Widerruf setzt nur das Statusflag. Das Token bleibt nachvollziehbar
+ 323 |                     //           dokumentiert und kann nach dem Setzen nicht mehr zur Authentifizierung genutzt werden.
+ 324 |                     $stmt = $pdo->prepare('UPDATE access_tokens SET revoked = 1 WHERE id = ? AND revoked = 0');
+ 325 |                     $stmt->execute([$tokenId]);
+ 326 |                     if ($stmt->rowCount() > 0) {
+ 327 |                         $user_success = 'Zugriffstoken wurde widerrufen.';
+ 328 |                     } else {
+ 329 |                         $user_error = 'Token nicht gefunden oder bereits widerrufen.';
+ 330 |                     }
+ 331 |                 } catch (Throwable $e) {
+ 332 |                     $user_error = 'Token konnte nicht widerrufen werden.';
+ 333 |                 }
+ 334 |             }
+ 335 |         }
+ 336 |     }
+ 337 | 
+ 338 |     // @doc-section profile-actions
+ 339 |     // @doc-purpose Erlaubt dem aktuell angemeldeten Benutzer die Pflege des eigenen Passworts.
+ 340 |     if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['profile_action']) && $_POST['profile_action'] === 'change_password') {
+ 341 |         if (!csrf_token_verify($_POST['csrf_token'] ?? null)) {
+ 342 |             $profile_error = 'Sicherheitsprüfung fehlgeschlagen. Bitte Seite neu laden und erneut versuchen.';
+ 343 |         } elseif (!$users_enabled) {
+ 344 |             $profile_error = 'Passwortänderung ist nicht verfügbar.';
+ 345 |         } else {
+ 346 |             $uid = (int)($current_user['id'] ?? 0);
+ 347 |             if ($uid <= 0) {
+ 348 |                 $profile_error = 'Passwortänderung ist für diesen Login-Typ nicht verfügbar.';
+ 349 |             } else {
+ 350 |                 $currentPw = (string)($_POST['current_password'] ?? '');
+ 351 |                 $newPw = (string)($_POST['new_password'] ?? '');
+ 352 |                 $newPw2 = (string)($_POST['new_password_confirm'] ?? '');
+ 353 | 
+ 354 |                 if ($currentPw === '' || $newPw === '' || $newPw2 === '') {
+ 355 |                     $profile_error = 'Bitte alle Passwort-Felder ausfüllen.';
+ 356 |                 } elseif ($newPw !== $newPw2) {
+ 357 |                     $profile_error = 'Neue Passwörter stimmen nicht überein.';
+ 358 |                 } else {
+ 359 |                     $pwCheck = auth_password_validate($newPw);
+ 360 |                     if (!$pwCheck['valid']) {
+ 361 |                         $profile_error = implode(' ', $pwCheck['errors']);
+ 362 |                     } else {
+ 363 |                     try {
+ 364 |                         $stmt = $pdo->prepare('SELECT password_hash FROM users WHERE id = ? LIMIT 1');
+ 365 |                         $stmt->execute([$uid]);
+ 366 |                         $hash = (string)($stmt->fetchColumn() ?: '');
+ 367 |                         if ($hash === '' || !password_verify($currentPw, $hash)) {
+ 368 |                             $profile_error = 'Aktuelles Passwort ist falsch.';
+ 369 |                         } else {
+ 370 |                             $upd = $pdo->prepare('UPDATE users SET password_hash = ? WHERE id = ?');
+ 371 |                             $upd->execute([password_hash($newPw, PASSWORD_DEFAULT), $uid]);
+ 372 |                             $profile_success = 'Passwort wurde geändert.';
+ 373 |                         }
+ 374 |                     } catch (Throwable $e) {
+ 375 |                         $profile_error = 'Passwort konnte nicht geändert werden.';
+ 376 |                     }
+ 377 |                     }
+ 378 |                 }
+ 379 |             }
+ 380 |         }
+ 381 |     }
+ 382 | 
+ 383 |     // @doc-section profile-update
+ 384 |     // @doc-purpose Erlaubt dem Benutzer die Aenderung des eigenen Benutzernamens und (mit Berechtigung) der eigenen Rolle.
+ 385 |     if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['profile_action']) && $_POST['profile_action'] === 'update_profile') {
+ 386 |         if (!csrf_token_verify($_POST['csrf_token'] ?? null)) {
+ 387 |             $profile_error = 'Sicherheitsprüfung fehlgeschlagen. Bitte Seite neu laden und erneut versuchen.';
+ 388 |         } elseif (!$users_enabled) {
+ 389 |             $profile_error = 'Profiländerung ist nicht verfügbar.';
+ 390 |         } else {
+ 391 |             $uid = (int)($current_user['id'] ?? 0);
+ 392 |             if ($uid <= 0) {
+ 393 |                 $profile_error = 'Profiländerung ist für diesen Login-Typ nicht verfügbar.';
+ 394 |             } else {
+ 395 |                 $newUsername = trim((string)($_POST['profile_username'] ?? ''));
+ 396 |                 $newRole = (string)($_POST['profile_role'] ?? '');
+ 397 |                 $canEditRole = auth_can($pdo, 'users.manage');
+ 398 |                 $validRoles = ['admin', 'cashier', 'orga', 'viewer'];
+ 399 | 
+ 400 |                 if ($newUsername === '') {
+ 401 |                     $profile_error = 'Benutzername darf nicht leer sein.';
+ 402 |                 } elseif ($canEditRole && !in_array($newRole, $validRoles, true)) {
+ 403 |                     $profile_error = 'Ungültige Rolle.';
+ 404 |                 } else {
+ 405 |                     try {
+ 406 |                         $pdo->beginTransaction();
+ 407 |                         $upd = $pdo->prepare('UPDATE users SET username = ? WHERE id = ?');
+ 408 |                         $upd->execute([$newUsername, $uid]);
+ 409 | 
+ 410 |                         if ($canEditRole && $newRole !== '') {
+ 411 |                             $currentRoleStmt = $pdo->prepare('SELECT role FROM users WHERE id = ? LIMIT 1 FOR UPDATE');
+ 412 |                             $currentRoleStmt->execute([$uid]);
+ 413 |                             $currentRole = (string)($currentRoleStmt->fetchColumn() ?: '');
+ 414 |                             // @doc-note SEC-14: FOR UPDATE serialisiert gleichzeitige Rollenaenderungen, damit
+ 415 |                             //           der letzte Admin nicht parallel von zwei Transaktionen entfernt wird.
+ 416 |                             $adminCount = (int)$pdo->query("SELECT COUNT(*) FROM users WHERE role = 'admin' FOR UPDATE")->fetchColumn();
+ 417 |                             if ($currentRole === 'admin' && $newRole !== 'admin' && $adminCount <= 1) {
+ 418 |                                 $pdo->rollBack();
+ 419 |                                 $profile_error = 'Der letzte Admin kann nicht entfernt werden. Es muss mindestens ein Admin existieren.';
+ 420 |                             } else {
+ 421 |                                 $roleUpd = $pdo->prepare('UPDATE users SET role = ? WHERE id = ?');
+ 422 |                                 $roleUpd->execute([$newRole, $uid]);
+ 423 |                                 $_SESSION['role'] = $newRole;
+ 424 |                                 $role = $newRole;
+ 425 |                                 $pdo->commit();
+ 426 |                                 $profile_success = 'Profil wurde aktualisiert.';
+ 427 |                             }
+ 428 |                         } else {
+ 429 |                             $pdo->commit();
+ 430 |                             $profile_success = 'Benutzername wurde aktualisiert.';
+ 431 |                         }
+ 432 | 
+ 433 |                         // @doc-note SEC-14: Session und Zwischenspeicher erst nach erfolgreichem Commit angleichen,
+ 434 |                         //           damit ein zurueckgerollter Vorgang keinen Zustands-Desync hinterlaesst.
+ 435 |                         if ($profile_error === '') {
+ 436 |                             $_SESSION['username'] = $newUsername;
+ 437 | 
+ 438 |                             // @doc-note Aktualisiert die gecachten Benutzerdaten, damit die UI sofort die neuen Werte anzeigt.
+ 439 |                             if (is_array($current_user)) {
+ 440 |                                 $current_user['username'] = $newUsername;
+ 441 |                                 if ($canEditRole && $newRole !== '') {
+ 442 |                                     $current_user['role'] = $newRole;
+ 443 |                                 }
+ 444 |                             }
+ 445 |                         }
+ 446 |                     } catch (Throwable $e) {
+ 447 |                         if ($pdo->inTransaction()) {
+ 448 |                             $pdo->rollBack();
+ 449 |                         }
+ 450 |                         $profile_error = 'Profil konnte nicht aktualisiert werden. Möglicherweise ist der Benutzername bereits vergeben.';
+ 451 |                     }
+ 452 |                 }
+ 453 |             }
+ 454 |         }
+ 455 |     }
+ 456 | 
+ 457 |     // @doc-section team-actions
+ 458 |     // @doc-purpose Verarbeitet klassische Formularaktionen rund um Teamanlage und Teambearbeitung ausserhalb der AJAX-Modale.
+ 459 |     if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['team_action'])) {
+ 460 |         if (!csrf_token_verify($_POST['csrf_token'] ?? null)) {
+ 461 |             $team_error = 'Sicherheitsprüfung fehlgeschlagen. Bitte Seite neu laden und erneut versuchen.';
+ 462 |         } elseif (!auth_can($pdo, 'teams.manage')) {
+ 463 |             $team_error = 'Zugriff verweigert.';
+ 464 |         } else {
+ 465 |             $action = (string)$_POST['team_action'];
+ 466 |             if ($action === 'create_team') {
+ 467 |                 $nameRaw = trim((string)($_POST['team_name'] ?? ''));
+ 468 |                 $name = $nameRaw !== '' ? registration_name_normalize($nameRaw, 150) : '';
+ 469 |                 if ($name === '') {
+ 470 |                     $team_error = 'Bitte einen Teamnamen eingeben.';
+ 471 |                 } else {
+ 472 |                     try {
+ 473 |                         $stmt = $pdo->prepare('INSERT INTO teams (name) VALUES (?)');
+ 474 |                         $stmt->execute([$name]);
+ 475 |                         $team_success = 'Team wurde angelegt.';
+ 476 |                     } catch (PDOException $e) {
+ 477 |                         if ($e->getCode() === '23000') {
+ 478 |                             $team_error = 'Team existiert bereits.';
+ 479 |                         } else {
+ 480 |                             $team_error = 'Team konnte nicht angelegt werden.';
+ 481 |                         }
+ 482 |                     } catch (Throwable $e) {
+ 483 |                         $team_error = 'Team konnte nicht angelegt werden.';
+ 484 |                     }
+ 485 |                 }
+ 486 |             }
+ 487 |         }
+ 488 |     }
+ 489 | 
+ 490 |     if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['participant_action']) && $_POST['participant_action'] === 'create') {
+ 491 |         if (!csrf_token_verify($_POST['csrf_token'] ?? null)) {
+ 492 |             $participant_error = 'Sicherheitsprüfung fehlgeschlagen. Bitte Seite neu laden und erneut versuchen.';
+ 493 |         } elseif (!auth_can($pdo, 'participants.create')) {
+ 494 |             $participant_error = 'Zugriff verweigert.';
+ 495 |         } else {
+ 496 |             // @doc-note ARCH-09: Gemeinsame Erstelllogik mit der oeffentlichen Anmeldung
+ 497 |             //           (registration_create_participant()). Die interne Erfassung setzt Teilnahme- und
+ 498 |             //           Datenschutz-Einwilligung implizit voraus. Bleibt das Team-Auswahlfeld leer, wird wie
+ 499 |             //           bisher der Freitext-Teamname genutzt (als Neuanlage uebergeben).
+ 500 |             $teamSelectRaw = isset($_POST['team_select']) ? trim((string)$_POST['team_select']) : '';
+ 501 |             $newTeamRaw = isset($_POST['new_team']) ? trim((string)$_POST['new_team']) : '';
+ 502 |             if ($teamSelectRaw === '') {
+ 503 |                 $fallbackTeam = trim((string)($_POST['teamname'] ?? ''));
+ 504 |                 if ($fallbackTeam !== '') {
+ 505 |                     $teamSelectRaw = '__NEW__';
+ 506 |                     $newTeamRaw = $fallbackTeam;
+ 507 |                 }
+ 508 |             }
+ 509 | 
+ 510 |             $created = registration_create_participant($pdo, [
+ 511 |                 'vorname' => (string)($_POST['vorname'] ?? ''),
+ 512 |                 'nachname' => (string)($_POST['nachname'] ?? ''),
+ 513 |                 'volljaehrig' => $_POST['volljaehrig'] ?? null,
+ 514 |                 'geschlecht' => (string)($_POST['geschlecht'] ?? ''),
+ 515 |                 'team_select' => $teamSelectRaw,
+ 516 |                 'new_team' => $newTeamRaw,
+ 517 |                 'bildton_ok' => true,
+ 518 |                 'consent_ok' => true,
+ 519 |             ]);
+ 520 | 
+ 521 |             if ($created['success']) {
+ 522 |                 $participant_success = 'Teilnehmer angelegt. Code: ' . registration_code_format($created['code']);
+ 523 |             } elseif ($created['error'] !== '') {
+ 524 |                 $participant_error = $created['error'];
+ 525 |             }
+ 526 |         }
+ 527 |     }
+ 528 | 
+ 529 |     if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['mark_paid'])) {
+ 530 |         if (!auth_can($pdo, 'payments.mark') || !auth_can($pdo, 'numbers.assign')) {
+ 531 |             $cash_error = 'Zugriff verweigert.';
+ 532 |         } elseif (!csrf_token_verify($_POST['csrf_token'] ?? null)) {
+ 533 |             $cash_error = 'Sicherheitsprüfung fehlgeschlagen. Bitte Seite neu laden und erneut versuchen.';
+ 534 |         } else {
+ 535 |             $code_in = registration_code_normalize((string)($_POST['code'] ?? ''));
+ 536 |             if ($code_in === '' || !registration_code_is_valid($code_in)) {
+ 537 |                 $cash_error = 'Ungültiger Code (Prüfziffer passt nicht).';
+ 538 |             } else {
+ 539 |                 $find = $pdo->prepare('SELECT id, team_id, bezahlt, startnummer FROM teilnehmer WHERE code = :code LIMIT 1');
+ 540 |                 $find->execute([':code' => $code_in]);
+ 541 |                 $teilnehmer = $find->fetch(PDO::FETCH_ASSOC);
+ 542 | 
+ 543 |                 if (!$teilnehmer) {
+ 544 |                     $cash_error = 'Konnte nicht als bezahlt markieren (Code nicht gefunden).';
+ 545 |                 } elseif ((int)$teilnehmer['bezahlt'] === 1) {
+ 546 |                     $cash_error = 'Bereits bezahlt.';
+ 547 |                 } else {
+ 548 |                     $t_id = (int)$teilnehmer['id'];
+ 549 |                     $team_id = isset($teilnehmer['team_id']) ? (int)$teilnehmer['team_id'] : null;
+ 550 | 
+ 551 |                     // @doc-note Nummernvergabe und Zahlungsmarkierung laufen atomar in einer geschuetzten Transaktion.
+ 552 |                     try {
+ 553 |                         $nummer_to_assign = assign_startnummer($pdo, $t_id, $team_id && $team_id > 0 ? $team_id : null, 0, true);
+ 554 |                         $sn_text = $nummer_to_assign ? str_pad((string)$nummer_to_assign, 3, '0', STR_PAD_LEFT) : 'Keine freie Nummer';
+ 555 |                         $cash_success = 'Als bezahlt markiert. Startnummer: ' . $sn_text;
+ 556 |                     } catch (RuntimeException $e) {
+ 557 |                         // @doc-note Fail-Closed (ARCH-10): fachlicher Vergabefehler nur generisch anzeigen, Details nur ins Log.
+ 558 |                         app_log_error('Startnummernvergabe (Kasse) fehlgeschlagen: ' . $e->getMessage());
+ 559 |                         $cash_error = 'Startnummer konnte nicht vergeben werden. Bitte Nummer prüfen.';
+ 560 |                     } catch (Throwable $e) {
+ 561 |                         app_log_error('Buchung (Kasse) fehlgeschlagen: ' . $e->getMessage());
+ 562 |                         $cash_error = 'Buchung fehlgeschlagen.';
+ 563 |                     }
+ 564 |                 }
+ 565 |             }
+ 566 |         }
+ 567 |     }
+ 568 | 
+ 569 |     $code = isset($_GET['code']) ? registration_code_normalize((string)$_GET['code']) : '';
+ 570 |     if ($code !== '') {
+ 571 |         if (!registration_code_is_valid($code)) {
+ 572 |             $cash_error = 'Ungültiger Code (Prüfziffer passt nicht).';
+ 573 |         } else {
+ 574 |             $find = $pdo->prepare('
+ 575 |                 SELECT
+ 576 |                     t.id,
+ 577 |                     t.code,
+ 578 |                     t.nachname,
+ 579 |                     t.vorname,
+ 580 |                     t.volljaehrig,
+ 581 |                     t.geschlecht,
+ 582 |                     te.name AS teamname,
+ 583 |                     t.registriert_am,
+ 584 |                     t.bezahlt,
+ 585 |                     t.bezahlt_am,
+ 586 |                     t.startnummer
+ 587 |                 FROM teilnehmer t
+ 588 |                 LEFT JOIN teams te ON te.id = t.team_id
+ 589 |                 WHERE t.code = :code
+ 590 |                 LIMIT 1
+ 591 |             ');
+ 592 |             $find->execute([':code' => $code]);
+ 593 |             $cash_row = $find->fetch() ?: null;
+ 594 |             if ($cash_row === null) {
+ 595 |                 $cash_error = 'Code nicht gefunden.';
+ 596 |             }
+ 597 |         }
+ 598 |     }
+ 599 | 
+ 600 |     $stmt = $pdo->query('
+ 601 |         SELECT
+ 602 |             t.id,
+ 603 |             t.code,
+ 604 |             t.nachname,
+ 605 |             t.vorname,
+ 606 |             t.volljaehrig,
+ 607 |             t.geschlecht,
+ 608 |             t.team_id,
+ 609 |             te.name AS teamname,
+ 610 |             t.registriert_am,
+ 611 |             t.bezahlt,
+ 612 |             t.bezahlt_am,
+ 613 |             t.startnummer
+ 614 |         FROM teilnehmer t
+ 615 |         LEFT JOIN teams te ON te.id = t.team_id
+ 616 |         ORDER BY t.registriert_am DESC
+ 617 |     ');
+ 618 |     $rows = $stmt->fetchAll();
+ 619 | 
+ 620 |     // @doc-note Gespiegelte Bahnen je Teilnehmer fuer die Listen-Spalte. Fehlt die Tabelle (Migration noch
+ 621 |     //           nicht gelaufen), bleibt die Summe leer und die Spalte zeigt 0.
+ 622 |     $bahnSums = [];
+ 623 |     try {
+ 624 |         foreach ($pdo->query('SELECT teilnehmer_id, COALESCE(SUM(bahnen), 0) AS summe FROM bahn_ereignisse GROUP BY teilnehmer_id') as $bahnRow) {
+ 625 |             $bahnSums[(int)$bahnRow['teilnehmer_id']] = (int)$bahnRow['summe'];
+ 626 |         }
+ 627 |     } catch (Throwable $e) {
+ 628 |         $bahnSums = [];
+ 629 |     }
+ 630 | }
+ 631 | ?>
+ 632 | <?php
+ 633 | // @doc-section page-data-loading
+ 634 | // @doc-purpose Laedt nach Abschluss aller Schreiboperationen die Datenbasis fuer die HTML-Ansicht.
+ 635 | $assetBase = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '/')), '/');
+ 636 | $assetBase = $assetBase === '' ? '' : $assetBase;
+ 637 | $role = $current_user ? (string)($current_user['role'] ?? '') : '';
+ 638 | $can_change_own_password = $users_enabled && $is_logged_in && (int)($current_user['id'] ?? 0) > 0;
+ 639 | $can_pay = $is_logged_in && auth_can($pdo, 'payments.mark') && auth_can($pdo, 'numbers.assign');
+ 640 | $can_change_num = $is_logged_in && auth_can($pdo, 'numbers.assign');
+ 641 | $can_create_participant = $is_logged_in && auth_can($pdo, 'participants.create');
+ 642 | $can_edit_participants = $is_logged_in && auth_can($pdo, 'participants.edit');
+ 643 | $can_delete_participants = $is_logged_in && $role === 'admin';
+ 644 | $can_manage_users = $users_enabled && $is_logged_in && auth_can($pdo, 'users.manage');
+ 645 | $can_numbers_page = $is_logged_in && auth_can($pdo, 'numbers.read');
+ 646 | $can_dashboard_page = $is_logged_in && auth_can($pdo, 'participants.read');
+ 647 | $can_export_participants = $is_logged_in && auth_can($pdo, 'exports.participants');
+ 648 | $can_manage_timeframes = $is_logged_in && auth_can($pdo, 'timeframes.manage');
+ 649 | $can_admin_pages = $is_logged_in && $role === 'admin';
+ 650 | $can_manage_teams = $is_logged_in && auth_can($pdo, 'teams.manage');
+ 651 | $teams = [];
+ 652 | if ($can_create_participant || $can_edit_participants) {
+ 653 |     try {
+ 654 |         $teams = get_existing_teams($pdo);
+ 655 |     } catch (Throwable $e) {
+ 656 |         $teams = [];
+ 657 |     }
+ 658 | }
+ 659 | $teams_overview = [];
+ 660 | if ($can_manage_teams) {
+ 661 |     try {
+ 662 |         $stmt = $pdo->query("
+ 663 |             SELECT te.id, te.name, COUNT(t.id) AS members
+ 664 |             FROM teams te
+ 665 |             LEFT JOIN teilnehmer t ON t.team_id = te.id
+ 666 |             GROUP BY te.id, te.name
+ 667 |             ORDER BY te.name ASC
+ 668 |         ");
+ 669 |         $teams_overview = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+ 670 |     } catch (Throwable $e) {
+ 671 |         $teams_overview = [];
+ 672 |     }
+ 673 | }
+ 674 | $users = [];
+ 675 | $admin_count = 0;
+ 676 | if ($can_manage_users) {
+ 677 |     try {
+ 678 |         $pdo->exec("UPDATE users SET role = 'orga' WHERE role = 'numbers'");
+ 679 |         $users = $pdo->query('SELECT id, username, role, created_at FROM users ORDER BY id ASC')->fetchAll(PDO::FETCH_ASSOC);
+ 680 |         $admin_count = (int)$pdo->query("SELECT COUNT(*) FROM users WHERE role = 'admin'")->fetchColumn();
+ 681 |     } catch (Throwable $e) {
+ 682 |         $users = [];
+ 683 |         $admin_count = 0;
+ 684 |     }
+ 685 | }
+ 686 | ?>
+ 687 | <?php
+ 688 | // @doc-section admin-page-rendering
+ 689 | // @doc-purpose Rendert die komplette Admin-Oberflaeche inklusive Teilnehmerliste, Teams, Benutzerverwaltung und Audit-Log.
+ 690 | ?>
+ 691 | <!doctype html>
+ 692 | <html lang="de" data-theme="light"<?php echo $is_logged_in ? ' data-view-mode-switch="off"' : ''; ?>>
+ 693 |   <head>
+ 694 |     <meta charset="utf-8" />
+ 695 |     <meta name="viewport" content="width=device-width, initial-scale=1" />
+ 696 |     <title>Admin – <?php echo escape(EVENT_NAME); ?> (<?php echo escape(ORG_NAME); ?>)</title>
+ 697 |     <link rel="stylesheet" href="<?php echo escape($assetBase . '/assets/style.css'); ?>?v=<?php echo escape(app_asset_version('assets/style.css')); ?>" />
+ 698 |     <script src="<?php echo escape($assetBase . '/assets/theme-init.js'); ?>?v=<?php echo escape(app_asset_version('assets/theme-init.js')); ?>"></script>
+ 699 |     <?php if ($is_logged_in && $can_pay): ?>
+ 700 |     <script charset="utf-8" src="<?php echo escape($assetBase . '/static/html5-qrcode.min.js'); ?>?v=<?php echo escape(app_asset_version('static/html5-qrcode.min.js')); ?>"></script>
+ 701 |     <?php endif; ?>
+ 702 |     <meta name="csrf-token" content="<?php echo escape(csrf_token_get()); ?>" />
+ 703 |     <link rel="stylesheet" href="<?php echo escape($assetBase . '/assets/admin.css'); ?>?v=<?php echo escape(app_asset_version('assets/admin.css')); ?>" />
+ 704 |   </head>
+ 705 |   <body class="admin-page" data-can-pay="<?php echo $can_pay ? '1' : '0'; ?>" data-can-change-num="<?php echo $can_change_num ? '1' : '0'; ?>">
+ 706 |     <script src="<?php echo escape($assetBase . '/assets/admin-sidebar-init.js'); ?>?v=<?php echo escape(app_asset_version('assets/admin-sidebar-init.js')); ?>"></script>
+ 707 |     <div class="page">
+ 708 |       <div class="container" style="width: 100%;">
+ 709 |         <header class="reg-header">
+ 710 |           <!-- @doc-note Kopfbereich mit Ueberschrift im normalen Seitenfluss; das Logo wird nur noch in der Fusszeile gefuehrt. -->
+ 711 |           <h1 class="reg-title">
+ 712 |             <span>24‑Stunden‑Schwimmen</span>
+ 713 |             <span>Admin-Panel</span>
+ 714 |           </h1>
+ 715 |         </header>
+ 716 | 
+ 717 |         <?php if (!$is_logged_in): ?>
+ 718 |           <div class="panel">
+ 719 |             <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+ 720 |               <h2 style="margin:0;">Login</h2>
+ 721 |               <button type="button" class="btn btn-secondary" data-theme-toggle="1" aria-pressed="false" title="Wechselt zwischen hellem und dunklem Design">
+ 722 |                 <span class="admin-session-action-icon" aria-hidden="true">&#9790;</span>
+ 723 |                 <span class="admin-session-action-label">Dunkelmodus</span>
+ 724 |               </button>
+ 725 |             </div>
+ 726 |             <p class="muted" style="margin-top:0;">
+ 727 |               Zugriff nur für berechtigte Personen.
+ 728 |             </p>
+ 729 | 
+ 730 |             <div class="<?php echo escape($login_mode_alert_class); ?>">
+ 731 |               <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
+ 732 |                 <div><strong>Modus:</strong> <?php echo escape($login_mode_label); ?></div>
+ 733 |                 <div><strong>Basic‑Auth:</strong> <?php echo $basic_auth_detected ? 'erkannt' : 'nicht erkannt'; ?></div>
+ 734 |               </div>
+ 735 |               <?php if ($login_mode_message !== ''): ?>
+ 736 |                 <div style="margin-top:6px;"><?php echo escape($login_mode_message); ?></div>
+ 737 |               <?php endif; ?>
+ 738 |             </div>
+ 739 | 
+ 740 |             <?php if ($login_error !== ''): ?>
+ 741 |               <div class="alert alert-error">
+ 742 |                 <strong>Fehler:</strong> <?php echo escape($login_error); ?>
+ 743 |               </div>
+ 744 |             <?php endif; ?>
+ 745 |             <?php if ($login_notice !== ''): ?>
+ 746 |               <div class="alert alert-success">
+ 747 |                 <strong>Info:</strong> <?php echo escape($login_notice); ?>
+ 748 |               </div>
+ 749 |             <?php endif; ?>
+ 750 | 
+ 751 |             <form class="reg-form" method="post" action="admin.php">
+ 752 |               <input type="hidden" name="csrf_token" value="<?php echo escape(csrf_token_get()); ?>" />
+ 753 |               <div class="field">
+ 754 |                 <label for="login_username">Benutzername</label>
+ 755 |                 <input id="login_username" name="login_username" type="text" <?php echo $allow_setup_password ? '' : 'required'; ?> autofocus />
+ 756 |               </div>
+ 757 |               <div class="field">
+ 758 |                 <label for="login_password">Passwort</label>
+ 759 |                 <input id="login_password" name="login_password" type="password" <?php echo $allow_setup_password ? '' : 'required'; ?> />
+ 760 |               </div>
+ 761 |               <?php if ($allow_setup_password): ?>
+ 762 |                 <div class="field">
+ 763 |                   <label for="password">Recovery‑Passwort (optional)</label>
+ 764 |                   <input id="password" name="password" type="password" />
+ 765 |                 </div>
+ 766 |               <?php endif; ?>
+ 767 |               <div class="actions">
+ 768 |                 <button class="btn btn-wide" type="submit" title="Meldet Sie mit Benutzername und Passwort an">Einloggen</button>
+ 769 |               </div>
+ 770 |             </form>
+ 771 | 
+ 772 |             <div style="margin-top:12px; border-top:1px solid var(--border-color, #ddd); padding-top:12px;">
+ 773 |               <p class="muted" style="margin:0 0 10px 0;">Alternativ mit Biometrie anmelden (Fingerabdruck, Gesichtserkennung):</p>
+ 774 |               <div class="actions">
+ 775 |                 <button type="button" class="btn btn-secondary" id="webauthn_login_btn" title="Melden Sie sich mit Fingerabdruck oder Gesichtserkennung an">
+ 776 |                   <span class="admin-session-action-icon" aria-hidden="true">&#128274;</span>
+ 777 |                   <span class="admin-session-action-label">Biometrisch anmelden</span>
+ 778 |                 </button>
+ 779 |               </div>
+ 780 |               <div id="webauthn_login_status" class="muted" style="margin-top:10px;"></div>
+ 781 |             </div>
+ 782 |           </div>
+ 783 |         <?php else: ?>
+ 784 |           <?php
+ 785 |           // @doc-section admin-shell
+ 786 |           // @doc-purpose Rendert den oberen Admin-Rahmen mit Session-Info, Schnellzugriffen, Suche und Bereichsnavigation.
+ 787 |           // @doc-ui-flow admin-shell
+ 788 |           // @doc-ui-step 1 Nach dem Login sieht der Nutzer zuerst den kompakten Steuerbereich oberhalb der Admin-Panels.
+ 789 |           // @doc-ui-step 2 Suche, Kasse, externe Schnellzugriffe und interne Bereichswechsel sind in getrennten Zonen gruppiert.
+ 790 |           // @doc-ui-step 3 In Mobilansicht klappt ein kompaktes Menue die komplette linke Sidebar bis einschliesslich Sitzung bei Bedarf ein.
+ 791 |           // @doc-ui-result Die Admin-Oberflaeche bleibt trotz vieler Aktionen visuell konsistent und schneller bedienbar.
+ 792 |           ?>
+ 793 |           <div class="page-shell admin-page-shell" id="admin_page_shell" data-admin-shell-breakpoint="1280">
+ 794 |             <button
+ 795 |               type="button"
+ 796 |               class="btn btn-secondary admin-mobile-menu-toggle"
+ 797 |               id="admin_mobile_menu_toggle"
+ 798 |               aria-controls="admin_page_sidebar"
+ 799 |               aria-expanded="false"
+ 800 |               aria-label="Admin-Men&uuml; &ouml;ffnen"
+ 801 |             >
+ 802 |               <span class="admin-mobile-menu-toggle-copy">
+ 803 |                 <span class="admin-mobile-menu-toggle-kicker">Schnellzugriff</span>
+ 804 |                 <span class="admin-mobile-menu-toggle-label">Admin-Men&uuml; &ouml;ffnen</span>
+ 805 |               </span>
+ 806 |               <span class="admin-mobile-menu-toggle-icon" aria-hidden="true">&#8942;</span>
+ 807 |             </button>
+ 808 |             <button
+ 809 |               type="button"
+ 810 |               class="btn btn-secondary admin-sidebar-reopen"
+ 811 |               id="admin_sidebar_reopen"
+ 812 |               aria-controls="admin_page_sidebar"
+ 813 |               aria-expanded="false"
+ 814 |               title="Navigation einblenden"
+ 815 |               aria-label="Navigation einblenden"
+ 816 |             >&#8250;</button>
+ 817 |             <aside class="page-sidebar admin-page-sidebar" id="admin_page_sidebar">
+ 818 |               <div class="panel admin-shell admin-shell-panel" style="margin-bottom: 15px;">
+ 819 |                 <div class="admin-page-sidebar-mobile-head">
+ 820 |                   <div class="admin-page-sidebar-mobile-copy">
+ 821 |                     <p class="sidebar-label">Mobil-Menü</p>
+ 822 |                     <h2 class="admin-page-sidebar-mobile-title">Navigation und Sitzung</h2>
+ 823 |                   </div>
+ 824 |                   <button type="button" class="btn btn-secondary admin-page-sidebar-mobile-close" id="admin_mobile_menu_close" title="Schließt das mobile Navigationsmenü">Schließen</button>
+ 825 |                 </div>
+ 826 |                 <div class="admin-shell-intro">
+ 827 |                   <p class="sidebar-label">Navigation</p>
+ 828 |                   <button
+ 829 |                     type="button"
+ 830 |                     class="btn btn-secondary admin-sidebar-collapse-btn"
+ 831 |                     id="admin_sidebar_collapse"
+ 832 |                     aria-controls="admin_page_sidebar"
+ 833 |                     aria-expanded="true"
+ 834 |                     title="Navigation einklappen, um den Inhalt &uuml;ber die volle Breite zu nutzen"
+ 835 |                     aria-label="Navigation einklappen"
+ 836 |                   >&#8249;</button>
+ 837 |                 </div>
+ 838 | 
+ 839 |                 <div class="admin-side-list">
+ 840 |                   <section class="admin-side-group">
+ 841 |  
+ 842 |                     <div class="admin-side-subgroup">
+ 843 |                       <p class="sidebar-label">Teilnehmeraktionen</p>
+ 844 |                       <nav class="admin-nav" aria-label="Teilnehmeraktionen">
+ 845 |                         <button type="button" class="btn btn-secondary admin-nav-btn" data-admin-target="participants_list" aria-controls="participants_list" title="Zeigt die Liste aller angemeldeten Teilnehmer">Teilnehmerliste</button>
+ 846 |                         <?php if ($can_create_participant): ?>
+ 847 |                           <button type="button" class="btn btn-secondary admin-nav-btn" data-admin-target="participants_create" aria-controls="participants_create" title="Legt einen neuen Teilnehmer an">Teilnehmer anlegen</button>
+ 848 |                         <?php endif; ?>
+ 849 |                         <?php if ($can_numbers_page): ?>
+ 850 |                           <a class="btn btn-secondary admin-link-btn" href="numbers.php?standalone=1" target="_blank" rel="noopener noreferrer" data-admin-frame-url="numbers.php" data-admin-frame-title="Startnummern">Startnummern</a>
+ 851 |                         <?php endif; ?>
+ 852 |                         <?php if ($can_dashboard_page): ?>
+ 853 |                           <a class="btn btn-secondary admin-link-btn" href="dashboard/dashboard.php" target="_blank" rel="noopener noreferrer" data-admin-frame-url="dashboard/dashboard.php" data-admin-frame-title="Dashboard">Dashboard</a>
+ 854 |                           <a class="btn btn-secondary admin-link-btn" href="dashboard/eventlifkiosk.php?standalone=1" target="_blank" rel="noopener noreferrer" data-admin-frame-url="dashboard/eventlifkiosk.php" data-admin-frame-title="Event Live Kiosk">Event Kiosk</a>
+ 855 |                         <?php endif; ?>
+ 856 |                         <?php if ($can_manage_teams): ?>
+ 857 |                           <button type="button" class="btn btn-secondary admin-nav-btn" data-admin-target="teams_manage" aria-controls="teams_manage" title="Verwaltet Teams und Teamzuordnungen">Teams</button>
+ 858 |                         <?php endif; ?>
+ 859 |                       </nav>
+ 860 |                     </div>
+ 861 | 
+ 862 |                     <div class="admin-side-subgroup">
+ 863 |                       <p class="sidebar-label">Verwaltung</p>
+ 864 |                       <nav class="admin-nav" aria-label="Verwaltung">
+ 865 |                         <button type="button" class="btn btn-secondary admin-nav-btn" data-admin-target="profile" aria-controls="profile" title="Bearbeitet Ihr eigenes Profil (Name, Rolle, Passwort)">Mein Profil bearbeiten</button>
+ 866 |                         <button type="button" class="btn btn-secondary admin-nav-btn" data-admin-target="settings" aria-controls="settings" title="Öffnet die Systemeinstellungen (Design, Sprache, Reset)">Einstellungen</button>
+ 867 |                         <?php if ($can_manage_users): ?>
+ 868 |                           <button type="button" class="btn btn-secondary admin-nav-btn" data-admin-target="users" aria-controls="users" title="Verwaltet Benutzerkonten und Zugriffstokens">Nutzerverwaltung</button>
+ 869 |                         <?php endif; ?>
+ 870 |                         <?php if ($can_admin_pages): ?>
+ 871 |                           <button type="button" class="btn btn-secondary admin-nav-btn" data-admin-target="audit" aria-controls="audit" title="Zeigt das Ereignisprotokoll aller Aktionen">Ereignisprotokoll</button>
+ 872 |                         <?php endif; ?>
+ 873 |                         <?php if ($can_export_participants): ?>
+ 874 |                           <a class="btn btn-secondary admin-link-btn" href="export.php?standalone=1" target="_blank" rel="noopener noreferrer" data-admin-frame-url="export.php" data-admin-frame-title="Datenexport">Datenexport</a>
+ 875 |                         <?php endif; ?>
+ 876 |                         <?php if ($can_edit_participants): ?>
+ 877 |                           <a class="btn btn-secondary admin-link-btn" href="bridge.php?standalone=1" target="_blank" rel="noopener noreferrer" data-admin-frame-url="bridge.php" data-admin-frame-title="Teilnehmer-Sync">Teilnehmer-Sync</a>
+ 878 |                         <?php endif; ?>
+ 879 |                         <?php if ($can_manage_timeframes): ?>
+ 880 |                           <a class="btn btn-secondary admin-link-btn" href="timeframes.php?standalone=1" target="_blank" rel="noopener noreferrer" data-admin-frame-url="timeframes.php" data-admin-frame-title="Zeitfenster">Zeitfenster</a>
+ 881 |                         <?php endif; ?>
+ 882 |                       </nav>
+ 883 |                     </div>
+ 884 |                   </section>
+ 885 | 
+ 886 |                   <section class="admin-side-group" id="admin_table_controls">
+ 887 |                     <div class="admin-side-group-head">
+ 888 |                       <p class="sidebar-label">Tabelle filtern:</p>
+ 889 |                     </div>
+ 890 |                     <div class="admin-controls-grid">
+ 891 |                       <div class="field">
+ 892 |                         <input id="table_search" type="text" placeholder="Alle Listen filtern (name:, team:, token: …)" autocomplete="off" />
+ 893 |                       </div>
+ 894 |                       <div class="field">
+ 895 |                         <p class="sidebar-label">Token eingeben:</p>
+ 896 |                         <form id="cash_form" class="admin-search-form" method="get" action="admin.php">
+ 897 |                           <input id="cash_code" name="code" type="text" placeholder="z.B. ABCD‑EFGH‑JK" autocomplete="off" />
+ 898 |                           <div class="admin-search-actions">
+ 899 |                             <button class="btn btn-secondary" type="submit" title="Sucht einen Teilnehmer anhand des eingegebenen Tokens">Suchen</button>
+ 900 |                             <?php if ($can_pay): ?>
+ 901 |                               <button id="btn_scan_qr" class="btn btn-primary" type="button" title="Startet den QR-Code-Scanner zur Erfassung eines Teilnehmertokens">QR Scannen</button>
+ 902 |                             <?php endif; ?>
+ 903 |                           </div>
+ 904 |                         </form>
+ 905 |                       </div>
+ 906 |                     </div>
+ 907 |                   </section>
+ 908 | 
+ 909 |                   <section class="admin-side-group">
+ 910 |                     <div class="admin-side-group-head">
+ 911 |                     </div>
+ 912 |                     <div class="admin-session-actions">
+ 913 |                       <button type="button" class="btn btn-secondary" data-theme-toggle="1" aria-pressed="false">
+ 914 |                         <span class="admin-session-action-icon" aria-hidden="true">&#9790;</span>
+ 915 |                         <span class="admin-session-action-label">Dunkelmodus</span>
+ 916 |                       </button>
+ 917 |                       <form method="post" action="admin.php">
+ 918 |                         <input type="hidden" name="action" value="logout">
+ 919 |                         <input type="hidden" name="csrf_token" value="<?php echo escape(csrf_token_get()); ?>">
+ 920 |                         <button type="submit" class="btn btn-secondary" title="Von der Verwaltungsoberfläche abmelden">
+ 921 |                           <span class="admin-session-action-icon" aria-hidden="true">&#8618;</span>
+ 922 |                           <span class="admin-session-action-label">Abmelden</span>
+ 923 |                         </button>
+ 924 |                       </form>
+ 925 |                     </div>
+ 926 |                   </section>
+ 927 |                 </div>
+ 928 |               </div>
+ 929 |             </aside>
+ 930 | 
+ 931 |             <button
+ 932 |               type="button"
+ 933 |               class="admin-page-shell-resizer"
+ 934 |               id="admin_page_shell_resizer"
+ 935 |               aria-label="Breite der linken Navigation anpassen"
+ 936 |               title="Breite der linken Navigation anpassen"
+ 937 |             ></button>
+ 938 | 
+ 939 |             <div class="page-main admin-page-main">
+ 940 |               <section class="panel admin-shell-panel admin-content-frame" id="admin_content_frame">
+ 941 |                 <div class="admin-content-frame-body">
+ 942 |                   <div class="admin-content-scroll" id="admin_content_scroll">
+ 943 |                     <div id="admin_internal_frame">
+ 944 |           <?php if ($setup_mode): ?>
+ 945 |             <div class="alert alert-error no-autohide" style="margin-bottom:12px;">
+ 946 |               <strong>Setup-Modus:</strong> Es sind keine Nutzer angelegt. Vollzugriff ist aktiv, bis der erste Nutzer erstellt wurde.
+ 947 |             </div>
+ 948 |           <?php endif; ?>
+ 949 | 
+ 950 |           <?php if ($users_enabled && !$setup_mode && $allow_setup_password): ?>
+ 951 |             <div class="alert alert-error no-autohide" style="margin-bottom:12px;">
+ 952 |               <strong>Recovery‑Modus:</strong> Es ist kein Admin vorhanden. Bitte einen Admin anlegen, damit der reguläre Login wieder aktiv ist.
+ 953 |             </div>
+ 954 |           <?php endif; ?>
+ 955 | 
+ 956 |           <div id="profile" class="panel admin-section admin-anchor-target" data-admin-section-title="Profil" style="margin-bottom:12px;" hidden>
+ 957 |             <h2 style="margin:0 0 10px 0;">Profil</h2>
+ 958 | 
+ 959 |             <?php if ($profile_error !== ''): ?>
+ 960 |               <div class="alert alert-error"><strong>Fehler:</strong> <?php echo escape($profile_error); ?></div>
+ 961 |             <?php endif; ?>
+ 962 |             <?php if ($profile_success !== ''): ?>
+ 963 |               <div class="alert alert-success"><strong>Erfolg:</strong> <?php echo escape($profile_success); ?></div>
+ 964 |             <?php endif; ?>
+ 965 | 
+ 966 |             <div class="grid" style="align-items:flex-end;">
+ 967 |               <div class="field">
+ 968 |                 <label for="profile_view_username">Benutzer</label>
+ 969 |                 <input id="profile_view_username" type="text" value="<?php echo escape((string)($_SESSION['username'] ?? ($current_user['username'] ?? ''))); ?>" disabled />
+ 970 |               </div>
+ 971 |               <div class="field">
+ 972 |                 <label for="profile_view_role">Rolle</label>
+ 973 |                 <input id="profile_view_role" type="text" value="<?php echo escape($role); ?>" disabled />
+ 974 |               </div>
+ 975 |             </div>
+ 976 | 
+ 977 |             <div class="panel admin-anchor-target" id="profile_edit" data-admin-anchor-label="Profil bearbeiten" style="margin-top:12px;">
+ 978 |               <h3 style="margin:0 0 10px 0;">Name und Rolle</h3>
+ 979 |               <form class="reg-form" method="post" action="admin.php#profile" style="margin-top:12px;">
+ 980 |                 <input type="hidden" name="csrf_token" value="<?php echo escape(csrf_token_get()); ?>" />
+ 981 |                 <input type="hidden" name="profile_action" value="update_profile" />
+ 982 |                 <div class="grid">
+ 983 |                   <div class="field">
+ 984 |                     <label for="profile_username">Benutzername</label>
+ 985 |                     <input id="profile_username" name="profile_username" type="text" value="<?php echo escape((string)($_SESSION['username'] ?? ($current_user['username'] ?? ''))); ?>" required />
+ 986 |                   </div>
+ 987 |                   <div class="field">
+ 988 |                     <label for="profile_role">Rolle</label>
+ 989 |                     <?php if ($can_manage_users): ?>
+ 990 |                       <select id="profile_role" name="profile_role">
+ 991 |                         <option value="admin" <?php echo $role === 'admin' ? 'selected' : ''; ?>>Admin</option>
+ 992 |                         <option value="cashier" <?php echo $role === 'cashier' ? 'selected' : ''; ?>>Kasse</option>
+ 993 |                         <option value="orga" <?php echo $role === 'orga' ? 'selected' : ''; ?>>Orga/Bahn</option>
+ 994 |                         <option value="viewer" <?php echo $role === 'viewer' ? 'selected' : ''; ?>>Nur Lesen</option>
+ 995 |                       </select>
+ 996 |                     <?php else: ?>
+ 997 |                       <input type="text" value="<?php echo escape($role); ?>" disabled />
+ 998 |                       <input type="hidden" name="profile_role" value="<?php echo escape($role); ?>" />
+ 999 |                     <?php endif; ?>
+1000 |                   </div>
+1001 |                 </div>
+1002 |                 <div class="actions">
+1003 |                   <button class="btn btn-primary" type="submit" title="Speichert die Änderungen an Benutzername und Rolle">Profil speichern</button>
+1004 |                 </div>
+1005 |               </form>
+1006 |             </div>
+1007 | 
+1008 |             <div class="panel admin-anchor-target" id="profile_password" data-admin-anchor-label="Passwort ändern" style="margin-top:12px;">
+1009 |               <h3 style="margin:0 0 10px 0;">Passwort ändern</h3>
+1010 |               <?php if (!$can_change_own_password): ?>
+1011 |                 <div class="hint">Passwortänderung ist nur für DB‑Benutzer verfügbar (Login per Benutzername/Passwort).</div>
+1012 |               <?php else: ?>
+1013 |                 <form class="reg-form" method="post" action="admin.php#profile" style="margin-top:12px;">
+1014 |                   <input type="hidden" name="csrf_token" value="<?php echo escape(csrf_token_get()); ?>" />
+1015 |                   <input type="hidden" name="profile_action" value="change_password" />
+1016 |                   <div class="grid">
+1017 |                     <div class="field">
+1018 |                       <label for="profile_current_password">Aktuelles Passwort</label>
+1019 |                       <input id="profile_current_password" name="current_password" type="password" required />
+1020 |                     </div>
+1021 |                     <div class="field">
+1022 |                       <label for="profile_new_password">Neues Passwort</label>
+1023 |                       <input id="profile_new_password" name="new_password" type="password" required minlength="12" />
+1024 |                     </div>
+1025 |                     <div class="field">
+1026 |                       <label for="profile_new_password_confirm">Neues Passwort (Wiederholung)</label>
+1027 |                       <input id="profile_new_password_confirm" name="new_password_confirm" type="password" required minlength="12" />
+1028 |                     </div>
+1029 |                   </div>
+1030 |                   <div class="actions">
+1031 |                     <button class="btn btn-primary" type="submit" title="Ändert das aktuelle Passwort nach Eingabe des alten und neuen Passworts">Passwort ändern</button>
+1032 |                   </div>
+1033 |                 </form>
+1034 |               <?php endif; ?>
+1035 |             </div>
+1036 | 
+1037 |             <div class="panel admin-anchor-target" id="profile_webauthn" data-admin-anchor-label="Biometrische Anmeldung" style="margin-top:12px;">
+1038 |               <h3 style="margin:0 0 10px 0;">Biometrische Anmeldung</h3>
+1039 |               <p class="muted" style="margin:0 0 10px 0;">Registrieren Sie einen biometrischen Schlüssel (Fingerabdruck, Gesichtserkennung), um sich ohne Passwort anmelden zu können.</p>
+1040 |               <div class="grid">
+1041 |                 <div class="field">
+1042 |                   <label for="webauthn_credential_name">Name des Schlüssels</label>
+1043 |                   <input id="webauthn_credential_name" type="text" placeholder="z.B. Mein Laptop" />
+1044 |                 </div>
+1045 |               </div>
+1046 |               <div class="actions">
+1047 |                 <button type="button" class="btn btn-primary" id="webauthn_register_btn" title="Registriert einen neuen biometrischen Schlüssel für die Anmeldung">Schlüssel registrieren</button>
+1048 |               </div>
+1049 |               <div id="webauthn_register_status" class="muted" style="margin-top:10px;"></div>
+1050 |               <?php
+1051 |               $uid = (int)($current_user['id'] ?? 0);
+1052 |               if ($uid > 0) {
+1053 |                   try {
+1054 |                       $waStmt = $pdo->prepare('SELECT id, name, created_at, last_used_at FROM webauthn_credentials WHERE user_id = ? ORDER BY created_at DESC');
+1055 |                       $waStmt->execute([$uid]);
+1056 |                       $waCreds = $waStmt->fetchAll(PDO::FETCH_ASSOC);
+1057 |                   } catch (Throwable $e) {
+1058 |                       $waCreds = [];
+1059 |                   }
+1060 |               } else {
+1061 |                   $waCreds = [];
+1062 |               }
+1063 |               ?>
+1064 |               <?php if (count($waCreds) > 0): ?>
+1065 |                 <div class="table-wrap" style="margin-top:12px;">
+1066 |                   <table class="data-table">
+1067 |                     <thead>
+1068 |                       <tr><th>Name</th><th>Erstellt am</th><th>Zuletzt genutzt</th></tr>
+1069 |                     </thead>
+1070 |                     <tbody>
+1071 |                       <?php foreach ($waCreds as $wc): ?>
+1072 |                         <tr>
+1073 |                           <td><?php echo escape((string)$wc['name']); ?></td>
+1074 |                           <td><?php echo escape((string)$wc['created_at']); ?></td>
+1075 |                           <td><?php echo escape((string)($wc['last_used_at'] ?? '–')); ?></td>
+1076 |                         </tr>
+1077 |                       <?php endforeach; ?>
+1078 |                     </tbody>
+1079 |                   </table>
+1080 |                 </div>
+1081 |               <?php endif; ?>
+1082 |             </div>
+1083 |           </div>
+1084 | 
+1085 |           <div id="settings" class="panel admin-section admin-anchor-target" data-admin-section-title="Einstellungen" style="margin-bottom:12px;" hidden>
+1086 |             <h2 style="margin:0 0 10px 0;">Einstellungen</h2>
+1087 | 
+1088 |             <div class="panel admin-anchor-target" id="settings_profile" data-admin-anchor-label="Mein Profil" style="margin-top:12px;">
+1089 |               <h3 style="margin:0 0 10px 0;">Mein Profil</h3>
+1090 |               <?php if ($profile_error !== ''): ?>
+1091 |                 <div class="alert alert-error"><strong>Fehler:</strong> <?php echo escape($profile_error); ?></div>
+1092 |               <?php endif; ?>
+1093 |               <?php if ($profile_success !== ''): ?>
+1094 |                 <div class="alert alert-success"><strong>Erfolg:</strong> <?php echo escape($profile_success); ?></div>
+1095 |               <?php endif; ?>
+1096 |               <p class="muted" style="margin:0 0 10px 0;">Benutzername, Rolle, Passwort und biometrische Anmeldung werden im Bereich „Profil“ verwaltet.</p>
+1097 |               <div class="actions">
+1098 |                 <button type="button" class="btn btn-secondary admin-nav-btn" data-admin-target="profile" aria-controls="profile" title="Öffnet den Bereich Profil (Name, Rolle, Passwort)">Zum Profil</button>
+1099 |               </div>
+1100 |             </div>
+1101 | 
+1102 |             <div class="panel admin-anchor-target" id="settings_design" data-admin-anchor-label="Design" style="margin-top:12px;">
+1103 |               <h3 style="margin:0 0 10px 0;">Design</h3>
+1104 |               <div class="grid">
+1105 |                 <div class="field">
+1106 |                   <label for="settings_theme">Darstellungsmodus</label>
+1107 |                   <select id="settings_theme" name="settings_theme">
+1108 |                     <option value="light">Hell</option>
+1109 |                     <option value="dark">Dunkel</option>
+1110 |                   </select>
+1111 |                   <p class="muted" style="margin:0;">Wechselt zwischen hellem und dunklem Design. Die Auswahl wird lokal gespeichert.</p>
+1112 |                 </div>
+1113 |                 <div class="field">
+1114 |                   <label for="settings_accent">Akzentfarbe</label>
+1115 |                   <select id="settings_accent" name="settings_accent">
+1116 |                     <option value="rot">DLRG Rot</option>
+1117 |                     <option value="blau">DLRG Blau</option>
+1118 |                     <option value="gelb">DLRG Gelb</option>
+1119 |                   </select>
+1120 |                   <p class="muted" style="margin:0;">Legt die primäre Akzentfarbe für Buttons und Hervorhebungen fest.</p>
+1121 |                 </div>
+1122 |               </div>
+1123 |             </div>
+1124 | 
+1125 |             <div class="panel admin-anchor-target" id="settings_view" data-admin-anchor-label="Ansicht" style="margin-top:12px;">
+1126 |               <h3 style="margin:0 0 10px 0;">Ansicht</h3>
+1127 |               <div class="field" style="max-width:320px;">
+1128 |                 <label for="settings_view_mode">Geräteansicht</label>
+1129 |                 <select id="settings_view_mode" name="settings_view_mode">
+1130 |                   <option value="auto">Automatisch</option>
+1131 |                   <option value="desktop">Desktop</option>
+1132 |                   <option value="mobile">Mobil</option>
+1133 |                 </select>
+1134 |                 <p class="muted" style="margin:0;">Legt fest, ob sich die Oberfläche automatisch an das Gerät anpasst oder die Desktop- bzw. Mobilansicht erzwungen wird. Die Auswahl wird lokal gespeichert.</p>
+1135 |               </div>
+1136 |             </div>
+1137 | 
+1138 |             <div class="panel admin-anchor-target" id="settings_language_panel" data-admin-anchor-label="Sprache" style="margin-top:12px;">
+1139 |               <h3 style="margin:0 0 10px 0;">Sprache</h3>
+1140 |               <div class="field" style="max-width:320px;">
+1141 |                 <label for="settings_language">Oberflächensprache</label>
+1142 |                 <select id="settings_language" name="settings_language">
+1143 |                   <option value="de">Deutsch</option>
+1144 |                   <option value="en">English</option>
+1145 |                 </select>
+1146 |                 <p class="muted" style="margin:0;">Die Sprachauswahl wird für zukünftige Erweiterungen vorbereitet.</p>
+1147 |               </div>
+1148 |             </div>
+1149 | 
+1150 |             <div class="panel admin-anchor-target" id="settings_event_types" data-admin-anchor-label="Veranstaltungsarten" style="margin-top:12px;">
+1151 |               <h3 style="margin:0 0 10px 0;">Veranstaltungsarten</h3>
+1152 |               <p class="muted" style="margin:0 0 10px 0;">Kategorie zur späteren Erweiterung. Hier können zukünftig verschiedene Veranstaltungsarten (z.B. 24h-Schwimmen, 12h-Schwimmen, Meisterschaften) konfiguriert werden.</p>
+1153 |               <div class="field" style="max-width:320px;">
+1154 |                 <label for="settings_event_type">Aktive Veranstaltungsart</label>
+1155 |                 <select id="settings_event_type" name="settings_event_type">
+1156 |                   <option value="24h">24h-Schwimmen</option>
+1157 |                   <option value="12h">12h-Schwimmen</option>
+1158 |                   <option value="custom">Benutzerdefiniert</option>
+1159 |                 </select>
+1160 |               </div>
+1161 |             </div>
+1162 | 
+1163 |             <div class="panel admin-anchor-target" id="settings_reset" data-admin-anchor-label="App zurücksetzen" style="margin-top:12px;">
+1164 |               <h3 style="margin:0 0 10px 0;">App zurücksetzen</h3>
+1165 |               <p class="muted" style="margin:0 0 10px 0;">Löscht die lokal im Browser gespeicherten Daten (Design-Einstellungen, Ansicht, Sprache, Filter, Sitzungszustand). Die Anmeldung bleibt bestehen – zum Abmelden die Funktion „Abmelden" verwenden. Danach wird die Seite neu geladen.</p>
+1166 |               <div class="actions">
+1167 |                 <button id="settings_reset_btn" class="btn btn-secondary" type="button" title="Löscht die lokal im Browser gespeicherten Daten und lädt die Seite neu">Alle lokalen Daten löschen</button>
+1168 |               </div>
+1169 |             </div>
+1170 |           </div>
+1171 | 
+1172 |           <?php if ($can_manage_users): ?>
+1173 |             <div id="users" class="panel admin-section admin-anchor-target" data-admin-section-title="Nutzerverwaltung" style="margin-bottom:12px;" hidden>
+1174 |               <h2 style="margin:0 0 10px 0;">Nutzerverwaltung</h2>
+1175 | 
+1176 |               <?php if ($user_error !== ''): ?>
+1177 |                 <div class="alert alert-error"><strong>Fehler:</strong> <?php echo escape($user_error); ?></div>
+1178 |               <?php endif; ?>
+1179 |               <?php if ($user_success !== ''): ?>
+1180 |                 <div class="alert alert-success"><strong>Erfolg:</strong> <?php echo escape($user_success); ?></div>
+1181 |               <?php endif; ?>
+1182 | 
+1183 |               <form class="reg-form admin-anchor-target" id="users_create" data-admin-anchor-label="Benutzer anlegen" method="post" action="admin.php#users" style="margin-top:12px;">
+1184 |                 <input type="hidden" name="csrf_token" value="<?php echo escape(csrf_token_get()); ?>" />
+1185 |                 <input type="hidden" name="user_action" value="create_user" />
+1186 |                 <div class="grid users-grid">
+1187 |                   <div class="field">
+1188 |                     <label for="new_username">Benutzername</label>
+1189 |                     <input id="new_username" type="text" name="new_username" required />
+1190 |                   </div>
+1191 |                   <div class="field">
+1192 |                     <label for="new_password">Passwort</label>
+1193 |                     <input id="new_password" type="password" name="new_password" required />
+1194 |                   </div>
+1195 |                   <div class="field">
+1196 |                     <label for="new_role">Rolle</label>
+1197 |                     <select id="new_role" name="new_role">
+1198 |                       <option value="admin" <?php echo ($setup_mode && $admin_count === 0) ? 'selected' : ''; ?>>Admin</option>
+1199 |                       <option value="cashier">Kasse</option>
+1200 |                       <option value="orga">Orga/Bahn</option>
+1201 |                       <option value="viewer">Nur Lesen</option>
+1202 |                     </select>
+1203 |                   </div>
+1204 |                 </div>
+1205 |                 <div class="actions">
+1206 |                   <button class="btn btn-primary users-action-btn users-create-action" type="submit" title="Erstellt ein neues Benutzerkonto mit Benutzername, Passwort und Rolle">
+1207 |                     <span class="participant-action-icon" aria-hidden="true">&#10133;</span>
+1208 |                     <span>Nutzer anlegen</span>
+1209 |                   </button>
+1210 |                 </div>
+1211 |               </form>
+1212 | 
+1213 |               <div class="panel admin-anchor-target" id="users_tokens" data-admin-anchor-label="Zugriffstokens" style="margin-top:12px;">
+1214 |                 <h3 style="margin:0 0 10px 0;">Zugriffstokens</h3>
+1215 |                 <p class="muted" style="margin:0 0 10px 0;">Erzeugen Sie API-Zugriffstokens für externe Systeme. Das Klartext-Token wird nur einmal angezeigt und kann nicht wieder abgerufen werden.</p>
+1216 |                 <form class="reg-form" method="post" action="admin.php#users" style="margin-top:12px;">
+1217 |                   <input type="hidden" name="csrf_token" value="<?php echo escape(csrf_token_get()); ?>" />
+1218 |                   <input type="hidden" name="token_action" value="generate_token" />
+1219 |                   <div class="grid">
+1220 |                     <div class="field">
+1221 |                       <label for="token_description">Beschreibung</label>
+1222 |                       <input id="token_description" name="token_description" type="text" placeholder="z.B. Dashboard-Integration" />
+1223 |                     </div>
+1224 |                   </div>
+1225 |                   <div class="actions">
+1226 |                     <button class="btn btn-primary" type="submit" title="Erzeugt ein neues Zugriffstoken und zeigt es einmalig an">Token erzeugen</button>
+1227 |                   </div>
+1228 |                 </form>
+1229 |                 <?php if ($generated_token !== ''): ?>
+1230 |                   <div class="alert alert-success" style="margin-top:12px;">
+1231 |                     <strong>Neues Token (bitte sofort kopieren):</strong>
+1232 |                     <div style="margin-top:8px; padding:10px; background:#f5f5f5; border:1px solid #ddd; border-radius:6px; font-family:monospace; word-break:break-all; user-select:all;"><?php echo escape($generated_token); ?></div>
+1233 |                   </div>
+1234 |                 <?php endif; ?>
+1235 |                 <?php
+1236 |                 try {
+1237 |                   $tokenStmt = $pdo->query('SELECT t.id, t.description, t.created_at, t.expires_at, t.last_used_at, t.revoked, u.username FROM access_tokens t LEFT JOIN users u ON u.id = t.created_by ORDER BY t.created_at DESC');
+1238 |                   $tokens = $tokenStmt->fetchAll(PDO::FETCH_ASSOC);
+1239 |                 } catch (Throwable $e) {
+1240 |                   $tokens = [];
+1241 |                 }
+1242 |                 ?>
+1243 |                 <?php if (count($tokens) > 0): ?>
+1244 |                   <div class="table-wrap" style="margin-top:12px;">
+1245 |                     <table class="data-table">
+1246 |                       <thead>
+1247 |                         <tr>
+1248 |                           <th>ID</th>
+1249 |                           <th>Beschreibung</th>
+1250 |                           <th>Erstellt von</th>
+1251 |                           <th>Erstellt am</th>
+1252 |                           <th>Zuletzt genutzt</th>
+1253 |                           <th>Status</th>
+1254 |                           <th>Aktion</th>
+1255 |                         </tr>
+1256 |                       </thead>
+1257 |                       <tbody>
+1258 |                         <?php foreach ($tokens as $t): ?>
+1259 |                           <tr>
+1260 |                             <td><?php echo (int)$t['id']; ?></td>
+1261 |                             <td><?php echo escape((string)$t['description']); ?></td>
+1262 |                             <td><?php echo escape((string)($t['username'] ?? '–')); ?></td>
+1263 |                             <td><?php echo escape((string)$t['created_at']); ?></td>
+1264 |                             <td><?php echo escape((string)($t['last_used_at'] ?? '–')); ?></td>
+1265 |                             <td><?php echo !empty($t['revoked']) ? 'Widerrufen' : 'Aktiv'; ?></td>
+1266 |                             <td>
+1267 |                               <?php if (empty($t['revoked'])): ?>
+1268 |                                 <form method="post" action="admin.php#users" style="display:inline;">
+1269 |                                   <input type="hidden" name="csrf_token" value="<?php echo escape(csrf_token_get()); ?>" />
+1270 |                                   <input type="hidden" name="token_action" value="revoke_token" />
+1271 |                                   <input type="hidden" name="token_id" value="<?php echo (int)$t['id']; ?>" />
+1272 |                                   <button class="btn btn-yellow" type="submit" title="Widerruft dieses Token dauerhaft">Widerrufen</button>
+1273 |                                 </form>
+1274 |                               <?php else: ?>
+1275 |                                 <span class="muted">–</span>
+1276 |                               <?php endif; ?>
+1277 |                             </td>
+1278 |                           </tr>
+1279 |                         <?php endforeach; ?>
+1280 |                       </tbody>
+1281 |                     </table>
+1282 |                   </div>
+1283 |                 <?php endif; ?>
+1284 |               </div>
+1285 | 
+1286 |               <?php if (count($users) > 0): ?>
+1287 |                 <div class="table-wrap admin-anchor-target" id="users_table_anchor" data-admin-anchor-label="Benutzerliste" style="margin-top:12px;">
+1288 |                   <table class="data-table users-table" id="users_table">
+1289 |                     <colgroup>
+1290 |                       <col class="users-col-id">
+1291 |                       <col class="users-col-name">
+1292 |                       <col class="users-col-role">
+1293 |                       <col class="users-col-password">
+1294 |                       <col class="users-col-delete">
+1295 |                     </colgroup>
+1296 |                     <thead>
+1297 |                       <tr>
+1298 |                         <th data-col-key="user_id">ID</th>
+1299 |                         <th data-col-key="user_username">Benutzername</th>
+1300 |                         <th data-col-key="user_role" data-no-resize="true">Rolle</th>
+1301 |                         <th data-col-key="user_password_reset" data-no-resize="true">Passwort neu setzen</th>
+1302 |                         <th data-col-key="user_delete" data-no-resize="true">Löschen</th>
+1303 |                       </tr>
+1304 |                     </thead>
+1305 |                     <tbody>
+1306 |                       <?php foreach ($users as $u): ?>
+1307 |                         <tr>
+1308 |                           <td><?php echo escape((string)$u['id']); ?></td>
+1309 |                           <td><?php echo escape((string)$u['username']); ?></td>
+1310 |                           <td>
+1311 |                             <form method="post" action="admin.php#users" class="users-inline-form">
+1312 |                               <input type="hidden" name="csrf_token" value="<?php echo escape(csrf_token_get()); ?>" />
+1313 |                               <input type="hidden" name="user_action" value="update_role" />
+1314 |                               <input type="hidden" name="user_id" value="<?php echo escape((string)$u['id']); ?>" />
+1315 |                               <select name="role">
+1316 |                                 <option value="admin" <?php echo $u['role'] === 'admin' ? 'selected' : ''; ?>>Admin</option>
+1317 |                                 <option value="cashier" <?php echo $u['role'] === 'cashier' ? 'selected' : ''; ?>>Kasse</option>
+1318 |                                 <option value="orga" <?php echo $u['role'] === 'orga' ? 'selected' : ''; ?>>Orga/Bahn</option>
+1319 |                                 <option value="viewer" <?php echo $u['role'] === 'viewer' ? 'selected' : ''; ?>>Nur Lesen</option>
+1320 |                               </select>
+1321 |                               <button class="btn btn-secondary users-action-btn" type="submit" title="Speichert die ausgewählte Rolle für diesen Benutzer">
+1322 |                                 <span class="participant-action-icon" aria-hidden="true">&#128190;</span>
+1323 |                               </button>
+1324 |                             </form>
+1325 |                           </td>
+1326 |                           <td>
+1327 |                             <form method="post" action="admin.php#users" class="users-inline-form">
+1328 |                               <input type="hidden" name="csrf_token" value="<?php echo escape(csrf_token_get()); ?>" />
+1329 |                               <input type="hidden" name="user_action" value="update_password" />
+1330 |                               <input type="hidden" name="user_id" value="<?php echo escape((string)$u['id']); ?>" />
+1331 |                               <input type="password" name="password" placeholder="Neues Passwort" autocomplete="new-password" required />
+1332 |                               <button class="btn btn-primary users-action-btn" type="submit" title="Setzt das Passwort dieses Benutzers auf das eingegebene neue Passwort">
+1333 |                                 <span class="participant-action-icon" aria-hidden="true">&#128273;</span>
+1334 |                               </button>
+1335 |                             </form>
+1336 |                           </td>
+1337 |                           <td>
+1338 |                             <form method="post" action="admin.php#users" class="users-delete-form">
+1339 |                               <input type="hidden" name="csrf_token" value="<?php echo escape(csrf_token_get()); ?>" />
+1340 |                               <input type="hidden" name="user_action" value="delete_user" />
+1341 |                               <input type="hidden" name="user_id" value="<?php echo escape((string)$u['id']); ?>" />
+1342 |                               <button class="btn btn-yellow users-action-btn" type="submit" data-confirm="Nutzer wirklich löschen?" title="Löscht diesen Benutzer dauerhaft (mit Bestätigung)">
+1343 |                                 <span class="participant-action-icon" aria-hidden="true">&#128465;</span>
+1344 |                               </button>
+1345 |                             </form>
+1346 |                           </td>
+1347 |                         </tr>
+1348 |                       <?php endforeach; ?>
+1349 |                     </tbody>
+1350 |                   </table>
+1351 |                 </div>
+1352 |               <?php endif; ?>
+1353 |             </div>
+1354 |           <?php endif; ?>
+1355 | 
+1356 |           <?php if ($can_manage_teams): ?>
+1357 |             <div id="teams_manage" class="panel admin-section admin-anchor-target" data-admin-section-title="Teams" style="margin-bottom:12px;" hidden>
+1358 |               <h2 style="margin:0 0 10px 0;">Teams</h2>
+1359 | 
+1360 |               <?php if ($team_error !== ''): ?>
+1361 |                 <div class="alert alert-error"><strong>Fehler:</strong> <?php echo escape($team_error); ?></div>
+1362 |               <?php endif; ?>
+1363 |               <?php if ($team_success !== ''): ?>
+1364 |                 <div class="alert alert-success"><strong>Erfolg:</strong> <?php echo escape($team_success); ?></div>
+1365 |               <?php endif; ?>
+1366 | 
+1367 |               <form class="reg-form admin-anchor-target" id="teams_create" data-admin-anchor-label="Team anlegen" method="post" action="admin.php#teams_manage" style="margin-top:12px;">
+1368 |                 <input type="hidden" name="csrf_token" value="<?php echo escape(csrf_token_get()); ?>" />
+1369 |                 <input type="hidden" name="team_action" value="create_team" />
+1370 |                 <div class="grid">
+1371 |                   <div class="field" style="grid-column: 1 / -1;">
+1372 |                     <label for="team_create_name">Neues Team anlegen</label>
+1373 |                     <div style="display:flex; gap:10px; align-items:center; width:100%;">
+1374 |                       <input id="team_create_name" name="team_name" type="text" placeholder="Teamname" style="flex:1;" />
+1375 |                       <button class="btn btn-primary" type="submit" style="white-space: nowrap;" title="Erstellt ein neues Team mit dem eingegebenen Namen">Team anlegen</button>
+1376 |                     </div>
+1377 |                   </div>
+1378 |                 </div>
+1379 |               </form>
+1380 | 
+1381 |               <?php if (count($teams_overview) > 0): ?>
+1382 |                 <div class="table-wrap admin-anchor-target" id="teams_table_anchor" data-admin-anchor-label="Teamübersicht" style="margin-top:12px;">
+1383 |                   <table class="data-table" id="teams_table">
+1384 |                     <thead>
+1385 |                       <tr>
+1386 |                         <th data-col-key="team_name">Team</th>
+1387 |                         <th data-col-key="team_members">Mitglieder</th>
+1388 |                         <th data-col-key="team_actions" data-no-resize="true">Aktion</th>
+1389 |                       </tr>
+1390 |                     </thead>
+1391 |                     <tbody>
+1392 |                       <?php foreach ($teams_overview as $t): ?>
+1393 |                         <tr>
+1394 |                           <td><?php echo escape((string)$t['name']); ?></td>
+1395 |                           <td><?php echo escape((string)$t['members']); ?></td>
+1396 |                           <td>
+1397 |                             <div class="participant-actions-wrap">
+1398 |                               <button
+1399 |                                 type="button"
+1400 |                                 class="btn btn-small btn-secondary btn-team-manage"
+1401 |                                 data-team="<?php echo escape((string)$t['name']); ?>"
+1402 |                                 aria-label="Mitglieder verwalten"
+1403 |                                 title="Mitglieder verwalten"
+1404 |                               ><span class="participant-action-icon" aria-hidden="true">&#128101;</span></button>
+1405 |                             </div>
+1406 |                           </td>
+1407 |                         </tr>
+1408 |                       <?php endforeach; ?>
+1409 |                     </tbody>
+1410 |                   </table>
+1411 |                 </div>
+1412 |               <?php else: ?>
+1413 |                 <div class="hint" style="margin-top:12px;">Noch keine Teams vorhanden.</div>
+1414 |               <?php endif; ?>
+1415 |             </div>
+1416 | 
+1417 |             <div id="modal_team_manage" class="modal-overlay" aria-hidden="true">
+1418 |               <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="team_manage_title" tabindex="-1" style="max-width: 720px;">
+1419 |                 <div class="modal-header">
+1420 |                   <h2 class="modal-title" id="team_manage_title">Team: <span id="team_manage_name"></span></h2>
+1421 |                   <button class="modal-close" type="button" data-modal-close title="Schließt dieses Dialogfenster">Schließen</button>
+1422 |                 </div>
+1423 | 
+1424 |                 <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:12px;">
+1425 |                   <button id="team_manage_rename" type="button" class="btn btn-secondary" title="Benennt das aktuelle Team um">Umbenennen</button>
+1426 |                   <button id="team_manage_delete" type="button" class="btn btn-secondary" title="Löscht das aktuelle Team (Mitglieder bleiben erhalten)">Löschen</button>
+1427 |                 </div>
+1428 | 
+1429 |                 <div id="team_manage_msg" style="margin-top:12px;"></div>
+1430 | 
+1431 |                 <div class="grid" style="margin-top:12px;">
+1432 |                   <div class="field" style="grid-column: 1 / -1;">
+1433 |                     <label for="team_unassigned_select">Teilnehmer ohne Team</label>
+1434 |                     <div style="display:flex; gap:10px; width:100%;">
+1435 |                       <select id="team_unassigned_select" style="flex:1;">
+1436 |                         <option value="" selected>— Laden… —</option>
+1437 |                       </select>
+1438 |                       <button id="team_unassigned_add" type="button" class="btn btn-primary" style="white-space:nowrap;" title="Fügt den ausgewählten Teilnehmer ohne Team diesem Team hinzu">Hinzufügen</button>
+1439 |                     </div>
+1440 |                   </div>
+1441 |                   <div class="field" style="grid-column: 1 / -1;">
+1442 |                     <label for="team_member_search">Teilnehmer suchen</label>
+1443 |                     <input id="team_member_search" type="text" placeholder="Name oder Code…" autocomplete="off" />
+1444 |                   </div>
+1445 |                 </div>
+1446 | 
+1447 |                 <div class="grid" style="margin-top:12px;">
+1448 |                   <div class="field">
+1449 |                     <span class="field-label" id="team_members_label">Mitglieder im Team</span>
+1450 |                     <div id="team_members_list" class="scrollbox" aria-labelledby="team_members_label" style="max-height: 240px;"></div>
+1451 |                   </div>
+1452 |                   <div class="field">
+1453 |                     <span class="field-label" id="team_search_label">Suchergebnisse</span>
+1454 |                     <div id="team_search_list" class="scrollbox" aria-labelledby="team_search_label" style="max-height: 240px;"></div>
+1455 |                   </div>
+1456 |                 </div>
+1457 |               </div>
+1458 |             </div>
+1459 |           <?php endif; ?>
+1460 | 
+1461 |           <?php if ($can_create_participant): ?>
+1462 |             <div id="participants_create" class="panel admin-section admin-anchor-target" data-admin-section-title="Teilnehmer anlegen" style="margin-bottom:12px;" hidden>
+1463 |               <h2 style="margin:0 0 10px 0;">Teilnehmer anlegen</h2>
+1464 | 
+1465 |               <?php if ($participant_error !== ''): ?>
+1466 |                 <div class="alert alert-error"><strong>Fehler:</strong> <?php echo escape($participant_error); ?></div>
+1467 |               <?php endif; ?>
+1468 |               <?php if ($participant_success !== ''): ?>
+1469 |                 <div class="alert alert-success"><strong>Erfolg:</strong> <?php echo escape($participant_success); ?></div>
+1470 |               <?php endif; ?>
+1471 | 
+1472 |               <form class="reg-form" method="post" action="admin.php">
+1473 |                 <input type="hidden" name="csrf_token" value="<?php echo escape(csrf_token_get()); ?>" />
+1474 |                 <input type="hidden" name="participant_action" value="create" />
+1475 |                 <div class="grid admin-anchor-target" id="participants_create_masterdata" data-admin-anchor-label="Stammdaten">
+1476 |                   <div class="field">
+1477 |                     <label for="p_vorname">Vorname *</label>
+1478 |                     <input id="p_vorname" name="vorname" type="text" required />
+1479 |                   </div>
+1480 |                   <div class="field">
+1481 |                     <label for="p_nachname">Nachname *</label>
+1482 |                     <input id="p_nachname" name="nachname" type="text" required />
+1483 |                   </div>
+1484 |                   <div class="field" role="radiogroup" aria-labelledby="volljaehrig_group_label">
+1485 |                     <span class="field-label" id="volljaehrig_group_label">Volljährig *</span>
+1486 |                     <div class="radio-row">
+1487 |                       <input id="p_voll_1" type="radio" name="volljaehrig" value="1" required />
+1488 |                       <label for="p_voll_1">Ja</label>
+1489 |                     </div>
+1490 |                     <div class="radio-row">
+1491 |                       <input id="p_voll_0" type="radio" name="volljaehrig" value="0" required />
+1492 |                       <label for="p_voll_0">Nein</label>
+1493 |                     </div>
+1494 |                   </div>
+1495 |                   <div class="field">
+1496 |                     <label for="p_geschlecht">Geschlecht</label>
+1497 |                     <select id="p_geschlecht" name="geschlecht" required>
+1498 |                       <option value="" selected disabled hidden>Bitte auswählen</option>
+1499 |                       <option value="Männlich">Männlich</option>
+1500 |                       <option value="Weiblich">Weiblich</option>
+1501 |                       <option value="Divers">Divers</option>
+1502 |                     </select>
+1503 |                   </div>
+1504 |                   <div class="field" style="grid-column:1 / -1;">
+1505 |                     <label for="team_select">Team</label>
+1506 |                     <select id="team_select" name="team_select">
+1507 |                       <option value="" selected>— Kein Team (Einzelkämpfer) —</option>
+1508 |                       <?php foreach ($teams as $t): ?>
+1509 |                         <option value="<?php echo escape((string)$t['id']); ?>"><?php echo escape((string)$t['name']); ?></option>
+1510 |                       <?php endforeach; ?>
+1511 |                       <option value="__NEW__">[ + Neues Team erstellen ]</option>
+1512 |                     </select>
+1513 | 
+1514 |                     <div id="new_team_wrapper" class="field">
+1515 |                       <label for="new_team_input">Neuer Teamname *</label>
+1516 |                       <input id="new_team_input" name="new_team" type="text" />
+1517 |                     </div>
+1518 |                   </div>
+1519 |                 </div>
+1520 | 
+1521 |                 <div class="actions">
+1522 |                   <button class="btn btn-primary" type="submit" title="Erstellt einen neuen Teilnehmer mit den eingegebenen Daten">Teilnehmer anlegen</button>
+1523 |                 </div>
+1524 |               </form>
+1525 |             </div>
+1526 |           <?php endif; ?>
+1527 | 
+1528 |           <?php if ($can_pay): ?>
+1529 |             <div id="qr_scanner_container" class="modal-overlay" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="qr_scanner_title">
+1530 |               <div class="modal-panel" style="max-width: 560px;">
+1531 |                 <div class="modal-header">
+1532 |                   <h2 id="qr_scanner_title" class="modal-title">QR Code scannen</h2>
+1533 |                   <button id="btn_close_scan" type="button" class="modal-close" aria-label="Schließen" title="Schließt den QR-Scanner">&times;</button>
+1534 |                 </div>
+1535 |                 <div style="margin-top: 16px;">
+1536 |                   <p class="hint" style="margin: 0 0 12px 0;">Auf Mobilgeräten öffnet der Scanner jetzt direkt als Overlay und nutzt bevorzugt die Rückkamera.</p>
+1537 |                   <div id="qr_reader" style="width: 100%; max-width: 500px; min-height: 280px; margin: 0 auto;"></div>
+1538 |                   <div style="text-align: center; margin-top: 12px;">
+1539 |                     <button id="btn_stop_scan" type="button" class="btn btn-secondary" title="Bricht den QR-Scan-Vorgang ab">Abbrechen</button>
+1540 |                   </div>
+1541 |                 </div>
+1542 |               </div>
+1543 |             </div>
+1544 | 
+1545 |             <div id="modalAssignNum" class="modal-overlay" role="dialog" aria-modal="true" aria-hidden="true">
+1546 |               <div class="modal-panel" style="max-width: 500px;">
+1547 |                 <div class="modal-header">
+1548 |                   <h2 class="modal-title">Startnummer zuweisen</h2>
+1549 |                   <button type="button" class="modal-close" data-modal-close aria-label="Schließen">&times;</button>
+1550 |                 </div>
+1551 |                 <div style="margin-top: 16px;">
+1552 |                   <p>Teilnehmer: <strong id="assign_name"></strong></p>
+1553 |                   <div class="field" style="margin-top:15px;">
+1554 |                     <label for="assign_num_input">Vorgeschlagene Nummer (oder Wunschnummer eingeben):</label>
+1555 |                     <div class="num-step-row">
+1556 |                       <button type="button" class="btn btn-secondary btn-num-step" data-num-target="assign_num_input" data-num-step="-1" title="Nummer um eins verringern">-</button>
+1557 |                       <input type="number" id="assign_num_input" min="1" max="999" class="num-step-input" />
+1558 |                       <button type="button" class="btn btn-secondary btn-num-step" data-num-target="assign_num_input" data-num-step="1" title="Nummer um eins erhöhen">+</button>
+1559 |                     </div>
+1560 |                   </div>
+1561 |                   <input type="hidden" id="assign_code_input" />
+1562 |                   <input type="hidden" id="assign_is_auto_scan" />
+1563 |                   <div class="actions" style="margin-top:24px;">
+1564 |                     <button class="btn btn-primary" id="btn_confirm_assign" title="Markiert den Teilnehmer als bezahlt und weist die Startnummer zu">Bezahlen &amp; Zuweisen</button>
+1565 |                     <button class="btn btn-secondary" data-modal-close title="Bricht die Zuweisung ab und schließt den Dialog">Abbrechen</button>
+1566 |                   </div>
+1567 |                 </div>
+1568 |               </div>
+1569 |             </div>
+1570 |           <?php endif; ?>
+1571 | 
+1572 |           <!-- Dynamischer AJAX Container für Kasse -->
+1573 |           <div id="ajax_kasse_result"></div>
+1574 | 
+1575 |           <?php if ($cash_error !== ''): ?>
+1576 |             <div class="alert alert-error">
+1577 |               <strong>Kasse:</strong> <?php echo escape($cash_error); ?>
+1578 |             </div>
+1579 |           <?php endif; ?>
+1580 | 
+1581 |           <?php if ($cash_success !== ''): ?>
+1582 |             <div class="alert alert-success">
+1583 |               <strong>Kasse:</strong> <?php echo escape($cash_success); ?>
+1584 |             </div>
+1585 |           <?php endif; ?>
+1586 | 
+1587 |           <?php if ($cash_row !== null): ?>
+1588 |             <div class="panel" style="margin-bottom:12px;">
+1589 |               <h2 style="margin:0 0 10px 0;">Gefunden</h2>
+1590 |               <div class="grid">
+1591 |                 <div><strong>Code:</strong> <?php echo escape(registration_code_format((string)$cash_row['code'])); ?></div>
+1592 |                 <div><strong>Status:</strong> <?php echo ((int)$cash_row['bezahlt'] === 1) ? 'Bezahlt' : 'Offen'; ?></div>
+1593 |                 <div><strong>Vorname:</strong> <?php echo escape((string)$cash_row['vorname']); ?></div>
+1594 |                 <div><strong>Nachname:</strong> <?php echo escape((string)$cash_row['nachname']); ?></div>
+1595 |                 <div><strong>Team:</strong> <?php echo ((string)($cash_row['teamname'] ?? '') !== '') ? escape((string)$cash_row['teamname']) : '—'; ?></div>
+1596 |                 <div><strong>Startnummer:</strong> <?php echo $cash_row['startnummer'] ? escape(str_pad((string)$cash_row['startnummer'], 3, '0', STR_PAD_LEFT)) : 'Keine'; ?></div>
+1597 |                 <div><strong>Anmeldung:</strong> <?php echo escape(date('d.m.Y H:i', strtotime((string)$cash_row['registriert_am']))); ?></div>
+1598 |                 <div style="grid-column:1 / -1;" class="hint">
+1599 |                   <!-- @doc-note Hier kann spaeter nicht personenbezogene Zusatzinfo fuer die Kasse erscheinen. -->
+1600 |                   Tipp: Wenn jemand zweimal kassiert werden könnte, verhindert die "Bezahlt"-Markierung die zweite Buchung.
+1601 |                 </div>
+1602 |               </div>
+1603 | 
+1604 |               <?php if ((int)$cash_row['bezahlt'] !== 1): ?>
+1605 |                 <?php if ($can_pay): ?>
+1606 |                   <form method="post" action="admin.php?cash=1&amp;code=<?php echo urlencode((string)$cash_row['code']); ?>" style="margin-top:12px;">
+1607 |                     <input type="hidden" name="csrf_token" value="<?php echo escape(csrf_token_get()); ?>" />
+1608 |                     <input type="hidden" name="code" value="<?php echo escape((string)$cash_row['code']); ?>" />
+1609 |                     <button class="btn btn-wide" type="submit" name="mark_paid" value="1" title="Markiert den angezeigten Teilnehmer als bezahlt">Als bezahlt markieren</button>
+1610 |                   </form>
+1611 |                 <?php else: ?>
+1612 |                   <div class="hint" style="margin-top:12px;">Keine Berechtigung zum Kassieren.</div>
+1613 |                 <?php endif; ?>
+1614 |               <?php else: ?>
+1615 |                 <div class="hint" style="margin-top:12px;">
+1616 |                   Bezahlt am: <?php echo $cash_row['bezahlt_am'] ? escape(date('d.m.Y H:i', strtotime((string)$cash_row['bezahlt_am']))) : '—'; ?>
+1617 |                 </div>
+1618 |               <?php endif; ?>
+1619 |             </div>
+1620 |           <?php endif; ?>
+1621 | 
+1622 |           <!-- @doc-section participant-list -->
+1623 |           <!-- @doc-purpose Zeigt alle Teilnehmer mit Such-, Zahlungs- und Bearbeitungsaktionen in einer kompakten Tabelle. -->
+1624 |           <!-- @doc-ui-flow participant-list-actions -->
+1625 |           <!-- @doc-ui-step 1 Nutzer oeffnet den Bereich Teilnehmerliste. -->
+1626 |           <!-- @doc-ui-step 2 In der letzten Spalte stehen kontextsensitive Aktionen wie Bearbeiten oder Loeschen bereit. -->
+1627 |           <!-- @doc-ui-result Alle Kernaktionen fuer Teilnehmer bleiben direkt an der Tabellenzeile verfuegbar. -->
+1628 |           <div id="participants_list" class="panel admin-section admin-anchor-target" data-admin-section-title="Teilnehmerliste" style="margin-top:12px;">
+1629 |             <h2 style="margin:0 0 10px 0;">Teilnehmerliste</h2>
+1630 |             <div class="table-wrap admin-anchor-target" id="participants_list_table" data-admin-anchor-label="Tabelle">
+1631 |               <table class="data-table" id="participants_table" data-table-version="participants-v2">
+1632 |                 <thead>
+1633 |                   <tr>
+1634 |                     <th data-col-key="participant_id">#</th>
+1635 |                     <th data-col-key="participant_code">Token</th>
+1636 |                     <th data-col-key="participant_lastname">Nachname</th>
+1637 |                     <th data-col-key="participant_firstname">Vorname</th>
+1638 |                     <th data-col-key="participant_adult">Volljährig?</th>
+1639 |                     <th data-col-key="participant_gender">Geschlecht</th>
+1640 |                     <th data-col-key="participant_team">Team</th>
+1641 |                     <th data-col-key="participant_number">Nummer</th>
+1642 |                     <th data-col-key="participant_laps" data-label="Bahnen">Bahnen</th>
+1643 |                     <th data-col-key="participant_registered_at">Anmeldung</th>
+1644 |                     <th class="participant-paid-head" data-col-key="participant_paid" data-no-resize="true" data-default-width="108">Bezahlt?</th>
+1645 |                     <?php if ($can_edit_participants || $can_delete_participants): ?>
+1646 |                       <th class="participant-actions-head" data-col-key="participant_actions" data-no-resize="true" data-default-width="132">Aktion</th>
+1647 |                     <?php endif; ?>
+1648 |                   </tr>
+1649 |                 </thead>
+1650 |                 <tbody>
+1651 |                   <?php foreach ($rows as $r): ?>
+1652 |                     <tr data-participant-id="<?php echo escape((string)$r['id']); ?>">
+1653 |                       <td data-col-key="participant_id" data-label="ID"><?php echo escape((string)$r['id']); ?></td>
+1654 |                       <td data-col-key="participant_code" data-label="Token"><?php echo escape(registration_code_format((string)$r['code'])); ?></td>
+1655 |                       <td data-col-key="participant_lastname"><?php echo escape((string)$r['nachname']); ?></td>
+1656 |                       <td data-col-key="participant_firstname"><?php echo escape((string)$r['vorname']); ?></td>
+1657 |                       <td data-col-key="participant_adult" data-label="Volljährig"><?php echo ((int)$r['volljaehrig'] === 1) ? 'Ja' : 'Nein'; ?></td>
+1658 |                       <td data-col-key="participant_gender" data-label="Geschlecht"><?php echo escape((string)$r['geschlecht']); ?></td>
+1659 |                       <td data-col-key="participant_team" data-label="Team"><?php echo ($r['teamname'] ?? '') !== '' ? escape((string)$r['teamname']) : ''; ?></td>
+1660 |                       <td data-col-key="participant_number"><?php echo $r['startnummer'] ? escape(str_pad((string)$r['startnummer'], 3, '0', STR_PAD_LEFT)) : '—'; ?></td>
+1661 |                       <td data-col-key="participant_laps" data-label="Bahnen"><button type="button" class="link-btn btn-participant-lanes" data-id="<?php echo escape((string)$r['id']); ?>" data-name="<?php echo escape(trim((string)($r['vorname'] ?? '') . ' ' . (string)($r['nachname'] ?? ''))); ?>" title="Bahnen je Zeitfenster anzeigen"><?php echo (int)($bahnSums[(int)$r['id']] ?? 0); ?></button></td>
+1662 |                       <td data-col-key="participant_registered_at" data-label="Anmeldung"><?php echo escape(date('d.m.Y H:i', strtotime((string)$r['registriert_am']))); ?></td>
+1663 |                       <td class="participant-paid-cell" data-col-key="participant_paid" data-label="Bezahlt">
+1664 |                         <?php if ((int)$r['bezahlt'] === 1): ?>
+1665 |                           <span class="participant-paid-status is-paid" aria-label="Bezahlt" title="Bezahlt">
+1666 |                             <span class="participant-paid-icon is-paid" aria-hidden="true">&#10003;</span>
+1667 |                           </span>
+1668 |                         <?php else: ?>
+1669 |                           <?php if ($can_pay): ?>
+1670 |                             <button class="btn btn-small btn-secondary participant-paid-action btn-ajax-mark-paid" data-code="<?php echo escape($r['code']); ?>" data-name="<?php echo escape($r['vorname'] . ' ' . $r['nachname']); ?>" aria-label="Offen, als bezahlt markieren" title="Offen, als bezahlt markieren">
+1671 |                               <span class="participant-paid-icon is-unpaid" aria-hidden="true">&#10005;</span>
+1672 |                             </button>
+1673 |                           <?php else: ?>
+1674 |                             <span class="participant-paid-status is-unpaid" aria-label="Offen" title="Offen">
+1675 |                               <span class="participant-paid-icon is-unpaid" aria-hidden="true">&#10005;</span>
+1676 |                             </span>
+1677 |                           <?php endif; ?>
+1678 |                         <?php endif; ?>
+1679 |                       </td>
+1680 |                       <?php if ($can_edit_participants || $can_delete_participants): ?>
+1681 |                         <td class="participant-actions-cell" data-col-key="participant_actions">
+1682 |                           <div class="participant-actions-wrap">
+1683 |                             <?php if ($can_edit_participants): ?>
+1684 |                               <button
+1685 |                                 type="button"
+1686 |                                 class="btn btn-small btn-secondary btn-participant-edit"
+1687 |                                 data-id="<?php echo escape((string)$r['id']); ?>"
+1688 |                                 data-vorname="<?php echo escape((string)$r['vorname']); ?>"
+1689 |                                 data-nachname="<?php echo escape((string)$r['nachname']); ?>"
+1690 |                                 data-volljaehrig="<?php echo escape((string)((int)$r['volljaehrig'])); ?>"
+1691 |                                 data-geschlecht="<?php echo escape((string)$r['geschlecht']); ?>"
+1692 |                                 data-team-id="<?php echo escape((string)((int)($r['team_id'] ?? 0))); ?>"
+1693 |                                 data-teamname="<?php echo escape((string)($r['teamname'] ?? '')); ?>"
+1694 |                                 aria-label="Teilnehmer bearbeiten"
+1695 |                                 title="Bearbeiten"
+1696 |                               ><span class="participant-action-icon" aria-hidden="true">&#9998;</span></button>
+1697 |                             <?php endif; ?>
+1698 |                             <?php if ($can_delete_participants): ?>
+1699 |                               <button
+1700 |                                 type="button"
+1701 |                                 class="btn btn-small btn-yellow btn-participant-delete"
+1702 |                                 data-id="<?php echo escape((string)$r['id']); ?>"
+1703 |                                 data-name="<?php echo escape(trim((string)$r['vorname'] . ' ' . (string)$r['nachname'])); ?>"
+1704 |                                 aria-label="Teilnehmer löschen"
+1705 |                                 title="Löschen"
+1706 |                               ><span class="participant-action-icon" aria-hidden="true">&#128465;</span></button>
+1707 |                             <?php endif; ?>
+1708 |                           </div>
+1709 |                         </td>
+1710 |                       <?php endif; ?>
+1711 |                     </tr>
+1712 |                   <?php endforeach; ?>
+1713 |                 </tbody>
+1714 |               </table>
+1715 |             </div>
+1716 |           </div>
+1717 | 
+1718 |           <?php if ($can_edit_participants): ?>
+1719 |             <div class="modal-overlay" id="modal_participant_edit" aria-hidden="true">
+1720 |               <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="participant_edit_title" tabindex="-1" style="max-width: 560px;">
+1721 |                 <div class="modal-header">
+1722 |                   <h2 class="modal-title" id="participant_edit_title">Teilnehmer bearbeiten</h2>
+1723 |                   <button class="modal-close" type="button" data-modal-close title="Schließt dieses Dialogfenster">Schließen</button>
+1724 |                 </div>
+1725 | 
+1726 |                 <div id="participant_edit_msg" style="margin-top:12px;"></div>
+1727 | 
+1728 |                 <form id="participant_edit_form" class="reg-form" style="margin-top:12px;">
+1729 |                   <input type="hidden" name="csrf_token" value="<?php echo escape(csrf_token_get()); ?>" />
+1730 |                   <input type="hidden" name="ajax_action" value="update_participant" />
+1731 |                   <input type="hidden" name="id" id="participant_edit_id" value="" />
+1732 | 
+1733 |                   <div class="grid" style="align-items: end;">
+1734 |                     <div class="field">
+1735 |                       <label for="participant_edit_vorname">Vorname</label>
+1736 |                       <input id="participant_edit_vorname" name="vorname" type="text" required />
+1737 |                     </div>
+1738 |                     <div class="field">
+1739 |                       <label for="participant_edit_nachname">Nachname</label>
+1740 |                       <input id="participant_edit_nachname" name="nachname" type="text" required />
+1741 |                     </div>
+1742 |                     <div class="field">
+1743 |                       <label for="participant_edit_volljaehrig">Volljährig?</label>
+1744 |                       <select id="participant_edit_volljaehrig" name="volljaehrig" required>
+1745 |                         <option value="">Bitte wählen</option>
+1746 |                         <option value="1">Ja</option>
+1747 |                         <option value="0">Nein</option>
+1748 |                       </select>
+1749 |                     </div>
+1750 |                     <div class="field">
+1751 |                       <label for="participant_edit_geschlecht">Geschlecht</label>
+1752 |                       <select id="participant_edit_geschlecht" name="geschlecht" required>
+1753 |                         <option value="">Bitte wählen</option>
+1754 |                         <option value="Männlich">Männlich</option>
+1755 |                         <option value="Weiblich">Weiblich</option>
+1756 |                         <option value="Divers">Divers</option>
+1757 |                       </select>
+1758 |                     </div>
+1759 |                     <div class="field" style="grid-column: 1 / -1;">
+1760 |                       <label for="participant_edit_team_select">Team</label>
+1761 |                       <select id="participant_edit_team_select" name="team_select">
+1762 |                         <option value="" selected>— Kein Team (Einzelkämpfer) —</option>
+1763 |                         <?php foreach ($teams as $t): ?>
+1764 |                           <option value="<?php echo escape((string)$t['id']); ?>"><?php echo escape((string)$t['name']); ?></option>
+1765 |                         <?php endforeach; ?>
+1766 |                       </select>
+1767 |                     </div>
+1768 |                   </div>
+1769 | 
+1770 |                   <div class="actions">
+1771 |                     <button class="btn btn-primary" type="submit" title="Speichert die Änderungen im Dialog">Speichern</button>
+1772 |                     <button class="btn btn-secondary" type="button" data-modal-close title="Verwirft die Änderungen und schließt den Dialog">Abbrechen</button>
+1773 |                   </div>
+1774 |                 </form>
+1775 | 
+1776 |                 <!-- @doc-section participant-lane-windows -->
+1777 |                 <!-- @doc-purpose Zeigt die gespiegelten Bahnen des Teilnehmers aufgeteilt nach Zeitfenstern (Urkundengrundlage). -->
+1778 |                 <div id="participant_edit_lane_windows" style="margin-top:16px;"></div>
+1779 |               </div>
+1780 |             </div>
+1781 |           <?php endif; ?>
+1782 | 
+1783 |           <!-- @doc-section participant-lanes-modal -->
+1784 |           <!-- @doc-purpose Zeigt allen angemeldeten Rollen die gespiegelten Bahnen je Zeitfenster als schreibgeschuetzte Detailansicht (Urkundengrundlage). -->
+1785 |           <div class="modal-overlay" id="modal_participant_lanes" aria-hidden="true">
+1786 |             <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="participant_lanes_title" tabindex="-1" style="max-width: 640px;">
+1787 |               <div class="modal-header">
+1788 |                 <h2 class="modal-title" id="participant_lanes_title">Bahnen je Zeitfenster</h2>
+1789 |                 <button class="modal-close" type="button" data-modal-close title="Schließt dieses Dialogfenster">Schließen</button>
+1790 |               </div>
+1791 |               <div class="hint" id="participant_lanes_subtitle" style="margin-top:8px;"></div>
+1792 |               <div id="participant_lanes_body" style="margin-top:12px;"></div>
+1793 |             </div>
+1794 |           </div>
+1795 | 
+1796 |           <?php if ($can_admin_pages): ?>
+1797 |             <div id="audit" class="panel admin-section admin-anchor-target" data-admin-section-title="Audit Log" style="margin-top:12px;" hidden>
+1798 |               <h2 style="margin:0 0 10px 0;">Audit Log</h2>
+1799 |               <p class="muted" style="margin:0 0 12px 0;">
+1800 |                 Letzte Änderungen (INSERT/UPDATE/DELETE) an Teilnehmern, Startnummern und Nutzern.
+1801 |               </p>
+1802 | 
+1803 |               <div class="grid grid-4 admin-anchor-target" id="audit_filters" data-admin-anchor-label="Filter">
+1804 |                 <div class="field">
+1805 |                   <label for="audit_table">Tabelle</label>
+1806 |                   <select id="audit_table">
+1807 |                     <option value="all">Alle</option>
+1808 |                     <option value="teilnehmer">teilnehmer</option>
+1809 |                     <option value="startnummern">startnummern</option>
+1810 |                     <option value="users">users</option>
+1811 |                   </select>
+1812 |                 </div>
+1813 |                 <div class="field">
+1814 |                   <label for="audit_action">Aktion</label>
+1815 |                   <select id="audit_action">
+1816 |                     <option value="all">Alle</option>
+1817 |                     <option value="INSERT">INSERT</option>
+1818 |                     <option value="UPDATE">UPDATE</option>
+1819 |                     <option value="DELETE">DELETE</option>
+1820 |                   </select>
+1821 |                 </div>
+1822 |                 <div class="field">
+1823 |                   <label for="audit_user">User</label>
+1824 |                   <input id="audit_user" type="text" placeholder="z.B. Admin, cashier …" />
+1825 |                 </div>
+1826 |                 <div class="field">
+1827 |                   <label for="audit_q">Suchtext</label>
+1828 |                   <input id="audit_q" type="text" placeholder="ID, Name, JSON …" />
+1829 |                 </div>
+1830 |                 <div class="field">
+1831 |                   <label for="audit_from">Von</label>
+1832 |                   <input id="audit_from" type="datetime-local" />
+1833 |                 </div>
+1834 |                 <div class="field">
+1835 |                   <label for="audit_to">Bis</label>
+1836 |                   <input id="audit_to" type="datetime-local" />
+1837 |                 </div>
+1838 |               </div>
+1839 | 
+1840 |               <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-top: 12px;">
+1841 |                 <button class="btn btn-primary" type="button" id="audit_reload" title="Lädt das Ereignisprotokoll neu">Neu laden</button>
+1842 |                 <button class="btn btn-secondary" type="button" id="audit_more" title="Lädt weitere ältere Protokolleinträge">Mehr laden</button>
+1843 |                 <button class="btn btn-secondary" type="button" id="audit_clear_table" title="Leert nur die aktuell angezeigte Tabelle (nicht die Datenbank)">Tabelle leeren</button>
+1844 |                 <button class="btn btn-secondary" type="button" id="audit_clear_all" title="Löscht alle Protokolleinträge dauerhaft aus der Datenbank">Alle Logs leeren</button>
+1845 |                 <label style="display:flex; align-items:center; gap:10px; padding:10px 12px; border:1px solid var(--border); border-radius:10px;">
+1846 |                   <input type="checkbox" id="audit_auto" />
+1847 |                   Auto‑Refresh
+1848 |                 </label>
+1849 |                 <div id="audit_status" class="muted" style="margin-left:auto;"></div>
+1850 |               </div>
+1851 | 
+1852 |               <div class="table-wrap admin-anchor-target" id="audit_entries" data-admin-anchor-label="Einträge" style="margin-top: 12px;">
+1853 |                 <table class="data-table audit-table" id="audit_table_view">
+1854 |                   <thead>
+1855 |                     <tr>
+1856 |                       <th data-col-key="audit_time">Zeit</th>
+1857 |                       <th data-col-key="audit_table">Tabelle</th>
+1858 |                       <th data-col-key="audit_action">Aktion</th>
+1859 |                       <th data-col-key="audit_pk">PK</th>
+1860 |                       <th data-col-key="audit_user">User</th>
+1861 |                       <th data-col-key="audit_changes">Änderungen</th>
+1862 |                       <th data-col-key="audit_details" data-no-resize="true">Details</th>
+1863 |                       <th data-col-key="audit_delete" data-no-resize="true">Löschen</th>
+1864 |                     </tr>
+1865 |                   </thead>
+1866 |                   <tbody id="audit_tbody">
+1867 |                     <tr>
+1868 |                       <td colspan="8" class="muted">Lade …</td>
+1869 |                     </tr>
+1870 |                   </tbody>
+1871 |                 </table>
+1872 |               </div>
+1873 | 
+1874 |               <button id="audit_modal_open" type="button" data-modal-open="modal_audit_detail" style="display:none;"></button>
+1875 |             </div>
+1876 | 
+1877 |             <div class="modal-overlay" id="modal_audit_detail" aria-hidden="true">
+1878 |               <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="modal_audit_title" tabindex="-1">
+1879 |                 <div class="modal-header">
+1880 |                   <h2 class="modal-title" id="modal_audit_title">Audit‑Eintrag</h2>
+1881 |                   <button class="modal-close" type="button" data-modal-close title="Schließt dieses Dialogfenster">Schließen</button>
+1882 |                 </div>
+1883 | 
+1884 |                 <div id="audit_meta" class="grid" style="margin-top: 12px; grid-template-columns: 1fr 1fr;"></div>
+1885 | 
+1886 |                 <div class="modal-section-title">Änderungen</div>
+1887 |                 <div id="audit_changed" class="check-text"></div>
+1888 | 
+1889 |                 <div class="modal-section-title">Alt</div>
+1890 |                 <pre id="audit_old" class="audit-json">—</pre>
+1891 | 
+1892 |                 <div class="modal-section-title">Neu</div>
+1893 |                 <pre id="audit_new" class="audit-json">—</pre>
+1894 |               </div>
+1895 |             </div>
+1896 |         <?php endif; ?>
+1897 |                     </div>
+1898 |                     <iframe id="admin_content_iframe" class="admin-content-iframe" title="Admin-Unterseite" loading="lazy" hidden></iframe>
+1899 |                   </div>
+1900 |                 </div>
+1901 |               </section>
+1902 |             </div>
+1903 |           </div>
+1904 |         <?php endif; ?>
+1905 | 
+1906 |         <footer class="site-footer">
+1907 |           <picture>
+1908 |             <source type="image/webp" srcset="<?php echo escape($assetBase . '/assets/check_deck_logo.webp'); ?> 1600w" sizes="200px" />
+1909 |             <img src="<?php echo escape($assetBase . '/assets/check_deck_logo.jpg'); ?>" alt="Check Deck – Dein Eventmanager" class="site-footer-logo" width="1600" height="893" decoding="async" />
+1910 |           </picture>
+1911 |           <p><?php echo escape(EVENT_NAME); ?> – <?php echo escape(ORG_NAME); ?></p>
+1912 |           <p><a class="link-btn" href="impressum.php">Impressum</a></p>
+1913 |         </footer>
+1914 |       </div>
+1915 |     </div>
+1916 |     <script charset="utf-8" src="<?php echo escape($assetBase . '/assets/app.js'); ?>?v=<?php echo escape(app_asset_version('assets/app.js')); ?>"></script>
+1917 |     <script src="<?php echo escape($assetBase . '/assets/admin.js'); ?>?v=<?php echo escape(app_asset_version('assets/admin.js')); ?>"></script>
+1918 |     <?php echo bug_report_fab(); ?>
+1919 |   </body>
+1920 | </html>
+
+================================================================================
+FILE: live_app/backup.php (92 Zeilen)
+================================================================================
+   1 | <?php
+   2 | /**
+   3 |  * @doc-file
+   4 |  * @doc-id live_app.backup
+   5 |  * @doc-kind cli-script
+   6 |  * @doc-purpose Erzeugt eine SQL-Sicherung der Anwendungsdatenbank und rotiert alte Sicherungsdateien.
+   7 |  * @doc-entry CLI-Aufruf: php live_app/backup.php (HTTP wird mit 404 abgewiesen).
+   8 |  * @doc-input Datenbankverbindung und Storage-Verzeichnis fuer Backups.
+   9 |  * @doc-output Statusausgabe auf STDOUT/STDERR und Exit-Code.
+  10 |  * @doc-side-effects Schreibt .sql-Sicherungen nach storage/backups und loescht abgelaufene Dateien.
+  11 |  */
+  12 | declare(strict_types=1);
+  13 | 
+  14 | if (PHP_SAPI !== 'cli') {
+  15 |     http_response_code(404);
+  16 |     echo 'Not Found';
+  17 |     exit;
+  18 | }
+  19 | 
+  20 | require_once __DIR__ . '/includes/db_connect.php';
+  21 | 
+  22 | $dbName = getenv('DB_NAME');
+  23 | if ($dbName === false || $dbName === '') {
+  24 |     $dbName = isset($_ENV['DB_NAME']) ? (string)$_ENV['DB_NAME'] : 'db';
+  25 | }
+  26 | // @doc-note SEC-14: Datenbanknamen nur mit unkritischen Zeichen fuer die Dateibenennung akzeptieren.
+  27 | if (!preg_match('/^[A-Za-z0-9_]+$/', (string)$dbName)) {
+  28 |     $dbName = 'db';
+  29 | }
+  30 | 
+  31 | $keepDays = 7;
+  32 | $dir = APP_ROOT . '/storage/backups';
+  33 | $date = date('Y-m-d_His');
+  34 | $file = sprintf('%s/%s_%s.sql', $dir, preg_replace('/[^a-zA-Z0-9_-]/', '_', (string)$dbName), $date);
+  35 | 
+  36 | if (!is_dir($dir) && !mkdir($dir, 0750, true) && !is_dir($dir)) {
+  37 |     fwrite(STDERR, "Backup-Ordner konnte nicht angelegt werden.\n");
+  38 |     exit(1);
+  39 | }
+  40 | 
+  41 | try {
+  42 |     $tables = [];
+  43 |     $stmt = $pdo->query('SHOW TABLES');
+  44 |     while ($row = $stmt->fetch(PDO::FETCH_NUM)) {
+  45 |         $tables[] = $row[0];
+  46 |     }
+  47 | 
+  48 |     $fh = fopen($file, 'wb');
+  49 |     if ($fh === false) {
+  50 |         throw new RuntimeException('Backup-Datei konnte nicht angelegt werden.');
+  51 |     }
+  52 | 
+  53 |     foreach ($tables as $table) {
+  54 |         // @doc-note SEC-14: Tabellennamen stammen aus SHOW TABLES; dennoch hart validieren und Backticks
+  55 |         //           maskieren, damit kein praeparierter Name die Statements aufbrechen kann.
+  56 |         if (!is_string($table) || !preg_match('/^[A-Za-z0-9_]+$/', $table)) {
+  57 |             fwrite(STDERR, "Ueberspringe Tabelle mit unerwartetem Namen.\n");
+  58 |             continue;
+  59 |         }
+  60 |         $tableSql = '`' . str_replace('`', '``', $table) . '`';
+  61 | 
+  62 |         $stmt = $pdo->query("SHOW CREATE TABLE $tableSql");
+  63 |         $tableStructure = $stmt->fetch(PDO::FETCH_ASSOC);
+  64 |         fwrite($fh, "\n\n" . (string)($tableStructure['Create Table'] ?? '') . ";\n\n");
+  65 | 
+  66 |         $stmt = $pdo->query("SELECT * FROM $tableSql");
+  67 |         while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+  68 |             $keys = array_map(static function ($key): string {
+  69 |                 return '`' . str_replace('`', '``', (string)$key) . '`';
+  70 |             }, array_keys($row));
+  71 |             $values = array_map(static function ($value) use ($pdo): string {
+  72 |                 return $value === null ? 'NULL' : $pdo->quote((string)$value);
+  73 |             }, array_values($row));
+  74 |             fwrite($fh, "INSERT INTO $tableSql (" . implode(', ', $keys) . ') VALUES (' . implode(', ', $values) . ");\n");
+  75 |         }
+  76 |     }
+  77 |     fclose($fh);
+  78 |     chmod($file, 0640);
+  79 | 
+  80 |     $files = glob($dir . '/' . preg_replace('/[^a-zA-Z0-9_-]/', '_', (string)$dbName) . '_*.sql') ?: [];
+  81 |     $now = time();
+  82 |     foreach ($files as $existingFile) {
+  83 |         if (is_file($existingFile) && ($now - filemtime($existingFile) > $keepDays * 86400)) {
+  84 |             unlink($existingFile);
+  85 |         }
+  86 |     }
+  87 | 
+  88 |     fwrite(STDOUT, "Backup-Datei geschrieben: {$file}\n");
+  89 | } catch (Throwable $e) {
+  90 |     fwrite(STDERR, "Fehler beim Erstellen des Backups: " . $e->getMessage() . "\n");
+  91 |     exit(1);
+  92 | }
+

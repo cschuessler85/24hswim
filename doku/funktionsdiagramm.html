@@ -1,0 +1,529 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CheckDeck – Interaktive Architektur-Visualisierung</title>
+<style>
+  :root{
+    --red:#e30613; --red-dark:#9f0810; --yellow:#ffed00; --blue:#0569b4;
+    --ink:#1f2933; --muted:#64748b; --bg:#f4f6f9; --panel:#ffffff;
+    --border:#e2e8f0; --ok:#16a34a; --warn:#ea580c; --danger:#dc2626;
+    --shadow:0 10px 30px rgba(15,23,42,.10);
+    --radius:16px; --mono:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;
+    --sans:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{font-family:var(--sans);color:var(--ink);background:var(--bg);line-height:1.55}
+  a{color:var(--blue)}
+  header.hero{
+    background:linear-gradient(135deg,#7a0810 0%,#c60510 40%,#e30613 100%);
+    color:#fff;padding:34px 22px 28px;box-shadow:var(--shadow);
+  }
+  .wrap{max-width:1240px;margin:0 auto}
+  .hero h1{margin:0 0 6px;font-size:clamp(22px,3.4vw,34px);letter-spacing:.2px}
+  .hero p{margin:0;max-width:900px;opacity:.95}
+  .badges{margin-top:14px;display:flex;flex-wrap:wrap;gap:8px}
+  .badge{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.35);
+    padding:4px 10px;border-radius:999px;font-size:12.5px;font-weight:600}
+  nav.tabs{position:sticky;top:0;z-index:30;background:#fff;border-bottom:1px solid var(--border);
+    box-shadow:0 2px 10px rgba(15,23,42,.05)}
+  .tabs-inner{max-width:1240px;margin:0 auto;display:flex;gap:4px;overflow-x:auto;padding:8px 16px}
+  .tab{border:0;background:transparent;color:var(--muted);font:600 14.5px var(--sans);
+    padding:10px 14px;border-radius:10px;cursor:pointer;white-space:nowrap;transition:.15s}
+  .tab:hover{background:#f1f5f9;color:var(--ink)}
+  .tab.active{background:var(--red);color:#fff}
+  main{max-width:1240px;margin:0 auto;padding:26px 16px 80px}
+  section.view{display:none;animation:fade .25s ease}
+  section.view.active{display:block}
+  @keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+  h2{font-size:22px;margin:4px 0 6px}
+  h3{font-size:17px;margin:22px 0 8px}
+  .lead{color:var(--muted);margin:0 0 20px;max-width:920px}
+  .grid{display:grid;gap:16px}
+  .g2{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
+  .g3{grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);
+    padding:18px;box-shadow:var(--shadow)}
+  .card h4{margin:0 0 6px;font-size:15.5px}
+  .card .kind{font:600 11px var(--mono);text-transform:uppercase;letter-spacing:.6px;color:var(--blue)}
+  .card p{margin:6px 0 0;font-size:14px;color:#334155}
+  .pill{display:inline-block;font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:999px;
+    background:#eef2f7;color:#475569}
+  .pill.pub{background:#e0f2fe;color:#0369a1}
+  .pill.priv{background:#fef3c7;color:#92400e}
+  .pill.ext{background:#ede9fe;color:#6d28d9}
+  .pill.db{background:#dcfce7;color:#166534}
+
+  /* Flow diagram */
+  .flow{display:flex;flex-direction:column;gap:0;margin-top:10px}
+  .lane{display:grid;grid-template-columns:150px 1fr;gap:14px;align-items:stretch;
+    border:1px dashed var(--border);border-radius:14px;padding:12px;background:#fff;margin-bottom:12px}
+  .lane-label{font:700 12.5px var(--sans);color:var(--muted);display:flex;align-items:center;
+    justify-content:center;text-align:center;border-right:1px solid var(--border);padding-right:8px}
+  .nodes{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+  .node{position:relative;border:1.5px solid var(--border);border-radius:12px;padding:10px 12px;
+    background:#fff;min-width:150px;cursor:pointer;transition:.15s;box-shadow:0 2px 8px rgba(15,23,42,.05)}
+  .node:hover{transform:translateY(-2px);border-color:var(--blue)}
+  .node.hl{border-color:var(--red);box-shadow:0 0 0 3px rgba(227,6,19,.15)}
+  .node.dim{opacity:.35}
+  .node .n-t{font-weight:700;font-size:13.5px}
+  .node .n-s{font-size:11.5px;color:var(--muted);font-family:var(--mono)}
+  .arrow{color:var(--muted);font-weight:700;font-size:18px;user-select:none}
+  .down{text-align:center;color:var(--muted);font-size:18px;margin:-4px 0 8px}
+
+  /* Steps */
+  .steps{counter-reset:s;margin-top:8px}
+  .step{position:relative;padding:14px 16px 14px 58px;background:#fff;border:1px solid var(--border);
+    border-radius:12px;margin-bottom:12px}
+  .step::before{counter-increment:s;content:counter(s);position:absolute;left:14px;top:14px;
+    width:30px;height:30px;border-radius:50%;background:var(--red);color:#fff;font-weight:800;
+    display:flex;align-items:center;justify-content:center;font-size:14px}
+  .step h4{margin:0 0 4px;font-size:15px}
+  .step p{margin:0;font-size:13.5px;color:#334155}
+  .step code{background:#f1f5f9;padding:1px 5px;border-radius:5px;font-family:var(--mono);font-size:12.5px}
+
+  details{border:1px solid var(--border);border-radius:12px;background:#fff;margin:10px 0;overflow:hidden}
+  details summary{cursor:pointer;padding:12px 16px;font-weight:700;font-size:14.5px;list-style:none;
+    display:flex;align-items:center;gap:10px;background:#f8fafc}
+  details summary::-webkit-details-marker{display:none}
+  details summary::before{content:"▸";color:var(--red);font-weight:900;transition:.15s}
+  details[open] summary::before{transform:rotate(90deg)}
+  details .body{padding:14px 18px;border-top:1px solid var(--border);font-size:13.5px}
+  details .body ul{margin:6px 0;padding-left:20px}
+  details .body li{margin:4px 0}
+  code.inline{background:#f1f5f9;padding:1px 5px;border-radius:5px;font-family:var(--mono);font-size:12.5px}
+
+  table{width:100%;border-collapse:collapse;font-size:13.5px;background:#fff;
+    border:1px solid var(--border);border-radius:12px;overflow:hidden}
+  th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--border);vertical-align:top}
+  th{background:#f8fafc;font-size:12.5px;text-transform:uppercase;letter-spacing:.4px;color:var(--muted)}
+  tr:last-child td{border-bottom:0}
+  .mono{font-family:var(--mono)}
+  .note{border-left:4px solid var(--warn);background:#fff7ed;padding:10px 14px;border-radius:0 10px 10px 0;
+    font-size:13.5px;margin:14px 0}
+  .note.blue{border-color:var(--blue);background:#eff6ff}
+  .note.ok{border-color:var(--ok);background:#f0fdf4}
+  .kpi{display:flex;gap:10px;flex-wrap:wrap;margin:6px 0 0}
+  .kpi div{background:#f8fafc;border:1px solid var(--border);border-radius:10px;padding:8px 12px;font-size:13px}
+  .kpi b{display:block;font-size:18px;color:var(--red)}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--muted);margin:8px 0 16px}
+  .legend span{display:flex;align-items:center;gap:6px}
+  .dot{width:12px;height:12px;border-radius:3px;display:inline-block}
+  .dot.pub{background:#7dd3fc}.dot.priv{background:#fcd34d}.dot.ext{background:#c4b5fd}.dot.db{background:#86efac}
+  footer{text-align:center;color:var(--muted);font-size:12.5px;padding:22px}
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <h1>CheckDeck – Funktionsweise &amp; Architektur</h1>
+    <p>Interaktive Visualisierung der Datenflüsse, Verarbeitungsstufen, Schnittstellen und Systemkomponenten
+       – für Einsteiger und Technik-Interessierte. Klickbare Elemente heben Datenwege hervor; aufklappbare
+       Panels liefern technische Details.</p>
+    <div class="badges">
+      <span class="badge">PHP ≥ 8.0</span>
+      <span class="badge">MySQL / MariaDB (PDO)</span>
+      <span class="badge">Vanilla JS</span>
+      <span class="badge">Split-Webroot</span>
+      <span class="badge">LaneCounter-Brücke</span>
+      <span class="badge">DSGVO / WebAuthn</span>
+    </div>
+  </div>
+</header>
+
+<nav class="tabs">
+  <div class="tabs-inner" id="tabbar">
+    <button class="tab active" data-view="arch">① Architektur</button>
+    <button class="tab" data-view="flow">② Datenfluss</button>
+    <button class="tab" data-view="proc">③ Prozesse</button>
+    <button class="tab" data-view="bridge">④ LaneCounter-Brücke</button>
+    <button class="tab" data-view="db">⑤ Datenmodell</button>
+    <button class="tab" data-view="iface">⑥ Schnittstellen</button>
+    <button class="tab" data-view="sec">⑦ Sicherheit &amp; DSGVO</button>
+    <button class="tab" data-view="setup">⑧ Erstinbetriebnahme</button>
+  </div>
+</nav>
+
+<main>
+
+<!-- ============ 1 ARCHITEKTUR ============ -->
+<section class="view active" id="view-arch">
+  <h2>Systemarchitektur im Überblick</h2>
+  <p class="lead">CheckDeck ist eine klassische Multi-Page-PHP-Anwendung mit <b>getrenntem öffentlichem und
+     privatem Verzeichnis</b>. Der Webroot enthält nur dünne Proxy-Routen; die gesamte Logik liegt geschützt
+     in einem Geschwisterordner.</p>
+
+  <div class="grid g2">
+    <div class="card">
+      <span class="kind">Schicht 1 – öffentlich</span>
+      <h4>live_web/ &nbsp;<span class="pill pub">DocumentRoot</span></h4>
+      <p>Enthält <code class="inline">index.php</code>, <code class="inline">admin.php</code>,
+         <code class="inline">numbers.php</code>, <code class="inline">bridge.php</code> usw. Jede Datei
+         ist nur ein <b>Proxy</b>: Sie bindet <code class="inline">_bootstrap.php</code> ein und ruft
+         <code class="inline">app_require_private()</code> auf. Dazu Assets (CSS/JS/Logos) und
+         <code class="inline">static/qrcode.min.js</code>.</p>
+    </div>
+    <div class="card">
+      <span class="kind">Schicht 2 – privat</span>
+      <h4>live_app/ &nbsp;<span class="pill priv">Require all denied</span></h4>
+      <p>Über <code class="inline">.htaccess</code> komplett gesperrt. Enthält die echte Logik
+         (<code class="inline">includes/</code>), Config (<code class="inline">config/.env</code>),
+         Migrationen (<code class="inline">scripts/</code>), Storage und die Dashboard-/API-Implementierungen.
+         <b>Muss Geschwister</b> von <code class="inline">live_web/</code> sein.</p>
+    </div>
+  </div>
+
+  <h3>Komponentenkarte</h3>
+  <div class="legend">
+    <span><i class="dot pub"></i> Öffentliche Proxy-Route</span>
+    <span><i class="dot priv"></i> Private Implementierung</span>
+    <span><i class="dot ext"></i> Externes System</span>
+    <span><i class="dot db"></i> Datenspeicher</span>
+  </div>
+
+  <div class="card">
+    <h4>Anwendungs-Entry-Points</h4>
+    <div class="nodes" style="margin-top:8px">
+      <div class="node" data-info="Teilnehmer-Selbstanmeldung. POST erzeugt neuen teilnehmer-Datensatz mit eindeutigem Code (9 Zeichen). Doppelnamen werden blockiert."><div class="n-t">index.php</div><div class="n-s">Anmeldung</div></div>
+      <div class="node" data-info="Admin-Cockpit: Login, Suche, Teilnehmerpflege, Zahlstatus, Teams, Audit. Bedient alle AJAX-Endpunkte."><div class="n-t">admin.php</div><div class="n-s">Cockpit + AJAX</div></div>
+      <div class="node" data-info="Startnummern-Verwaltung (Tabelle startnummern): frei / reserviert / vergeben."><div class="n-t">numbers.php</div><div class="n-s">Startnummern</div></div>
+      <div class="node" data-info="Verwaltung der Zeitfenster (lane_timeframes) – Grundlage der Urkunden-Auswertung."><div class="n-t">timeframes.php</div><div class="n-s">Zeitfenster</div></div>
+      <div class="node" data-info="Datenexport (z. B. CSV) für Auswertung und Weitergabe."><div class="n-t">export.php</div><div class="n-s">Export</div></div>
+      <div class="node" data-info="UI/Status der LaneCounter-Brücke; zeigt Sync-Zustand und löst manuelle Läufe aus."><div class="n-t">bridge.php</div><div class="n-s">Brücken-Status</div></div>
+      <div class="node" data-info="Impressum/Pflichtangaben (rechtlich)."><div class="n-t">impressum.php</div><div class="n-s">Rechtliches</div></div>
+      <div class="node" data-info="Kiosk-Vollbildansicht des Live-Stands für Beamer/TV; Kurz-URL /eventlifkiosk.php."><div class="n-t">eventlifkiosk.php</div><div class="n-s">Kiosk</div></div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:16px">
+    <h4>Bootstrap-Kette (jeder Web-Request)</h4>
+    <div class="flow">
+      <div class="lane"><div class="lane-label">HTTP-Request</div><div class="nodes">
+        <div class="node" data-info="Browser ruft z. B. /admin.php auf (DocumentRoot = live_web/)."><div class="n-t">Browser</div><div class="n-s">GET/POST</div></div>
+        <span class="arrow">→</span>
+        <div class="node" data-info="live_web/.htaccess erzwingt HTTPS, sperrt Dotfiles und sensible Endungen."><div class="n-t">.htaccess</div><div class="n-s">Redirect / Sperre</div></div>
+        <span class="arrow">→</span>
+        <div class="node" data-info="_bootstrap.php lokalisiert live_app/ (APP_PRIVATE_ROOT oder Kandidatenpfade) und lädt die private Zielroute."><div class="n-t">_bootstrap.php</div><div class="n-s">Loader</div></div>
+      </div></div>
+      <div class="down">↓</div>
+      <div class="lane"><div class="lane-label">Private Schicht</div><div class="nodes">
+        <div class="node" data-info="db_connect.php: Session starten (storage/sessions), .env laden, PDO verbinden, Audit-Kontext setzen, Migration prüfen."><div class="n-t">includes/db_connect.php</div><div class="n-s">Kernbootstrap</div></div>
+        <span class="arrow">→</span>
+        <div class="node" data-info="functions.php: Auth, CSRF, Teams, Auswertungen, Live-Loader."><div class="n-t">includes/functions.php</div><div class="n-s">Helfer</div></div>
+        <span class="arrow">→</span>
+        <div class="node" data-info="Zielseite rendert HTML oder liefert JSON zurück."><div class="n-t">Zielseite</div><div class="n-s">HTML / JSON</div></div>
+      </div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 2 DATENFLUSS ============ -->
+<section class="view" id="view-flow">
+  <h2>Gesamter Datenfluss</h2>
+  <p class="lead">Klicke auf eine Komponente, um ihren Beitrag im Fluss hervorzuheben. Die Pfeile zeigen die
+     Bewegungsrichtung der Daten: von der Eingabe über Verarbeitung und Speicherung bis zur Ausgabe.</p>
+
+  <div class="legend">
+    <span><i class="dot pub"></i> Frontend / Client</span>
+    <span><i class="dot priv"></i> Anwendung</span>
+    <span><i class="dot db"></i> Datenspeicher</span>
+    <span><i class="dot ext"></i> Extern</span>
+  </div>
+
+  <div class="card">
+    <div class="flow" id="flowmap">
+      <div class="lane"><div class="lane-label">1 · Eingang</div><div class="nodes">
+        <div class="node flow-node" data-key="client" data-info="Teilnehmer-Anmeldung (index.php): Formular mit CSRF-Token. Admin (admin.php): AJAX-Aufrufe. Kiosk/JSON: json_live.php."><div class="n-t">Teilnehmer / Admin / Kiosk</div><div class="n-s">Formular · AJAX · GET</div></div>
+      </div></div>
+      <div class="down">↓</div>
+      <div class="lane"><div class="lane-label">2 · Erfassung</div><div class="nodes">
+        <div class="node flow-node" data-key="entry" data-info="Proxy-Routen nehmen die Anfrage an und reichen sie an die private Implementierung weiter."><div class="n-t">live_web/*.php</div><div class="n-s">Proxy</div></div>
+        <span class="arrow">→</span>
+        <div class="node flow-node" data-key="ctrl" data-info="Controller-Logik: CSRF prüfen, Rechte (auth_can) prüfen, Eingaben normalisieren (registration_* / team_*)."><div class="n-t">Validierung &amp; Rechte</div><div class="n-s">CSRF · auth_can</div></div>
+      </div></div>
+      <div class="down">↓</div>
+      <div class="lane"><div class="lane-label">3 · Verarbeitung</div><div class="nodes">
+        <div class="node flow-node" data-key="biz" data-info="Fachlogik in functions.php: Teilnehmer anlegen, Startnummer zuweisen (assign_startnummer), Teams verwalten, Zahlstatus setzen, Live-Auswertung (live_load_overview)."><div class="n-t">Fachlogik</div><div class="n-s">functions.php</div></div>
+        <span class="arrow">→</span>
+        <div class="node flow-node" data-key="tx" data-info="Kritische Operationen (Nummer + Zahlung) laufen atomar in einer Transaktion."><div class="n-t">Transaktion</div><div class="n-s">atomar</div></div>
+      </div></div>
+      <div class="down">↓</div>
+      <div class="lane"><div class="lane-label">4 · Speicher</div><div class="nodes">
+        <div class="node flow-node" data-key="pgdb" data-info="CheckDeck-PDO-Verbindung (DB_USER) schreibt/liest teilnehmer, startnummern, teams, lc_bindung, bahn_ereignisse, users, lane_timeframes."><div class="n-t">CheckDeck-Tabellen</div><div class="n-s">pdo_mysql</div></div>
+        <span class="arrow">↔</span>
+        <div class="node flow-node" data-key="lcdb" data-info="Gemeinsame MySQL-Datenbank: LaneCounter-Sicht auf Tabelle schwimmer sowie actions. Genutzt über LC_DB_USER/LC_DB_PASS (auf dem Webspace identisch mit DB_USER/DB_PASS)."><div class="n-t">LaneCounter-Sicht</div><div class="n-s">schwimmer · actions</div></div>
+      </div></div>
+      <div class="down">↓</div>
+      <div class="lane"><div class="lane-label">5 · Synchronisation</div><div class="nodes">
+        <div class="node flow-node" data-key="bridge" data-info="lc_bridge.php spiegelt bezahlte Teilnehmer nach schwimmer, pflegt lc_bindung und überträgt ADD-Ereignisse personenbezogen nach bahn_ereignisse. Trigger: gedrosselt (60 s) oder CLI."><div class="n-t">lc_bridge.php</div><div class="n-s">60 s / CLI</div></div>
+        <span class="arrow">→</span>
+        <div class="node flow-node" data-key="ext" data-info="Externes System LaneCounter (Fremdprojekt) zählt Bahnen und protokolliert Zeitstempel."><div class="n-t">LaneCounter</div><div class="n-s">Fremdsystem</div></div>
+      </div></div>
+      <div class="down">↓</div>
+      <div class="lane"><div class="lane-label">6 · Ausgabe</div><div class="nodes">
+        <div class="node flow-node" data-key="live" data-info="Live-Auswertung: live_load_overview liest MySQL-Livequellen und ordnet Bahnen den Zeitfenstern (lane_timeframes) zu. TZ-Umrechnung UTC → Europe/Berlin."><div class="n-t">Live-Auswertung</div><div class="n-s">Overview-Payload</div></div>
+        <span class="arrow">→</span>
+        <div class="node flow-node" data-key="out" data-info="Ausgabe als gerenderte HTML-Seite (Dashboard/Kiosk) oder JSON (json_live.php?format=json) mit no-store-Cache-Headern."><div class="n-t">HTML / JSON</div><div class="n-s">Anzeige</div></div>
+      </div></div>
+    </div>
+
+    <div id="flowinfo" class="note blue" style="display:none"></div>
+  </div>
+</section>
+
+<!-- ============ 3 PROZESSE ============ -->
+<section class="view" id="view-proc">
+  <h2>Prozessschritte im Detail</h2>
+  <p class="lead">Klappbare Ablaufbeschreibungen der zentralen Geschäftsprozesse – von der Anmeldung bis
+     zur Urkundengrundlage.</p>
+
+  <h3>A · Teilnehmer-Registrierung <span class="mono" style="font-size:12px">(live_app/index.php)</span></h3>
+  <div class="steps">
+    <div class="step"><h4>Formular abrufen</h4><p>Seite liefert das Anmeldeformular inkl. <code>csrf_token</code>, Team-Auswahl und QR-/Code-Hinweis.</p></div>
+    <div class="step"><h4>CSRF-Prüfung</h4><p><code>csrf_token_verify()</code> schützt vor gefälschten Einreichungen.</p></div>
+    <div class="step"><h4>Eingaben normalisieren &amp; validieren</h4><p>Name, Volljährigkeit, Geschlecht, Teamname. Pflicht-Zustimmungen (Teilnahmebedingungen, DSGVO, Bild/Ton) müssen gesetzt sein.</p></div>
+    <div class="step"><h4>Doppelten Namen verhindern</h4><p>Existiert bereits Vor- + Nachname, wird die Anmeldung abgelehnt (Verweis auf Screenshot/Code oder Kasse).</p></div>
+    <div class="step"><h4>Team ermitteln/anlegen</h4><p>Bestehendes Team (ID) oder <code>team_get_or_create_id()</code> für ein neues Team (Tabelle <code>teams</code>).</p></div>
+    <div class="step"><h4>Datensatz anlegen</h4><p><code>INSERT INTO teilnehmer …</code> mit eindeutigem 9-stelligen <code>code</code> (bei Kollision bis zu 6 Versuche über den UNIQUE-Key).</p></div>
+    <div class="step"><h4>Bestätigung &amp; Benachrichtigung</h4><p>Erfolg wird mit Code/QR dargestellt; <code>push_notify_new_registration()</code> informiert die Organisation.</p></div>
+  </div>
+
+  <h3>B · Zahlung &amp; Startnummernvergabe <span class="mono" style="font-size:12px">(admin.php → mark_paid)</span></h3>
+  <div class="steps">
+    <div class="step"><h4>AJAX-Aufruf</h4><p>POST mit <code>ajax_action=mark_paid</code>, Code und optionaler Wunschnummer.</p></div>
+    <div class="step"><h4>Rechteprüfung</h4><p>Erfordert <code>payments.mark</code> sowie <code>numbers.assign</code> (JSON-403 bei fehlender Rolle).</p></div>
+    <div class="step"><h4>Atomare Buchung</h4><p>In einer Transaktion: <code>assign_startnummer()</code> vergibt die Nummer (Wunsch bevorzugt, sonst nächste freie) und markiert „bezahlt“.</p></div>
+    <div class="step"><h4>Antwort</h4><p>JSON mit Erfolg, Anzeige der zugewiesenen Startnummer (3-stellig) und <code>bezahlt_am</code>-Zeitstempel.</p></div>
+  </div>
+
+  <h3>C · Admin-AJAX-Endpunkte <span class="mono" style="font-size:12px">(ajax_action)</span></h3>
+  <details><summary>Suche &amp; Auswertung (GET)</summary><div class="body">
+    <ul>
+      <li><code class="inline">search</code> – Teilnehmer per Code/Namen finden (auch QR-Scan).</li>
+      <li><code class="inline">team_members</code> – Mitglieder eines Teams.</li>
+      <li><code class="inline">unassigned_participants</code> – noch ohne Startnummer.</li>
+      <li><code class="inline">participant_search</code> – erweiterte Teilnehmersuche.</li>
+      <li><code class="inline">participant_lane_windows</code> – Bahnen je Zeitfenster eines Teilnehmers.</li>
+    </ul>
+  </div></details>
+  <details><summary>Schreibende Aktionen (POST, CSRF + Rechte)</summary><div class="body">
+    <ul>
+      <li><code class="inline">mark_paid</code> – Zahlstatus setzen + Nummer vergeben.</li>
+      <li><code class="inline">change_startnummer</code> – Nummer wechseln.</li>
+      <li><code class="inline">update_participant</code> / <code class="inline">delete_participant</code> – Stammdaten ändern/löschen.</li>
+      <li><code class="inline">team_set_member</code> / <code class="inline">team_rename</code> / <code class="inline">team_delete</code> – Teamverwaltung.</li>
+    </ul>
+    <div class="note">Alle schreibenden Endpunkte sind CSRF-geschützt und rollenabhängig freigeschaltet.</div>
+  </div></details>
+
+  <h3>D · Live-Anzeige &amp; Zeitfenster-Auswertung</h3>
+  <div class="grid g2">
+    <div class="card"><h4>live_load_overview()</h4><p>Aggregiert Live-Daten: liest die LaneCounter-Sicht (MySQL) und verbindet sie mit CheckDeck-Daten zu einem Overview-Payload. Ohne konfigurierte Brücke wird ein Fehler-Payload geliefert.</p></div>
+    <div class="card"><h4>json_live.php</h4><p>Liefert denselben Payload als JSON (<code class="inline">?format=json</code>) oder als HTML-Übersicht. Erfordert <code class="inline">participants.read</code>. Cache-Header: <code class="inline">no-store</code>.</p></div>
+  </div>
+</section>
+
+<!-- ============ 4 BRIDGE ============ -->
+<section class="view" id="view-bridge">
+  <h2>Die LaneCounter-Brücke</h2>
+  <p class="lead">Kernstück der externen Interaktion: Sie hält die Fremd-Tabelle <code class="inline">schwimmer</code>
+     mit den bezahlten CheckDeck-Teilnehmern synchron – über eine eigene Code-Verbindung (alle Schreibzugriffe auf
+     <code class="inline">schwimmer</code> laufen ausschließlich hier).</p>
+
+  <div class="note blue"><b>Zugangsdaten:</b> Die Brücke liest ihre Verbindung aus
+     <code class="inline">LC_DB_USER</code>/<code class="inline">LC_DB_PASS</code>. Auf dem Strato-Webspace
+     existiert pro Datenbank nur <b>ein</b> Benutzer, daher sind diese Werte mit
+     <code class="inline">DB_USER</code>/<code class="inline">DB_PASS</code> identisch – eine Rechte-Trennung
+     über zwei DB-Benutzer gibt es nicht.</div>
+
+  <details open><summary>Synchronisationslogik (teilnehmer → schwimmer)</summary><div class="body">
+    <ul>
+      <li>Übernommen werden die <b>bezahlten</b> Teilnehmer mit <b>vergebener Startnummer</b>.</li>
+      <li>Wird eine Nummer einem anderen Teilnehmer zugewiesen, werden die Live-Felder der alten
+          <code class="inline">schwimmer</code>-Zeile <b>zurückgesetzt</b> – Bahnen des Vorgängers werden nie geerbt.</li>
+      <li>Fällt eine Nummer aus dem Soll (Freigabe oder Zahlung entzogen), wird die Zeile entfernt.</li>
+      <li>Eine vorhandene <code class="inline">schwimmer</code>-Zeile ohne Bindungsnachweis (vom Zähler angelegt)
+          wird übernommen und behält ihre Live-Felder.</li>
+    </ul>
+  </div></details>
+
+  <details><summary>Bindungstabelle <code class="inline">lc_bindung</code></summary><div class="body">
+    <p>Verknüpft <b>Nummer ↔ Teilnehmer</b> und enthält das Wasserzeichen
+       <code class="inline">letzte_action_id</code>. Dieses verhindert, dass ein neuer Inhaber die Bahnen des
+       Vorgängers erbt.</p>
+  </div></details>
+
+  <details><summary>Bahnen-Spiegelung nach <code class="inline">bahn_ereignisse</code></summary><div class="body">
+    <ul>
+      <li>LaneCounter protokolliert jede Bahn mit Zeitstempel in <code class="inline">actions</code>.</li>
+      <li>Die Brücke spiegelt <b>ADD-Ereignisse dauerhaft und personenbezogen</b> nach
+          <code class="inline">bahn_ereignisse</code> (mit <code class="inline">quelle_action_id</code> als
+          Eindeutigkeitsschlüssel – keine Doppelübernahme).</li>
+      <li><b>Reihenfolge:</b> Ereignisse immer <i>vor</i> dem Bindungsabgleich übertragen, damit Bahnen noch dem
+          bisherigen Inhaber zugeordnet sind.</li>
+      <li><b>Zeitfenster:</b> CheckDeck berechnet die Zuordnung zu <code class="inline">lane_timeframes</code>
+          beim Anzeigen; LaneCounter-Zeitstempel (UTC) werden nach Europe/Berlin umgerechnet.</li>
+    </ul>
+  </div></details>
+
+  <details><summary>Bahnen-Übertrag bei Nummernwechsel</summary><div class="body">
+    <p>Beim Entfernen einer Nummer geht ihr <code class="inline">bahnanzahl</code>-Stand an
+       <code class="inline">teilnehmer.geschwommene_bahnen</code>. Bindet sich dieselbe Person an eine neue Nummer,
+       startet diese mit dem übertragenen Stand (Rückschreib über die CheckDeck-Verbindung
+       <code class="inline">writebackPdo</code>).</p>
+  </div></details>
+
+  <details><summary>Auslösung &amp; Robustheit</summary><div class="body">
+    <ul>
+      <li><b>Trigger:</b> gedrosselter Hintergrundlauf (Intervall <code class="inline">LC_BRIDGE_INTERVAL_S = 60 s</code>),
+          manuell über <code class="inline">scripts/lc_bridge.php</code> (CLI/Cron-Alternative) oder UI in <code class="inline">bridge.php</code>.</li>
+      <li><b>Fehlertoleranz:</b> Der gedrosselte Lauf hält Fehler bewusst zurück und protokolliert sie,
+          damit normale Seitenaufrufe nicht beeinträchtigt werden.</li>
+      <li><b>Zeitzone:</b> <code class="inline">LC_BRIDGE_TZ = Europe/Berlin</code>.</li>
+      <li><b>Inaktiv</b>, solange <code class="inline">LC_DB_USER</code>/<code class="inline">LC_DB_PASS</code> nicht gesetzt sind.</li>
+    </ul>
+  </div></details>
+</section>
+
+<!-- ============ 5 DB ============ -->
+<section class="view" id="view-db">
+  <h2>Datenmodell</h2>
+  <p class="lead">Neun Kerntabellen werden durch <code class="inline">setup.sql</code> angelegt; ergänzende
+     Strukturen (u. a. <code class="inline">access_tokens</code>, <code class="inline">webauthn_credentials</code>,
+     Audit-Trigger) erzeugt <code class="inline">scripts/migrate.php</code> beim ersten Lauf.</p>
+
+  <div class="grid g3">
+    <div class="card"><span class="pill db">Core</span><h4>teilnehmer</h4><p>Kern der Anmeldung: Code, Name, Team, Zustimmungen, Zahlstatus, <code class="inline">startnummer</code>, <code class="inline">geschwommene_bahnen</code>. UNIQUE auf Code und Startnummer.</p></div>
+    <div class="card"><span class="pill db">Core</span><h4>teams</h4><p>Teamverwaltung; eindeutiger Name. Teilnehmer verweisen per FK (ON DELETE SET NULL).</p></div>
+    <div class="card"><span class="pill db">Core</span><h4>startnummern</h4><p>Status <code class="inline">frei/reserviert/vergeben</code> je Nummer, Zuordnung zu Team &amp; Teilnehmer.</p></div>
+    <div class="card"><span class="pill db">Bridge</span><h4>lc_bindung</h4><p>Verknüpft Nummer ↔ Teilnehmer; Wasserzeichen <code class="inline">letzte_action_id</code>.</p></div>
+    <div class="card"><span class="pill db">Bridge</span><h4>bahn_ereignisse</h4><p>Personenbezogener Spiegel der ADD-Ereignisse; <code class="inline">quelle_action_id</code> UNIQUE, FK kaskadiert bei Teilnehmerlöschung.</p></div>
+    <div class="card"><span class="pill db">Auth</span><h4>users</h4><p>Rollen <code class="inline">admin/cashier/orga/viewer</code>, Passwort-Hash.</p></div>
+    <div class="card"><span class="pill db">Org</span><h4>lane_timeframes</h4><p>Zeitfenster (start/end, aktiv, sort). Urkundengrundlage der Auswertung.</p></div>
+    <div class="card"><span class="pill db">Auth</span><h4>access_tokens</h4><p>API-Token (Hash, Ablauf, Revoke, letzte Nutzung) für maschinellen Zugriff.</p></div>
+    <div class="card"><span class="pill db">Auth</span><h4>webauthn_credentials</h4><p>Biometrische Schlüssel (Fingerabdruck/Gesicht) je Benutzer.</p></div>
+  </div>
+
+  <div class="note" style="margin-top:18px"><b>Kritisch für den Frischstart:</b>
+     <code class="inline">scripts/migrate.php</code> legt <code class="inline">teilnehmer</code> bewusst
+     <b>nicht</b> an. Ohne eingespieltes <code class="inline">setup.sql</code> (bzw. vorab angelegte
+     <code class="inline">teilnehmer</code>-Tabelle) bricht der Start an den Fremdschlüsseln
+     (<code class="inline">startnummern</code>, <code class="inline">bahn_ereignisse</code>) hart ab.</div>
+</section>
+
+<!-- ============ 6 SCHNITTSTELLEN ============ -->
+<section class="view" id="view-iface">
+  <h2>Schnittstellen &amp; externe Systeme</h2>
+  <p class="lead">CheckDeck interagiert über HTTP/JSON nach außen und teilt sich mit dem LaneCounter eine
+     MySQL-Datenbank (pro Datenbank nur ein Benutzer; CheckDeck- und Brücken-Verbindung nutzen dieselben Zugangsdaten).</p>
+
+  <table>
+    <thead><tr><th>Schnittstelle</th><th>Richtung</th><th>Technik</th><th>Zweck</th></tr></thead>
+    <tbody>
+      <tr><td>Teilnehmer-Anmeldung</td><td>Client → App</td><td>HTML-Formular (POST, CSRF)</td><td>Registrierung, Code-Erzeugung</td></tr>
+      <tr><td>Admin-AJAX</td><td>Client → App</td><td>GET/POST <code class="inline">ajax_action</code></td><td>Suche, Pflege, Zahlung, Teams, Audit</td></tr>
+      <tr><td>Live-JSON-API</td><td>App → Client</td><td>HTTP JSON (<code class="inline">?format=json</code>)</td><td>Dashboards, Kiosk, Monitoring</td></tr>
+      <tr><td>CheckDeck-DB</td><td>App ↔ DB</td><td>PDO <code class="inline">pdo_mysql</code></td><td>Stammdaten &amp; Buchungen</td></tr>
+      <tr><td>LaneCounter-DB</td><td>App ↔ DB</td><td>PDO (LC-Zugangsdaten)</td><td>schwimmer / actions lesen &amp; spiegeln</td></tr>
+      <tr><td>LaneCounter-System</td><td>App → Extern</td><td>gemeinsame MySQL-DB</td><td>Bahnzählung, Zeitstempel</td></tr>
+      <tr><td>WebAuthn</td><td>Client ↔ App</td><td>Biometrie-Challenge</td><td>Login ohne Passwort</td></tr>
+      <tr><td>CLI-Skripte</td><td>Betrieb → App</td><td>PHP CLI</td><td>Migration, Backup, Diagnose, Cleanup, Bridge</td></tr>
+    </tbody>
+  </table>
+
+  <h3>CLI / Betriebsskripte</h3>
+  <div class="grid g3">
+    <div class="card"><h4>migrate.php</h4><p>Idempotente Schema-Migration (Auto-Run im ersten Request via Marker <code class="inline">storage/.schema_v5.migrated</code>).</p></div>
+    <div class="card"><h4>create_admin.php</h4><p>Erst-Admin anlegen – Pflicht, da Login ohne Nutzer gesperrt ist.</p></div>
+    <div class="card"><h4>lc_bridge.php</h4><p>Manueller Brückenlauf (CLI/Cron-Alternative).</p></div>
+    <div class="card"><h4>backup.php</h4><p>CLI-Backup (bindet <code class="inline">../backup.php</code> ein).</p></div>
+    <div class="card"><h4>diagnose.php</h4><p>Systemdiagnose (bindet <code class="inline">../diagnose.php</code> ein).</p></div>
+    <div class="card"><h4>privacy_cleanup.php</h4><p>DSGVO-Bereinigung (report/cleanup).</p></div>
+  </div>
+</section>
+
+<!-- ============ 7 SICHERHEIT ============ -->
+<section class="view" id="view-sec">
+  <h2>Sicherheit &amp; DSGVO</h2>
+  <div class="grid g2">
+    <div class="card"><h4>Zugriffsschutz</h4><p><code class="inline">live_app/.htaccess</code>: <code class="inline">Require all denied</code>. Der öffentliche Layer enthält keine Logik. HTTPS-Redirect + Dotfile-/Endungssperre im Webroot.</p></div>
+    <div class="card"><h4>Sessions</h4><p>Sichere Cookies: <code class="inline">httponly</code>, <code class="inline">SameSite=Strict</code>, <code class="inline">secure</code> unter HTTPS. Speicherpfad mit Fallback <code class="inline">storage/sessions</code>.</p></div>
+    <div class="card"><h4>Autorisierung</h4><p>Rollen (<code class="inline">admin/cashier/orga/viewer</code>) &amp; feingranulare Rechte via <code class="inline">auth_can()</code>; JSON-403 bei fehlendem Recht.</p></div>
+    <div class="card"><h4>CSRF</h4><p>Alle schreibenden Formulare und AJAX-Aktionen prüfen ein CSRF-Token.</p></div>
+    <div class="card"><h4>Zugangsdaten</h4><p>DB-Zugangsdaten liegen ausschließlich in <code class="inline">config/.env</code> (nicht versioniert); pro Datenbank existiert ein Benutzer.</p></div>
+    <div class="card"><h4>DSGVO</h4><p>Zustimmungsfelder (DSGVO, Bild/Ton), personenbezogene Bahnspeicherung mit kaskadierender Löschung, <code class="inline">privacy_cleanup.php</code> für Bereinigung.</p></div>
+  </div>
+  <div class="note">In Produktion empfehlenswert: <code class="inline">APP_DEBUG=0</code>,
+     <code class="inline">ALLOW_SETUP_PASSWORD=0</code>, <code class="inline">AUDIT_INCLUDE_REQUEST_HASHES=0</code>.</div>
+</section>
+
+<!-- ============ 8 SETUP ============ -->
+<section class="view" id="view-setup">
+  <h2>Erstinbetriebnahme</h2>
+  <p class="lead">Empfohlene Reihenfolge für ein neues, unkonfiguriertes System.</p>
+  <div class="steps">
+    <div class="step"><h4>Dateien platzieren</h4><p><code>live_web/</code> → DocumentRoot; <code>live_app/</code> in einen <b>Geschwisterordner</b> außerhalb des Webroots.</p></div>
+    <div class="step"><h4>Datenbank vorbereiten</h4><p><code>live_app/setup.sql</code> in eine leere DB einspielen (legt u. a. <code>teilnehmer</code> an). Rest via <code>migrate.php</code>.</p></div>
+    <div class="step"><h4>Config erzeugen</h4><p><code>config/.env.example</code> → <code>config/.env</code>; <code>DB_*</code> (und optional <code>LC_DB_*</code>) füllen.</p></div>
+    <div class="step"><h4>Abhängigkeiten</h4><p>Keine: keine Composer-Pakete, <code>vendor/</code> nicht erforderlich.</p></div>
+    <div class="step"><h4>Schreibrechte</h4><p><code>live_app/storage/</code> inkl. <code>sessions/</code>, <code>backups/</code>, <code>logs/</code> beschreibbar setzen.</p></div>
+    <div class="step"><h4>Erst-Admin anlegen</h4><p><code>php live_app/scripts/create_admin.php &lt;benutzer&gt; &lt;passwort&gt; admin</code></p></div>
+    <div class="step"><h4>Migration &amp; Verifikation</h4><p>Auto beim ersten Request (Marker) oder manuell; danach <code>php live_app/scripts/diagnose.php</code> und Startseite aufrufen.</p></div>
+  </div>
+</section>
+
+</main>
+
+<footer>CheckDeck – interaktive Architektur-Visualisierung · generiert aus der Codebasis · alle Angaben ohne Gewähr</footer>
+
+<script>
+  // Tab-Navigation
+  document.getElementById('tabbar').addEventListener('click', function(e){
+    var btn = e.target.closest('.tab');
+    if(!btn) return;
+    document.querySelectorAll('.tab').forEach(function(t){ t.classList.remove('active'); });
+    document.querySelectorAll('.view').forEach(function(v){ v.classList.remove('active'); });
+    btn.classList.add('active');
+    var view = document.getElementById('view-' + btn.dataset.view);
+    if(view) view.classList.add('active');
+    window.scrollTo({top:0, behavior:'smooth'});
+  });
+
+  // Info-Karten (Architektur-Komponenten)
+  document.addEventListener('click', function(e){
+    var node = e.target.closest('.node[data-info]');
+    if(!node) return;
+    var box = node.closest('.flow') ? null : null;
+    // Für Komponentenkarte: temporäres Info-Panel
+    var host = node.parentElement;
+    var panel = host.querySelector('.node-info-panel');
+    if(!panel){
+      panel = document.createElement('div');
+      panel.className = 'node-info-panel note blue';
+      panel.style.width = '100%';
+      host.appendChild(panel);
+    }
+    panel.textContent = node.dataset.info || '';
+  });
+
+  // Flow-Diagramm: Hervorhebung nach Key
+  var flowmap = document.getElementById('flowmap');
+  if(flowmap){
+    var info = document.getElementById('flowinfo');
+    flowmap.addEventListener('click', function(e){
+      var n = e.target.closest('.flow-node');
+      if(!n) return;
+      var key = n.dataset.key;
+      document.querySelectorAll('.flow-node').forEach(function(x){
+        x.classList.toggle('hl', x.dataset.key === key);
+      });
+      info.style.display = 'block';
+      info.innerHTML = '<b>' + n.querySelector('.n-t').textContent + '</b> — ' + (n.dataset.info || '');
+    });
+  }
+</script>
+</body>
+</html>

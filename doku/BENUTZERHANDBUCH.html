@@ -1,0 +1,1283 @@
+<!doctype html>
+<html lang="de" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Check Deck – Benutzerhandbuch für das Helferteam</title>
+  <style>
+    :root {
+      --dlrg-rot: #e30613;
+      --dlrg-rot-dunkel: #b80510;
+      --dlrg-gelb: #ffed00;
+      --dlrg-blau: #0569b4;
+      --dlrg-gruen: #1c9b51;
+      --bg: #f4f6fa;
+      --surface: #ffffff;
+      --surface-soft: #f8fafc;
+      --border: #dbe2ea;
+      --text: #18212c;
+      --muted: #556272;
+      --code-bg: #eef2f6;
+      --shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+      --radius: 14px;
+      --font: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    }
+
+    html[data-theme="dark"] {
+      --bg: #0c1017;
+      --surface: #141b26;
+      --surface-soft: #1a2332;
+      --border: #283447;
+      --text: #e7edf5;
+      --muted: #9fb0c5;
+      --code-bg: #1e293b;
+      --shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
+    }
+
+    * { box-sizing: border-box; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      font-family: var(--font);
+      font-size: 16px;
+      line-height: 1.58;
+      color: var(--text);
+      background: var(--bg);
+    }
+
+    /* Kopfbereich */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: var(--surface);
+      border-bottom: 3px solid var(--dlrg-rot);
+      box-shadow: var(--shadow);
+      padding: 12px 18px;
+    }
+
+    .topbar-inner {
+      max-width: 1380px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-mark {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, var(--dlrg-rot), var(--dlrg-rot-dunkel));
+      color: #fff;
+      font-weight: 900;
+      font-size: 18px;
+      display: grid;
+      place-items: center;
+      flex: 0 0 auto;
+      box-shadow: 0 4px 12px rgba(227, 6, 19, 0.28);
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 1.15rem;
+      line-height: 1.2;
+    }
+
+    .brand p {
+      margin: 2px 0 0;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+
+    .topbar-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .search-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    .search-input {
+      width: min(320px, 72vw);
+      padding: 9px 34px 9px 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface-soft);
+      color: var(--text);
+      font: inherit;
+      font-size: 0.94rem;
+    }
+
+    .search-input:focus {
+      outline: none;
+      border-color: var(--dlrg-rot);
+      box-shadow: 0 0 0 3px rgba(227, 6, 19, 0.18);
+    }
+
+    .search-clear {
+      position: absolute;
+      right: 6px;
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font-size: 18px;
+      line-height: 1;
+      cursor: pointer;
+      padding: 4px 6px;
+      border-radius: 6px;
+    }
+
+    .search-clear:hover { color: var(--dlrg-rot); }
+
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+      color: var(--text);
+      padding: 8px 13px;
+      border-radius: 10px;
+      font: inherit;
+      font-size: 0.9rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      text-decoration: none;
+      transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+    }
+
+    .btn:hover {
+      border-color: var(--dlrg-blau);
+      color: var(--dlrg-blau);
+    }
+
+    .btn-primary {
+      background: var(--dlrg-rot);
+      border-color: var(--dlrg-rot);
+      color: #fff;
+    }
+
+    .btn-primary:hover {
+      background: var(--dlrg-rot-dunkel);
+      border-color: var(--dlrg-rot-dunkel);
+      color: #fff;
+    }
+
+    /* Rollenfilter-Leiste */
+    .filter-strip {
+      max-width: 1380px;
+      margin: 14px auto 0;
+      padding: 0 18px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .role-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .role-pills-label {
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: var(--muted);
+      margin-right: 4px;
+    }
+
+    .pill {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font: inherit;
+      font-size: 0.86rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .pill[aria-pressed="true"] {
+      background: var(--dlrg-rot);
+      border-color: var(--dlrg-rot);
+      color: #fff;
+    }
+
+    .match-counter {
+      font-size: 0.86rem;
+      font-weight: 700;
+      color: var(--muted);
+    }
+
+    /* Hauptlayout */
+    .layout {
+      max-width: 1380px;
+      margin: 14px auto 40px;
+      padding: 0 18px;
+      display: grid;
+      grid-template-columns: 270px minmax(0, 1fr);
+      gap: 20px;
+      align-items: start;
+    }
+
+    /* Sidebar Navigation */
+    .sidebar {
+      position: sticky;
+      top: 84px;
+      max-height: calc(100vh - 104px);
+      overflow-y: auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+      box-shadow: var(--shadow);
+    }
+
+    .sidebar-heading {
+      margin: 0 0 10px;
+      font-size: 0.78rem;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .toc {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      gap: 4px;
+    }
+
+    .toc a {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 10px;
+      border-radius: 8px;
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.9rem;
+      font-weight: 600;
+    }
+
+    .toc a:hover {
+      background: var(--surface-soft);
+      color: var(--dlrg-rot);
+    }
+
+    .toc-num {
+      display: inline-grid;
+      place-items: center;
+      min-width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      background: var(--code-bg);
+      color: var(--muted);
+      font-size: 0.76rem;
+      font-weight: 800;
+    }
+
+    /* Inhaltsbereich */
+    main {
+      display: grid;
+      gap: 18px;
+      min-width: 0;
+    }
+
+    .chapter {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 22px 24px;
+      box-shadow: var(--shadow);
+      scroll-margin-top: 86px;
+    }
+
+    .chapter-head {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: flex-start;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 12px;
+      margin-bottom: 14px;
+    }
+
+    .chapter-title {
+      margin: 0;
+      font-size: 1.38rem;
+      line-height: 1.2;
+    }
+
+    .chapter-lead {
+      margin: 6px 0 0;
+      color: var(--muted);
+      font-size: 0.96rem;
+    }
+
+    .badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+    }
+
+    .b-all { background: rgba(5, 105, 180, 0.12); color: var(--dlrg-blau); }
+    .b-cashier { background: rgba(28, 155, 81, 0.14); color: #167a40; }
+    .b-orga { background: rgba(255, 237, 0, 0.42); color: #3a3100; }
+    .b-admin { background: rgba(227, 6, 19, 0.12); color: var(--dlrg-rot); }
+    .b-viewer { background: var(--code-bg); color: var(--muted); }
+    .b-public { background: rgba(14, 165, 233, 0.15); color: #0369a1; }
+
+    html[data-theme="dark"] .b-cashier { color: #7ae2a4; }
+    html[data-theme="dark"] .b-orga { background: rgba(255, 237, 0, 0.22); color: #ffed00; }
+    html[data-theme="dark"] .b-admin { color: #ff7a84; }
+    html[data-theme="dark"] .b-public { color: #7dd3fc; }
+
+    h3 {
+      margin: 18px 0 8px;
+      font-size: 1.06rem;
+      color: var(--text);
+    }
+
+    p { margin: 0 0 10px; }
+
+    /* Schritt-fuer-Schritt-Boxen */
+    .steps {
+      list-style: none;
+      margin: 10px 0 14px;
+      padding: 0;
+      display: grid;
+      gap: 10px;
+      counter-reset: step;
+    }
+
+    .steps li {
+      counter-increment: step;
+      display: grid;
+      grid-template-columns: 32px minmax(0, 1fr);
+      gap: 12px;
+      align-items: start;
+      padding: 11px 13px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface-soft);
+    }
+
+    .steps li::before {
+      content: counter(step);
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: var(--dlrg-rot);
+      color: #fff;
+      font-weight: 800;
+      font-size: 0.88rem;
+      display: grid;
+      place-items: center;
+      margin-top: 1px;
+    }
+
+    /* Hinweisboxen */
+    .callout {
+      margin: 12px 0;
+      padding: 12px 14px;
+      border-radius: 10px;
+      border-left: 4px solid var(--dlrg-blau);
+      background: rgba(5, 105, 180, 0.08);
+      font-size: 0.94rem;
+    }
+
+    .callout-tip {
+      border-left-color: var(--dlrg-gruen);
+      background: rgba(28, 155, 81, 0.09);
+    }
+
+    .callout-warn {
+      border-left-color: #d97706;
+      background: rgba(255, 237, 0, 0.24);
+    }
+
+    html[data-theme="dark"] .callout-warn {
+      background: rgba(255, 237, 0, 0.12);
+    }
+
+    .callout-danger {
+      border-left-color: var(--dlrg-rot);
+      background: rgba(227, 6, 19, 0.09);
+    }
+
+    .callout strong { display: inline; }
+
+    /* Tabellen */
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin: 10px 0 14px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 520px;
+      font-size: 0.92rem;
+    }
+
+    th, td {
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      vertical-align: top;
+    }
+
+    thead th {
+      background: var(--dlrg-rot);
+      color: #fff;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    tbody tr:last-child td { border-bottom: 0; }
+    tbody tr:nth-child(even) td { background: var(--surface-soft); }
+
+    /* Farbpunkte fuer Startnummern */
+    .swatch {
+      display: inline-block;
+      width: 12px;
+      height: 12px;
+      border-radius: 3px;
+      vertical-align: -1px;
+      margin-right: 6px;
+    }
+
+    .sw-green { background: #28a745; }
+    .sw-yellow { background: #ffed00; border: 1px solid #c5b700; }
+    .sw-red { background: #e30613; }
+
+    /* Tastatur / Code / UI-Button-Optik */
+    code, kbd {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.87em;
+      background: var(--code-bg);
+      padding: 2px 6px;
+      border-radius: 5px;
+    }
+
+    .ui {
+      display: inline-block;
+      padding: 1px 7px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+      font-weight: 700;
+      font-size: 0.9em;
+    }
+
+    /* FAQ Akkordeon */
+    details.faq {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface-soft);
+      margin-bottom: 10px;
+      overflow: hidden;
+    }
+
+    details.faq summary {
+      cursor: pointer;
+      padding: 12px 14px;
+      font-weight: 700;
+      list-style: none;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+
+    details.faq summary::-webkit-details-marker { display: none; }
+    details.faq summary::after {
+      content: "+";
+      font-size: 1.2rem;
+      font-weight: 800;
+      color: var(--dlrg-rot);
+      flex: 0 0 auto;
+    }
+
+    details.faq[open] summary::after { content: "−"; }
+    details.faq .faq-body {
+      padding: 0 14px 14px;
+      border-top: 1px solid var(--border);
+      padding-top: 10px;
+    }
+
+    /* Kartenraster */
+    .card-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+      margin: 10px 0 14px;
+    }
+
+    .mini-card {
+      padding: 13px 14px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface-soft);
+    }
+
+    .mini-card h4 {
+      margin: 0 0 6px;
+      font-size: 0.98rem;
+    }
+
+    .mini-card p {
+      margin: 0;
+      font-size: 0.89rem;
+      color: var(--muted);
+    }
+
+    .hidden { display: none !important; }
+
+    .empty-search {
+      text-align: center;
+      padding: 36px 20px;
+      background: var(--surface);
+      border: 1px dashed var(--border);
+      border-radius: var(--radius);
+      color: var(--muted);
+    }
+
+    footer {
+      max-width: 1380px;
+      margin: 0 auto 30px;
+      padding: 0 18px;
+      text-align: center;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    @media (max-width: 960px) {
+      .layout { grid-template-columns: 1fr; }
+      .sidebar {
+        position: static;
+        max-height: none;
+      }
+      .toc {
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      }
+    }
+
+    @media (max-width: 600px) {
+      .chapter { padding: 16px; }
+      .topbar { padding: 10px 12px; }
+      .search-input { width: 100%; }
+      .topbar-controls { width: 100%; }
+      .search-wrap { flex: 1 1 200px; }
+    }
+
+    @media print {
+      .topbar-controls, .filter-strip, .sidebar, .no-print { display: none !important; }
+      .topbar { position: static; box-shadow: none; }
+      .layout { display: block; margin: 0; padding: 0; }
+      .chapter {
+        display: block !important;
+        box-shadow: none;
+        border: 1px solid #ccc;
+        margin-bottom: 14px;
+        break-inside: avoid;
+      }
+      details.faq { break-inside: avoid; }
+      details.faq[open] .faq-body { display: block; }
+      body { background: #fff; color: #000; font-size: 11pt; }
+    }
+  </style>
+</head>
+<body>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">CD</div>
+        <div>
+          <h1>Check Deck – Benutzerhandbuch</h1>
+          <p>Praxisanleitung für das Helferteam beim 24-Stunden-Schwimmen (Offline-Ausgabe)</p>
+        </div>
+      </div>
+      <div class="topbar-controls">
+        <div class="search-wrap">
+          <input type="search" id="manualSearch" class="search-input" placeholder="Suchen (z. B. QR, Kasse, Nummer, Beamer)…" aria-label="Im Handbuch suchen" />
+          <button type="button" id="searchClear" class="search-clear hidden" aria-label="Suche leeren" title="Suche leeren">&times;</button>
+        </div>
+        <button type="button" id="themeToggle" class="btn" aria-pressed="false" title="Zwischen hellem und dunklem Design wechseln">Dunkelmodus</button>
+        <button type="button" id="printBtn" class="btn btn-primary" title="Handbuch für den Kassenstand ausdrucken">Drucken</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="filter-strip">
+    <div class="role-pills" role="group" aria-label="Nach Helfer-Rolle filtern">
+      <span class="role-pills-label">Ansicht für Rolle:</span>
+      <button type="button" class="pill" data-role-filter="all" aria-pressed="true">Alle Bereiche</button>
+      <button type="button" class="pill" data-role-filter="cashier" aria-pressed="false">Kasse</button>
+      <button type="button" class="pill" data-role-filter="orga" aria-pressed="false">Orga / Bahn</button>
+      <button type="button" class="pill" data-role-filter="admin" aria-pressed="false">Admin</button>
+      <button type="button" class="pill" data-role-filter="viewer" aria-pressed="false">Nur Lesen</button>
+    </div>
+    <span class="match-counter" id="matchCounter">12 Kapitel sichtbar</span>
+  </div>
+
+  <div class="layout">
+    <aside class="sidebar" aria-label="Inhaltsverzeichnis">
+      <h2 class="sidebar-heading">Inhalt</h2>
+      <ul class="toc" id="tocList">
+        <li><a href="#kap-1"><span class="toc-num">1</span> Schnellstart &amp; Rollen</a></li>
+        <li><a href="#kap-2"><span class="toc-num">2</span> Anmelden &amp; Oberfläche</a></li>
+        <li><a href="#kap-3"><span class="toc-num">3</span> Voranmeldung (Teilnehmer)</a></li>
+        <li><a href="#kap-4"><span class="toc-num">4</span> Kasse &amp; QR-Code-Scan</a></li>
+        <li><a href="#kap-5"><span class="toc-num">5</span> Teilnehmerliste &amp; Bahnen</a></li>
+        <li><a href="#kap-6"><span class="toc-num">6</span> Startnummern verwalten</a></li>
+        <li><a href="#kap-7"><span class="toc-num">7</span> Teams verwalten</a></li>
+        <li><a href="#kap-8"><span class="toc-num">8</span> Zeitfenster (Urkunden)</a></li>
+        <li><a href="#kap-9"><span class="toc-num">9</span> Datenexport (CSV)</a></li>
+        <li><a href="#kap-10"><span class="toc-num">10</span> LaneCounter-Brücke</a></li>
+        <li><a href="#kap-11"><span class="toc-num">11</span> Dashboards &amp; Beamer</a></li>
+        <li><a href="#kap-12"><span class="toc-num">12</span> Profil, Nutzer &amp; Protokoll</a></li>
+        <li><a href="#kap-13"><span class="toc-num">13</span> Erste Hilfe &amp; FAQ</a></li>
+      </ul>
+    </aside>
+
+    <main id="manualContent">
+
+      <!-- KAPITEL 1 -->
+      <article class="chapter" id="kap-1" data-roles="all cashier orga admin viewer">
+        <div class="chapter-head">
+          <div>
+            <h2 class="chapter-title">1. Schnellstart &amp; Rollen im Überblick</h2>
+            <p class="chapter-lead">Wie Voranmeldung, Kasse, Startnummern und Bahn-Zeitnahme ineinandergreifen.</p>
+          </div>
+          <div class="badges"><span class="badge b-all">Alle Rollen</span></div>
+        </div>
+
+        <p><strong>Check Deck</strong> begleitet Teilnehmer von der Online-Voranmeldung bis zur Urkunde und übergibt alle bezahlten Schwimmer automatisch an das Zählprogramm (<strong>LaneCounter</strong>) am Beckenrand.</p>
+
+        <ol class="steps">
+          <li><div><strong>Voranmeldung:</strong> Der Teilnehmer füllt das Formular auf der Startseite aus und erhält einen persönlichen <strong>Bezahl-Code samt QR-Code</strong>.</div></li>
+          <li><div><strong>Kasse vor Ort:</strong> Ein Helfer scannt den QR-Code (oder tippt den Code ein), kassiert das Startgeld und vergibt die <strong>Startnummer</strong>.</div></li>
+          <li><div><strong>Übergabe an die Zeitnahme:</strong> Sobald ein Teilnehmer <em>bezahlt</em> ist und eine <em>Startnummer</em> hat, überträgt die LaneCounter-Brücke ihn automatisch ins Zählprogramm.</div></li>
+          <li><div><strong>Schwimmen &amp; Live-Anzeige:</strong> Gezählte Bahnen erscheinen auf dem Event-Beamer und werden im Hintergrund nach Zeitfenstern (z. B. Geisterstunde, Frühaufsteher) für die Urkunden gespeichert.</div></li>
+        </ol>
+
+        <h3>Wer darf was? (Rollenübersicht)</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Rolle</th>
+                <th>Typischer Einsatzort</th>
+                <th>Wichtigste Rechte</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><span class="badge b-cashier">Kasse</span></td>
+                <td>Anmelde- &amp; Kassentisch</td>
+                <td>Teilnehmer suchen, QR-Code scannen, als bezahlt markieren, Startnummern zuweisen und ändern, Dashboards &amp; Bahnen ansehen.</td>
+              </tr>
+              <tr>
+                <td><span class="badge b-orga">Orga / Bahn</span></td>
+                <td>Meldebüro &amp; Beckenleitung</td>
+                <td>Alles wie Kasse (außer reines Kassieren ohne Zahlungsrecht), plus: Teilnehmer anlegen/bearbeiten, Startnummern reservieren &amp; freigeben, Teams verwalten, CSV exportieren, LaneCounter-Sync steuern.</td>
+              </tr>
+              <tr>
+                <td><span class="badge b-admin">Admin</span></td>
+                <td>Veranstaltungsleitung / IT</td>
+                <td>Vollzugriff: zusätzlich Teilnehmer löschen, Zeitfenster pflegen, Benutzerkonten &amp; Tokens verwalten, Ereignisprotokoll (Audit Log) einsehen.</td>
+              </tr>
+              <tr>
+                <td><span class="badge b-viewer">Nur Lesen</span></td>
+                <td>Moderation / Urkunden-Check / Info</td>
+                <td>Teilnehmerliste, Startnummern-Übersicht, Bahnen je Zeitfenster und Live-Dashboards ansehen – kann nichts versehentlich verändern.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </article>
+
+      <!-- KAPITEL 2 -->
+      <article class="chapter" id="kap-2" data-roles="all cashier orga admin viewer">
+        <div class="chapter-head">
+          <div>
+            <h2 class="chapter-title">2. Anmelden &amp; Bedienung der Oberfläche</h2>
+            <p class="chapter-lead">Login per Passwort oder Fingerabdruck, Navigation, Dunkelmodus und Mobilansicht.</p>
+          </div>
+          <div class="badges"><span class="badge b-all">Alle Rollen</span></div>
+        </div>
+
+        <h3>Anmelden im Helferbereich</h3>
+        <ol class="steps">
+          <li><div>Öffne im Browser die Admin-Adresse (<code>/admin.php</code>).</div></li>
+          <li><div>Gib <strong>Benutzername</strong> und <strong>Passwort</strong> ein und tippe auf <span class="ui">Einloggen</span>. Über das Augensymbol im Passwortfeld kannst du deine Eingabe kurz sichtbar machen.</div></li>
+          <li><div><strong>Alternativ mit Biometrie:</strong> Wenn du bereits einen Fingerabdruck oder Face-ID in deinem Profil hinterlegt hast, gib nur deinen Benutzernamen ein und klicke auf <span class="ui">Biometrisch anmelden</span>.</div></li>
+        </ol>
+
+        <div class="callout callout-warn">
+          <strong>Automatischer Schutz:</strong> Nach <strong>30 Minuten ohne Aktivität</strong> (oder nach spätestens 12 Stunden Schichtdauer) meldet dich Check Deck aus Sicherheitsgründen automatisch ab. Bei 5 falschen Passwort-Eingaben hintereinander wird dein Gerät für 15 Minuten kurz gesperrt.
+        </div>
+
+        <h3>Orientierung auf Laptop, Tablet &amp; Smartphone</h3>
+        <div class="card-grid">
+          <div class="mini-card">
+            <h4>Linke Navigation &amp; Breite</h4>
+            <p>Auf großen Bildschirmen siehst du links alle Menüs. Den Trennbalken dazwischen kannst du mit der Maus ziehen (Doppelklick setzt zurück). Mit <span class="ui">&lsaquo;</span> klappst du das Menü komplett ein.</p>
+          </div>
+          <div class="mini-card">
+            <h4>Smartphone &amp; Tablet</h4>
+            <p>Auf schmalen Displays verbirgt sich das Menü hinter dem Button <span class="ui">Admin-Menü öffnen</span>. Die Teilnehmerliste schaltet automatisch in eine übersichtliche Kartenansicht ohne seitliches Scrollen um.</p>
+          </div>
+          <div class="mini-card">
+            <h4>Dunkelmodus &amp; Akzentfarbe</h4>
+            <p>Ideal für die Nachtschicht: Über <span class="ui">Dunkelmodus</span> in der Seitenleiste (oder unter <span class="ui">Einstellungen</span>) schaltest du die gesamte Oberfläche blendfrei um.</p>
+          </div>
+          <div class="mini-card">
+            <h4>Sauber abmelden</h4>
+            <p>Wenn ein anderer Helfer das Tablet übernimmt, klicke immer unten links auf <span class="ui">Abmelden</span>. Der Button <span class="ui">Alle lokalen Daten löschen</span> unter Einstellungen setzt nur lokale Anzeige- und Filtereinstellungen zurück, meldet dich aber nicht ab.</p>
+          </div>
+        </div>
+      </article>
+
+      <!-- KAPITEL 3 -->
+      <article class="chapter" id="kap-3" data-roles="all cashier orga admin viewer">
+        <div class="chapter-head">
+          <div>
+            <h2 class="chapter-title">3. Teilnehmer-Voranmeldung (Startseite)</h2>
+            <p class="chapter-lead">Was Teilnehmer auf der öffentlichen Seite ausfüllen – hilfreich für Rückfragen am Stand.</p>
+          </div>
+          <div class="badges"><span class="badge b-public">Öffentlich</span><span class="badge b-all">Info für Helfer</span></div>
+        </div>
+
+        <p>Auf der Startseite (<code>/index.php</code>) melden sich Teilnehmer selbst über ihr Smartphone an. Es werden bewusst <strong>keine</strong> E-Mail-Adressen, Telefonnummern oder Wohnanschriften abgefragt.</p>
+
+        <ol class="steps">
+          <li><div><strong>Stammdaten:</strong> Vorname, Nachname, Altersstatus (<em>Volljährig: Ja/Nein</em>) und Geschlecht (<em>Männlich / Weiblich / Divers</em>) sind Pflichtfelder.</div></li>
+          <li><div><strong>Team (optional):</strong> Teilnehmer können ein bestehendes Team aus der Liste wählen, <em>Kein Team (Einzelkämpfer)</em> lassen oder über <span class="ui">[ + Neues Team erstellen ]</span> direkt ein neues Team eintragen.</div></li>
+          <li><div><strong>Einwilligungen:</strong> <em>Teilnahmebedingungen</em> und <em>Datenschutzerklärung</em> sind Pflicht. Die Einwilligung zu <strong>Foto-, Video- und Tonaufnahmen ist freiwillig</strong> – niemand wird ausgeschlossen, wenn dieser Haken fehlt.</div></li>
+          <li><div><strong>Erfolgsseite &amp; QR-Code:</strong> Nach dem Klick auf <span class="ui">Anmelden</span> erscheint der persönliche <strong>Bezahl-Code</strong> (z. B. <code>ABCD-EFGH-JK</code>) plus QR-Code. Teilnehmer sollen davon sofort einen <strong>Screenshot</strong> machen und diesen an der Kasse vorzeigen.</div></li>
+        </ol>
+
+        <div class="callout callout-tip">
+          <strong>Gut zu wissen:</strong> Der Bezahl-Code verzichtet auf verwechselbare Zeichen (kein <code>0/O</code>, kein <code>1/I</code>) und besitzt eine Prüfziffer gegen Tippfehler. Eine doppelte Anmeldung mit exakt demselben Vor- und Nachnamen wird automatisch verhindert.
+        </div>
+      </article>
+
+      <!-- KAPITEL 4 -->
+      <article class="chapter" id="kap-4" data-roles="all cashier orga admin">
+        <div class="chapter-head">
+          <div>
+            <h2 class="chapter-title">4. Kasse: QR-Code scannen, kassieren &amp; Startnummer vergeben</h2>
+            <p class="chapter-lead">Der schnellste Ablauf bei Schlangen am Kassentisch – per Kamera oder Code-Eingabe.</p>
+          </div>
+          <div class="badges"><span class="badge b-cashier">Kasse</span><span class="badge b-admin">Admin</span></div>
+        </div>
+
+        <h3>Variante A: QR-Code scannen (empfohlen)</h3>
+        <ol class="steps">
+          <li><div>Öffne im Admin-Bereich die <strong>Teilnehmerliste</strong> (links im Bereich <em>Tabelle filtern / Token eingeben</em>).</div></li>
+          <li><div>Tippe auf den roten Button <span class="ui">QR Scannen</span>. Das Kamera-Overlay öffnet sich automatisch mit der Rückkamera.</div></li>
+          <li><div>Halte den QR-Code vom Smartphone des Teilnehmers in den Rahmen. Die Kamera stoppt nach dem Treffer automatisch.</div></li>
+          <li><div>Ist der Teilnehmer noch <em>offen</em>, öffnet sich sofort das Fenster <strong>Startnummer zuweisen</strong> mit einem automatischen Nummern-Vorschlag. <em>(Hat das Team einen reservierten Nummernblock, wird bevorzugt die nächste freie Nummer aus diesem Block vorgeschlagen!)</em></div></li>
+          <li><div>Passe die Nummer bei Bedarf mit <span class="ui">-</span> / <span class="ui">+</span> oder direkter Eingabe an (z. B. Wunschnummer), kassiere das Startgeld und klicke auf <span class="ui">Bezahlen &amp; Zuweisen</span>.</div></li>
+        </ol>
+
+        <h3>Variante B: Code abtippen oder direkt aus der Tabelle kassieren</h3>
+        <ol class="steps">
+          <li><div><strong>Code abtippen:</strong> Gib im Feld <em>Token eingeben</em> einfach die ersten Zeichen des Codes ein (Bindestriche sind egal). Bereits während des Tippens erscheinen darunter bis zu 10 passende Trefferkarten. Klicke dort auf <span class="ui">Als bezahlt markieren &amp; Nr. zuweisen</span>.</div></li>
+          <li><div><strong>Direkt in der Teilnehmerliste:</strong> Suche den Namen in der Tabelle und klicke in der Spalte <em>Bezahlt?</em> auf das rote Kreuz (<span class="ui">&times;</span>). Auch hier öffnet sich der Startnummern-Dialog mit Vorschlag.</div></li>
+        </ol>
+
+        <h3>Startnummer nachträglich ändern &amp; Nachmeldung vor Ort</h3>
+        <ul>
+          <li><strong>Nummer umhängen (z. B. Kappe vertauscht):</strong> Suche den bereits bezahlten Teilnehmer über <em>Token eingeben</em>. Auf der Trefferkarte erscheinen das Feld <em>Neue Nr.</em> und der Button <span class="ui">Nummer ändern</span>. Die alte Nummer wird automatisch wieder freigegeben.</li>
+          <li><strong>Doppelzahlungs-Schutz:</strong> Wurde ein Code schon kassiert, meldet die Kasse sofort <em>„Teilnehmer bereits bezahlt am …“</em> und blockiert eine zweite Buchung.</li>
+          <li><strong>Teilnehmer ohne Smartphone nachmelden:</strong> Helfer mit Rolle <em>Orga/Bahn</em> oder <em>Admin</em> öffnen links <span class="ui">Teilnehmer anlegen</span>, tragen die Daten ein und erhalten direkt den fertigen Code für die Kasse.</li>
+        </ul>
+
+        <div class="callout callout-tip">
+          <strong>Sofort im LaneCounter:</strong> Mit dem Klick auf <span class="ui">Bezahlen &amp; Zuweisen</span> oder <span class="ui">Nummer ändern</span> wird der Schwimmer sofort an das Zählprogramm übergeben – ihr müsst am Beckenrand nichts doppelt eintippen.
+        </div>
+      </article>
+
+      <!-- KAPITEL 5 -->
+      <article class="chapter" id="kap-5" data-roles="all cashier orga admin viewer">
+        <div class="chapter-head">
+          <div>
+            <h2 class="chapter-title">5. Teilnehmerliste, clevere Suche &amp; Bahnen je Zeitfenster</h2>
+            <p class="chapter-lead">Schnell finden, Stammdaten korrigieren und Urkunden-Bahnen prüfen.</p>
+          </div>
+          <div class="badges"><span class="badge b-all">Alle Rollen</span></div>
+        </div>
+
+        <h3>Blitzschnell filtern &amp; sortieren</h3>
+        <p>Über der Teilnehmerliste (und links in der Seitenleiste) findest du ein Live-Suchfeld. Du kannst mehrere Begriffe kombinieren – sie müssen alle vorkommen. Kleine Tippfehler werden automatisch verziehen.</p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Such-Kürzel</th>
+                <th>Beispiel</th>
+                <th>Findet…</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><code>name:</code> / <code>vorname:</code> / <code>nachname:</code></td><td><code>name:müller</code></td><td>Alle passenden Vor- oder Nachnamen</td></tr>
+              <tr><td><code>team:</code></td><td><code>team:haie</code></td><td>Alle Mitglieder eines Teams</td></tr>
+              <tr><td><code>startnr:</code> / <code>nummer:</code></td><td><code>startnr:042</code></td><td>Den Inhaber der Startnummer 042</td></tr>
+              <tr><td><code>token:</code> / <code>code:</code></td><td><code>code:ABCD</code></td><td>Teilnehmer mit passendem Bezahl-Code</td></tr>
+              <tr><td><code>bezahlt:</code> / <code>volljaehrig:</code></td><td><code>bezahlt:offen team:haie</code></td><td>Kombiniert Status und Team in einem Schritt</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <ul>
+          <li><strong>Sortieren:</strong> Klick auf eine beliebige Spaltenüberschrift sortiert auf- oder absteigend.</li>
+          <li><strong>Spalten anpassen:</strong> Über <span class="ui">Spalten</span> blendest du unnötige Spalten aus (wird lokal gespeichert). Spalten lassen sich per Drag-and-Drop umsortieren und am rechten Rand der Überschrift breiter ziehen.</li>
+          <li><strong>Bearbeiten &amp; Löschen:</strong> Klick auf das Stift-Symbol (<span class="ui">&#9998;</span>) öffnet den Bearbeiten-Dialog (auf dem Smartphone reicht ein Tipp auf die Teilnehmer-Karte). Das Papierkorb-Symbol (<span class="ui">&#128465;</span>) ist nur für <em>Admins</em> sichtbar und gibt eine vergebene Startnummer beim Löschen sauber wieder frei.</li>
+        </ul>
+
+        <h3>Bahnen je Zeitfenster prüfen (Urkundengrundlage)</h3>
+        <p>In der Spalte <strong>Bahnen</strong> siehst du die aktuell gespiegelte Gesamtzahl jedes Schwimmers. Ein Klick auf diese Zahl öffnet für <strong>alle angemeldeten Rollen</strong> (auch <em>Nur Lesen</em>) ein Fenster mit der genauen Aufteilung auf alle aktiven Zeitfenster (z. B. <em>Tag1</em>, <em>Geisterstunde</em>, <em>Gute Nacht</em>, <em>Frühaufsteher</em>, <em>Tag2</em>) plus eventueller Bahnen außerhalb der Fenster.</p>
+      </article>
+
+      <!-- KAPITEL 6 -->
+      <article class="chapter" id="kap-6" data-roles="all cashier orga admin viewer">
+        <div class="chapter-head">
+          <div>
+            <h2 class="chapter-title">6. Startnummern verwalten</h2>
+            <p class="chapter-lead">Nummernblöcke 001–999 reservieren, gezielt vergeben oder wieder freigeben.</p>
+          </div>
+          <div class="badges"><span class="badge b-orga">Orga / Bahn</span><span class="badge b-admin">Admin</span><span class="badge b-viewer">Ansicht: Alle</span></div>
+        </div>
+
+        <p>Öffne links im Menü <span class="ui">Startnummern</span> (<code>/numbers.php</code>). Die Nummern <strong>001 bis 999</strong> sind in 5 Registerkarten (<code>001 - 200</code> bis <code>801 - 999</code>) aufgeteilt. Sobald du im Suchfeld einen Namen, ein Team oder eine Zahl eingibst, werden automatisch alle 999 Nummern durchsucht.</p>
+
+        <p>
+          <strong>Farbbedeutung:</strong>
+          <span class="swatch sw-green"></span><strong>Grün</strong> = Frei &nbsp;|&nbsp;
+          <span class="swatch sw-yellow"></span><strong>Gelb</strong> = Reserviert (Team/Person) &nbsp;|&nbsp;
+          <span class="swatch sw-red"></span><strong>Rot</strong> = Vergeben
+        </p>
+
+        <h3>Nummernblock für ein Team reservieren</h3>
+        <ol class="steps">
+          <li><div>Klicke auf <span class="ui">+ Block / Nummer reservieren</span>.</div></li>
+          <li><div>Gib <strong>Von Nummer</strong> und <strong>Bis Nummer</strong> ein (für eine Einzelnummer in beiden Feldern dieselbe Zahl).</div></li>
+          <li><div>Trage bei <strong>Reserviert für</strong> den exakten Teamnamen ein und bestätige mit <span class="ui">Reservieren</span>. Existiert das Team noch nicht, wird es automatisch angelegt. Alle Nummern im Bereich müssen frei sein.</div></li>
+        </ol>
+
+        <h3>Einzelne Nummer zuweisen oder freigeben</h3>
+        <ol class="steps">
+          <li><div>Klicke direkt auf eine Kachel im Raster (für <em>Nur Lesen</em> sind die Kacheln schreibgeschützt).</div></li>
+          <li><div><strong>Zuweisen (bei Grün oder Gelb):</strong> Suche im Dialog den Teilnehmer (angezeigt werden nur Teilnehmer ohne Nummer), wähle ihn aus und klicke auf <span class="ui">Nummer zuweisen</span> (oder mache einen Doppelklick auf den Eintrag). Der Teilnehmer wird dabei automatisch auch als bezahlt markiert.</div></li>
+          <li><div><strong>Freigeben (bei Gelb oder Rot):</strong> Klicke auf <span class="ui">Nummer freigeben</span> und bestätige die Sicherheitsabfrage.</div></li>
+        </ol>
+
+        <div class="callout callout-tip">
+          <strong>Kein Bahnenverlust bei Freigabe:</strong> Wenn eine bereits genutzte Startnummer freigegeben wird, sichert die Brücke automatisch die bis dahin gezählten Bahnen am Teilnehmer. Bekommt dieselbe Person später eine neue Nummer, startet sie im LaneCounter direkt mit ihrem bisherigen Stand!
+        </div>
+      </article>
+
+      <!-- KAPITEL 7 -->
+      <article class="chapter" id="kap-7" data-roles="all orga admin">
+        <div class="chapter-head">
+          <div>
+            <h2 class="chapter-title">7. Teams verwalten</h2>
+            <p class="chapter-lead">Teams anlegen, Mitglieder zuordnen, Schreibweisen vereinheitlichen oder Teams auflösen.</p>
+          </div>
+          <div class="badges"><span class="badge b-orga">Orga / Bahn</span><span class="badge b-admin">Admin</span></div>
+        </div>
+
+        <p>Wähle im Admin-Menü <span class="ui">Teams</span>. Oben legst du bei Bedarf direkt ein neues Team an; darunter siehst du alle Teams mit ihrer aktuellen Mitgliederzahl.</p>
+
+        <ol class="steps">
+          <li><div>Klicke in der Zeile eines Teams auf das Gruppen-Symbol (<span class="ui">&#128101;</span>), um den Dialog <strong>Mitglieder verwalten</strong> zu öffnen.</div></li>
+          <li><div><strong>Teilnehmer ohne Team hinzufügen:</strong> Wähle oben im Dropdown <em>Teilnehmer ohne Team</em> eine Person aus und klicke auf <span class="ui">Hinzufügen</span>.</div></li>
+          <li><div><strong>Beliebige Teilnehmer suchen &amp; umhängen:</strong> Tippe im Feld <em>Teilnehmer suchen</em> Name oder Code ein – rechts erscheinen die Treffer inkl. bisherigem Team-Badge. Über <span class="ui">Hinzufügen</span> wechselt die Person sofort ins aktuelle Team.</div></li>
+          <li><div><strong>Mitglied entfernen:</strong> Links unter <em>Mitglieder im Team</em> auf <span class="ui">Entfernen</span> klicken – der Teilnehmer wird dadurch wieder zum Einzelkämpfer (sein Konto bleibt erhalten).</div></li>
+          <li><div><strong>Umbenennen oder Löschen:</strong> <span class="ui">Umbenennen</span> aktualisiert automatisch den Teamnamen bei allen Mitgliedern <strong>und</strong> bei allen Team-Startnummernreservierungen. <span class="ui">Löschen</span> entfernt das Team und gibt teamreservierte (noch nicht vergebene) Nummern frei; alle Teilnehmer bleiben als Einzelkämpfer erhalten.</div></li>
+        </ol>
+      </article>
+
+      <!-- KAPITEL 8 -->
+      <article class="chapter" id="kap-8" data-roles="all admin">
+        <div class="chapter-head">
+          <div>
+            <h2 class="chapter-title">8. Zeitfenster pflegen (Urkunden &amp; Sonderwertungen)</h2>
+            <p class="chapter-lead">Wann welche Bahn zu „Geisterstunde“, „Gute Nacht“ oder „Frühaufsteher“ zählt.</p>
+          </div>
+          <div class="badges"><span class="badge b-admin">Admin</span></div>
+        </div>
+
+        <div class="callout callout-warn">
+          <strong>Wichtig vor Veranstaltungsstart:</strong> Bei einer Neuinstallation legt Check Deck Beispiel-Zeitfenster (<em>Tag1</em>, <em>Geisterstunde</em>, <em>Gute Nacht</em>, <em>Frühaufsteher</em>, <em>Tag2</em>) mit dem Platzhalter-Datum <code>01.01.2000</code> an. Stelle diese in <span class="ui">Zeitfenster</span> (<code>/timeframes.php</code>) vor dem Startschuss unbedingt auf das <strong>echte Veranstaltungsdatum</strong> um!
+        </div>
+
+        <ol class="steps">
+          <li><div>Öffne im Admin-Menü <span class="ui">Zeitfenster</span>.</div></li>
+          <li><div>Klicke bei einem bestehenden Fenster auf <span class="ui">Bearbeiten</span> (oder fülle links das Formular für ein neues Fenster aus): Name, Start-Datum/Uhrzeit, End-Datum/Uhrzeit, Sortierung und Status <em>Aktiv</em>.</div></li>
+          <li><div><strong>Sekundengenaue Grenzen:</strong> Du gibst Start und Ende minutengenau ein – Check Deck speichert die Endzeit intern automatisch auf <code>:59</code> Sekunden (z. B. <code>00:00</code> bis <code>00:59</code> = bis <code>00:59:59</code>), sodass sich aufeinanderfolgende Fenster lückenlos und ohne Überschneidung anschließen.</div></li>
+          <li><div>Über <span class="ui">Deaktivieren</span> / <span class="ui">Aktivieren</span> schaltest du Fenster ohne Löschen ein oder aus. Falls sich zwei aktive Fenster überschneiden, erscheint oben ein gelber Hinweis – es zählt dann immer das Fenster mit der niedrigeren Sortiernummer.</div></li>
+          <li><div>Mit <span class="ui">JSON exportieren</span> lädst du bei Bedarf alle aktiven Zeitfenster für externe Auswertungen herunter.</div></li>
+        </ol>
+      </article>
+
+      <!-- KAPITEL 9 -->
+      <article class="chapter" id="kap-9" data-roles="all orga admin">
+        <div class="chapter-head">
+          <div>
+            <h2 class="chapter-title">9. Datenexport (CSV für Excel &amp; Urkundendruck)</h2>
+            <p class="chapter-lead">Listen flexibel filtern, Spalten sortieren und sicher als CSV herunterladen.</p>
+          </div>
+          <div class="badges"><span class="badge b-orga">Orga / Bahn</span><span class="badge b-admin">Admin</span></div>
+        </div>
+
+        <ol class="steps">
+          <li><div>Öffne im Admin-Menü <span class="ui">Datenexport</span> (<code>/export.php</code>).</div></li>
+          <li><div>Wähle die <strong>Datenquelle</strong>: <em>Teilnehmer</em>, <em>Teams</em> oder <em>Startnummern</em>. Die passenden Filter und Spalten laden automatisch.</div></li>
+          <li><div>Setze gewünschte <strong>Filter</strong> (z. B. nur bezahlte Teilnehmer, nur Kinder/Erwachsene, bestimmtes Team oder Status bei Startnummern).</div></li>
+          <li><div>Hake die benötigten <strong>Spalten</strong> an (<span class="ui">Alle auswählen</span> oder <span class="ui">Standard</span>) und ordne sie darunter mit den Pfeilen <span class="ui">&uarr;</span> / <span class="ui">&darr;</span> in der gewünschten Reihenfolge an.</div></li>
+          <li><div>Lege optional bis zu zwei <strong>Sortierfelder</strong> fest (z. B. erst nach Team, dann nach Nachname).</div></li>
+          <li><div>Prüfe das Ergebnis zuerst mit <span class="ui">Vorschau laden</span> (zeigt bis zu 50 Zeilen rechts an) und lade danach die komplette Datei über <span class="ui">CSV exportieren</span> herunter.</div></li>
+        </ol>
+
+        <div class="callout callout-tip">
+          <strong>Excel-freundlich &amp; sicher:</strong> Die CSV nutzt Semikolon (<code>;</code>) und UTF-8 mit BOM, sodass Umlaute direkt sauber in Excel öffnen. Gefährliche Formelzeichen am Zellenanfang werden automatisch entschärft.
+        </div>
+      </article>
+
+      <!-- KAPITEL 10 -->
+      <article class="chapter" id="kap-10" data-roles="all orga admin">
+        <div class="chapter-head">
+          <div>
+            <h2 class="chapter-title">10. LaneCounter-Brücke (Teilnehmer-Sync)</h2>
+            <p class="chapter-lead">Verbindung zwischen Anmeldung (Check Deck) und Bahn-Zeitnahme (LaneCounter).</p>
+          </div>
+          <div class="badges"><span class="badge b-orga">Orga / Bahn</span><span class="badge b-admin">Admin</span></div>
+        </div>
+
+        <p>Über <span class="ui">Teilnehmer-Sync</span> (<code>/bridge.php</code>) überwachst und steuerst du den Abgleich mit dem Zählprogramm. Im Normalbetrieb musst du hier selten eingreifen – die Brücke läuft nach jedem Kassieren, Nummernwechsel oder Freigeben automatisch sofort an (und zusätzlich alle 60 Sekunden im Hintergrund).</p>
+
+        <h3>Die 4 wichtigsten Regeln der Brücke</h3>
+        <ul>
+          <li><strong>Wer wird übertragen?</strong> Ausschließlich Teilnehmer, die <strong>bezahlt</strong> sind <strong>und</strong> eine <strong>Startnummer</strong> haben.</li>
+          <li><strong>Feste Bindung pro Nummer:</strong> Wird eine Nummer von Teilnehmer A an Teilnehmer B weitergegeben, sichert die Brücke zuerst den Bahnenstand von A am Teilnehmer-Datensatz und setzt die Live-Zeile für B sauber zurück. Niemand erbt fremde Bahnen.</li>
+          <li><strong>Freigabe oder Löschung:</strong> Verliert ein Teilnehmer seine Nummer oder wird gelöscht, verschwindet die Zeile automatisch aus der Zeitnahme (nach Sicherung des Bahnenstands).</li>
+          <li><strong>Bahn-Ereignisse für Urkunden:</strong> Jeder Klick im LaneCounter wird laufend mit lokaler Uhrzeit in Check Deck gespiegelt und bleibt auch bei einem späteren Nummernwechsel erhalten.</li>
+        </ul>
+
+        <h3>Manuelle Aktionen auf der Brücken-Seite</h3>
+        <ul>
+          <li><span class="ui">Jetzt synchronisieren</span> – stößt den Abgleich sofort manuell an und zeigt eine genaue Zusammenfassung (angelegt, aktualisiert, zurückgesetzt, entfernt, Bahnen übertragen, Ereignisse gespiegelt).</li>
+          <li><span class="ui">Harmlose Zeilen aufräumen</span> – erscheint nur, wenn in der Zeitnahme verwaiste Zeilen ohne bezahlten Teilnehmer und mit <strong>0 Bahnen</strong> liegen. Zeilen mit bereits gezählten Bahnen werden <strong>niemals</strong> gelöscht, sondern rot als Warnung angezeigt.</li>
+        </ul>
+      </article>
+
+      <!-- KAPITEL 11 -->
+      <article class="chapter" id="kap-11" data-roles="all cashier orga admin viewer">
+        <div class="chapter-head">
+          <div>
+            <h2 class="chapter-title">11. Live-Dashboards &amp; Beamer-Kiosk</h2>
+            <p class="chapter-lead">Anmeldezahlen für die Orga und rotierende Bestenlisten für das Publikum am Becken.</p>
+          </div>
+          <div class="badges"><span class="badge b-all">Alle Rollen</span></div>
+        </div>
+
+        <h3>Internes Orga-Dashboard (<code>/dashboard/dashboard.php</code>)</h3>
+        <p>Zeigt kompakt alle Anmelde-Kennzahlen (Gesamt, letzte 60 Min, letzte 24h, Bezahlquote, Alters- und Teamverteilung, Startnummern-Status sowie die letzten 8 Anmeldungen anonymisiert). Der <span class="ui">Auto-Refresh</span> prüft alle 30 Sekunden zuerst, ob der Server erreichbar ist – bei kurzem WLAN-Aussetzer bleibt die Seite stabil stehen statt eine Fehlerseite anzuzeigen.</p>
+
+        <h3>Event Live Kiosk für Beamer &amp; TV (<code>/eventlifkiosk.php</code>)</h3>
+        <ol class="steps">
+          <li><div>Öffne im Admin-Menü <span class="ui">Event Kiosk</span> (im neuen Tab idealerweise mit <code>?standalone=1</code> für reine Vollbild-Anzeige ohne Werkzeugleiste, oder nutze den Button <span class="ui">Vollbild</span>).</div></li>
+          <li><div>Klappe oben <span class="ui">Tabellen und Spalten konfigurieren</span> auf und wähle mit einem Klick ein fertiges <strong>Preset</strong>:
+            <br />• <span class="ui">Publikum</span>: Highlights, Top 10 Alle, Top 10 Teams, Top 10 Kinder, Funfacts
+            <br />• <span class="ui">Alle Teams</span> / <span class="ui">Alle Schwimmer</span>: Komplettliste im ruhigen Endlos-Scroll-Modus
+            <br />• <span class="ui">Kinderwertung</span>: Top 10 &amp; Top 25 Kinder
+          </div></li>
+          <li><div>Stelle das <strong>Rotationsintervall</strong> (5s, 8s, 10s oder 15s) ein und schalte nach Bedarf <span class="ui">Rotation</span>, <span class="ui">Endlos</span>, <span class="ui">Auto-Refresh</span> (alle 15s) oder <span class="ui">Hellmodus</span>/<span class="ui">Dunkelmodus</span> um.</div></li>
+          <li><div><strong>Tastatur-Steuerung:</strong> Mit <kbd>&rarr;</kbd> / <kbd>Bild&darr;</kbd> und <kbd>&larr;</kbd> / <kbd>Bild&uarr;</kbd> blätterst du am Beamer-Laptop sofort durch die Slides. Alle Einstellungen bleiben im Browser gespeichert.</div></li>
+        </ol>
+
+        <div class="callout">
+          <strong>Live-Übersicht für Zählpult (<code>/dashboard/json_live.php</code>):</strong> Zeigt animierte Kennzahlen (gerade im Wasser, aktiv gemeldet, Bahnbelegung als Balken, Top-Schwimmer und stärkste Gruppen) mit 15-Sekunden-Auto-Refresh.
+        </div>
+      </article>
+
+      <!-- KAPITEL 12 -->
+      <article class="chapter" id="kap-12" data-roles="all cashier orga admin viewer">
+        <div class="chapter-head">
+          <div>
+            <h2 class="chapter-title">12. Eigenes Profil, Nutzerverwaltung &amp; Ereignisprotokoll</h2>
+            <p class="chapter-lead">Passwort ändern, Biometrie einrichten, Helfer-Konten anlegen und Änderungen nachvollziehen.</p>
+          </div>
+          <div class="badges"><span class="badge b-all">Profil: Alle</span><span class="badge b-admin">Nutzer &amp; Audit: Admin</span></div>
+        </div>
+
+        <h3>Eigenes Profil &amp; Biometrie (alle Rollen)</h3>
+        <ul>
+          <li>Unter <span class="ui">Mein Profil bearbeiten</span> kannst du deinen Benutzernamen und dein Passwort ändern. Neue Passwörter müssen mindestens <strong>12 Zeichen</strong> lang sein und <strong>Kleinbuchstaben, Großbuchstaben und Zahlen</strong> enthalten.</li>
+          <li>Im Abschnitt <strong>Biometrische Anmeldung</strong> vergibst du einen Gerätenamen (z. B. <em>Kassen-Tablet 1</em>) und klickst auf <span class="ui">Schlüssel registrieren</span>. Nach Bestätigung per Fingerabdruck/Face-ID kannst du dich künftig ohne Passwort anmelden.</li>
+        </ul>
+
+        <h3>Nutzerverwaltung &amp; Zugriffstokens (nur Admin)</h3>
+        <ul>
+          <li>Unter <span class="ui">Nutzerverwaltung</span> legst du neue Helfer-Konten mit passender Rolle (<em>Admin</em>, <em>Kasse</em>, <em>Orga/Bahn</em>, <em>Nur Lesen</em>) an, änderst Rollen, setzt vergessene Passwörter neu oder löschst Konten. Der letzte verbliebene Admin ist automatisch vor Löschung und Herabstufung geschützt.</li>
+          <li><strong>Zugriffstokens:</strong> Für externe Integrationen können einmalig sichtbare API-Tokens erzeugt und bei Bedarf direkt in der Liste dauerhaft <span class="ui">Widerrufen</span> werden.</li>
+        </ul>
+
+        <h3>Ereignisprotokoll / Audit Log (nur Admin)</h3>
+        <p>Unter <span class="ui">Ereignisprotokoll</span> siehst du lückenlos, welcher Benutzer wann einen Teilnehmer, eine Startnummer oder ein Benutzerkonto angelegt, geändert oder gelöscht hat. Nutze die Filter nach Tabelle, Aktion, User, Suchtext oder Zeitraum, schalte bei Bedarf <span class="ui">Auto-Refresh</span> (8s) ein und klicke auf <span class="ui">Details</span> für den farbigen Alt/Neu-Vergleich.</p>
+      </article>
+
+      <!-- KAPITEL 13 -->
+      <article class="chapter" id="kap-13" data-roles="all cashier orga admin viewer">
+        <div class="chapter-head">
+          <div>
+            <h2 class="chapter-title">13. Erste Hilfe &amp; häufige Fragen am Beckenrand</h2>
+            <p class="chapter-lead">Schnelle Lösungen für typische Situationen im laufenden 24h-Betrieb.</p>
+          </div>
+          <div class="badges"><span class="badge b-all">Alle Rollen</span></div>
+        </div>
+
+        <details class="faq">
+          <summary>Der Teilnehmer hat keinen Screenshot vom QR-Code gemacht – was tun?</summary>
+          <div class="faq-body">
+            Kein Problem: Tippe einfach den Vor- oder Nachnamen in die <strong>Suche der Teilnehmerliste</strong> ein und klicke in der Spalte <em>Bezahlt?</em> auf das rote Kreuz (<span class="ui">&times;</span>). Du brauchst den QR-Code nicht zwingend.
+          </div>
+        </details>
+
+        <details class="faq">
+          <summary>Die Kamera beim QR-Scannen startet nicht</summary>
+          <div class="faq-body">
+            Prüfe zwei Dinge: (1) Die Seite muss zwingend über <strong>HTTPS</strong> (Schloss-Symbol in der Adresszeile) geöffnet sein. (2) In den Browser-Einstellungen muss der Kamerazugriff für diese Seite erlaubt sein. Als sofortige Ausweichlösung einfach die ersten 3–4 Zeichen des Codes in <em>Token eingeben</em> abtippen.
+          </div>
+        </details>
+
+        <details class="faq">
+          <summary>Ein bezahlter Schwimmer taucht im LaneCounter noch nicht auf</summary>
+          <div class="faq-body">
+            Prüfe in der Teilnehmerliste, ob der Teilnehmer <strong>sowohl</strong> einen grünen Haken bei <em>Bezahlt?</em> <strong>als auch</strong> eine gültige <em>Startnummer</em> hat. Fehlt eines von beiden, übernimmt die Brücke ihn nicht. Sind beide gesetzt, öffne <span class="ui">Teilnehmer-Sync</span> und klicke einmal auf <span class="ui">Jetzt synchronisieren</span>.
+          </div>
+        </details>
+
+        <details class="faq">
+          <summary>Ich habe versehentlich die falsche Startnummer vergeben oder eine Badekappe getauscht</summary>
+          <div class="faq-body">
+            Suche den Teilnehmer über <em>Token eingeben</em>, trage auf der Trefferkarte die richtige Zahl bei <em>Neue Nr.</em> ein und klicke auf <span class="ui">Nummer ändern</span>. Alternativ in <span class="ui">Startnummern</span> die falsche Nummer anklicken, freigeben und die neue Nummer zuweisen. Bereits geschwommene Bahnen gehen dabei nicht verloren!
+          </div>
+        </details>
+
+        <details class="faq">
+          <summary>Ein Teilnehmer wollte erst kein Foto-Häkchen setzen – darf er trotzdem mitschwimmen?</summary>
+          <div class="faq-body">
+            <strong>Ja, selbstverständlich.</strong> Die Einwilligung zu Foto-/Video-/Tonaufnahmen ist freiwillig. Wenn jemand nachträglich widerspricht oder nicht fotografiert werden möchte, informiert bitte kurz das Foto-/Orga-Team.
+          </div>
+        </details>
+
+        <details class="faq">
+          <summary>„Sicherheitsprüfung fehlgeschlagen“ oder ich wurde plötzlich ausgeloggt</summary>
+          <div class="faq-body">
+            Nach 30 Minuten Inaktivität läuft die Sitzung aus Sicherheitsgründen ab. Lade die Seite einfach neu (<code>F5</code> bzw. runterziehen), melde dich wieder an und führe die Aktion erneut aus. Es gehen dabei keine bereits gespeicherten Daten verloren.
+          </div>
+        </details>
+
+        <details class="faq">
+          <summary>Im Beamer-Kiosk scrollt die Liste im Endlos-Modus nicht</summary>
+          <div class="faq-body">
+            Der Endlos-Scroll ist gezielt für die großen Gesamtlisten (<strong>Alle Schwimmer</strong> und <strong>Alle Teams</strong>) aktiv – und auch nur dann, wenn die Liste höher als der Bildschirm ist. Wähle unter <em>Tabellen und Spalten konfigurieren</em> am einfachsten das Preset <span class="ui">Alle Schwimmer</span> oder <span class="ui">Alle Teams</span>.
+          </div>
+        </details>
+
+        <details class="faq">
+          <summary>Im Teilnehmer-Dialog stehen 0 Bahnen in den Zeitfenstern, obwohl im LaneCounter Bahnen gezählt wurden</summary>
+          <div class="faq-body">
+            Meist stehen die Zeitfenster in <span class="ui">Zeitfenster</span> noch auf dem falschen Datum (z. B. Platzhalter <code>01.01.2000</code>) – dann landen die Bahnen unter <em>Außerhalb der Fenster</em>. Datum in <span class="ui">Zeitfenster</span> korrigieren und danach ggf. einmal <span class="ui">Teilnehmer-Sync &rarr; Jetzt synchronisieren</span> ausführen.
+          </div>
+        </details>
+      </article>
+
+      <div class="empty-search hidden" id="emptySearch">
+        <strong>Keine Treffer gefunden.</strong><br />
+        Probiere einen anderen Suchbegriff oder setze den Rollenfilter oben wieder auf <em>Alle Bereiche</em>.
+      </div>
+
+    </main>
+  </div>
+
+  <footer>
+    Check Deck – Benutzerhandbuch (Offline-Ausgabe, Zero-CDN) &bull; Optimiert für Bildschirm &amp; Ausdruck am Kassenstand.
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+
+      var root = document.documentElement;
+      var searchInput = document.getElementById('manualSearch');
+      var searchClear = document.getElementById('searchClear');
+      var themeToggle = document.getElementById('themeToggle');
+      var printBtn = document.getElementById('printBtn');
+      var matchCounter = document.getElementById('matchCounter');
+      var emptySearch = document.getElementById('emptySearch');
+      var roleButtons = Array.prototype.slice.call(document.querySelectorAll('[data-role-filter]'));
+      var chapters = Array.prototype.slice.call(document.querySelectorAll('.chapter'));
+      var tocLinks = Array.prototype.slice.call(document.querySelectorAll('#tocList a'));
+
+      var activeRole = 'all';
+
+      // Theme laden & umschalten
+      function applyTheme(theme, persist) {
+        var next = theme === 'dark' ? 'dark' : 'light';
+        root.setAttribute('data-theme', next);
+        if (themeToggle) {
+          themeToggle.setAttribute('aria-pressed', next === 'dark' ? 'true' : 'false');
+          themeToggle.textContent = next === 'dark' ? 'Hellmodus' : 'Dunkelmodus';
+        }
+        if (persist) {
+          try { localStorage.setItem('checkdeck_manual_theme', next); } catch (e) {}
+        }
+      }
+
+      try {
+        var saved = localStorage.getItem('checkdeck_manual_theme');
+        if (saved === 'dark' || saved === 'light') {
+          applyTheme(saved, false);
+        } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+          applyTheme('dark', false);
+        }
+      } catch (e) {}
+
+      if (themeToggle) {
+        themeToggle.addEventListener('click', function () {
+          var cur = root.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+          applyTheme(cur === 'dark' ? 'light' : 'dark', true);
+        });
+      }
+
+      if (printBtn) {
+        printBtn.addEventListener('click', function () {
+          // Vor dem Druck alle FAQ-Boxen kurz oeffnen, damit die Antworten mitgedruckt werden.
+          document.querySelectorAll('details.faq').forEach(function (d) { d.open = true; });
+          window.print();
+        });
+      }
+
+      function updateView() {
+        var query = searchInput ? String(searchInput.value || '').trim().toLowerCase() : '';
+        if (searchClear) {
+          searchClear.classList.toggle('hidden', query === '');
+        }
+
+        var visibleCount = 0;
+        var visibleIds = {};
+
+        chapters.forEach(function (chapter) {
+          var roles = String(chapter.getAttribute('data-roles') || 'all').split(/\s+/);
+          var roleOk = activeRole === 'all' || roles.indexOf(activeRole) !== -1;
+          var textOk = query === '' || chapter.textContent.toLowerCase().indexOf(query) !== -1;
+          var show = roleOk && textOk;
+          chapter.classList.toggle('hidden', !show);
+          if (show) {
+            visibleCount++;
+            visibleIds['#' + chapter.id] = true;
+            // Passende FAQ automatisch aufklappen, wenn gezielt gesucht wird
+            if (query !== '') {
+              chapter.querySelectorAll('details.faq').forEach(function (faq) {
+                faq.open = faq.textContent.toLowerCase().indexOf(query) !== -1;
+              });
+            }
+          }
+        });
+
+        tocLinks.forEach(function (link) {
+          var href = link.getAttribute('href');
+          var li = link.closest('li');
+          if (li) {
+            li.classList.toggle('hidden', !visibleIds[href]);
+          }
+        });
+
+        if (matchCounter) {
+          matchCounter.textContent = visibleCount + ' von ' + chapters.length + ' Kapiteln sichtbar';
+        }
+        if (emptySearch) {
+          emptySearch.classList.toggle('hidden', visibleCount > 0);
+        }
+      }
+
+      roleButtons.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          activeRole = btn.getAttribute('data-role-filter') || 'all';
+          roleButtons.forEach(function (b) {
+            b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');
+          });
+          updateView();
+        });
+      });
+
+      if (searchInput) {
+        searchInput.addEventListener('input', updateView);
+        searchInput.addEventListener('keydown', function (e) {
+          if (e.key === 'Escape' && searchInput.value !== '') {
+            searchInput.value = '';
+            updateView();
+          }
+        });
+      }
+
+      if (searchClear && searchInput) {
+        searchClear.addEventListener('click', function () {
+          searchInput.value = '';
+          updateView();
+          searchInput.focus();
+        });
+      }
+
+      updateView();
+    })();
+  </script>
+</body>
+</html>

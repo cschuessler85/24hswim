@@ -1,0 +1,1636 @@
+/**
+ * @doc-file
+ * @doc-id live_web.assets.admin
+ * @doc-kind style
+ * @doc-purpose Enthaelt die seitenspezifischen Styles der Admin-Oberflaeche (Navigation, Tabellen, Formulare, Modale, Dark-Theme).
+ * @doc-entry Browser laedt das Stylesheet aus live_app/admin.php (nach assets/style.css).
+ * @doc-input HTML-Struktur der Admin-Seite und die CSS-Variablen aus style.css.
+ * @doc-output Gestyltes Layout der Admin-Oberflaeche.
+ * @doc-side-effects Beeinflusst ausschliesslich die Darstellung dieser Seite.
+ */
+
+/* @doc-note Entfernt Browser-Spinner an Number-Inputs, damit das Admin-UI kompakter wirkt. */
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type="number"] {
+  -moz-appearance: textfield;
+}
+
+html[data-theme="dark"] {
+  --text: #e6e9ef;
+  --bg: #0b0d10;
+  --panel: #121621;
+  --border: #283246;
+  --muted: #a9b3c3;
+  --focus: rgba(255, 237, 0, 0.18);
+  --dlrg-schwarz: #2f3845;
+}
+
+html[data-theme="dark"] .panel,
+html[data-theme="dark"] .alert,
+html[data-theme="dark"] .modal-panel {
+  background: #141a24;
+  color: var(--text);
+}
+
+html[data-theme="dark"] .modal-close {
+  background: #141a24;
+  color: var(--text);
+  border-color: var(--border);
+}
+
+html[data-theme="dark"] input[type="text"],
+html[data-theme="dark"] input[type="password"],
+html[data-theme="dark"] input[type="number"],
+html[data-theme="dark"] input[type="datetime-local"],
+html[data-theme="dark"] input[type="email"],
+html[data-theme="dark"] select {
+  background: #0f131a;
+  color: var(--text);
+  border-color: var(--border);
+}
+
+html[data-theme="dark"] tr:nth-child(even) td {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+html[data-theme="dark"] .audit-diff th {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text);
+}
+
+.admin-page .container {
+  width: min(107.5rem, calc(100vw - 1.5rem)) !important;
+  max-width: none !important;
+  margin-inline: auto;
+  padding-inline: 0.375rem;
+  box-sizing: border-box;
+}
+
+.admin-page {
+  background:
+    radial-gradient(circle at top center, rgba(227, 6, 19, 0.08), transparent 38%),
+    linear-gradient(180deg, #f5f7fb 0%, #eef2f8 100%);
+}
+
+.admin-page .reg-header {
+  margin-bottom: 1.125rem;
+}
+
+.admin-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.admin-shell-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.admin-session-info {
+  margin: 0;
+  flex: 1 1 20rem;
+  width: auto;
+  max-width: 100%;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 0.5rem;
+  row-gap: 0.25rem;
+  overflow-wrap: anywhere;
+  padding: 0.75rem 0.875rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: #f7f8fb;
+  line-height: 1.35;
+}
+
+.admin-session-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 1.75rem;
+  padding: 0.25rem 0.5625rem;
+  border-radius: 62.4375rem;
+  border: 1px solid rgba(227, 6, 19, 0.12);
+  background: rgba(227, 6, 19, 0.06);
+  color: var(--text);
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.admin-session-badge.is-warn {
+  border-color: rgba(255, 237, 0, 0.24);
+  background: rgba(255, 237, 0, 0.24);
+}
+
+html[data-theme="dark"] .admin-session-info {
+  background: #141a24;
+}
+
+html[data-theme="dark"] .admin-session-badge {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.08);
+  color: var(--text);
+}
+
+html[data-theme="dark"] .admin-session-badge.is-warn {
+  background: rgba(255, 237, 0, 0.14);
+  border-color: rgba(255, 237, 0, 0.22);
+}
+
+/* @doc-note Desktop-Shell: Die Seite selbst scrollt nie, nur der Inhalts-Frame scrollt intern.
+ * Die Hoehenkette laeuft ausschliesslich ueber Flex/Grid, damit sich Logo, Header und
+ * Sidebar den verbleibenden Viewport-Platz teilen und nichts unter den Viewport laeuft. */
+body.admin-page {
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+body.admin-page > .page {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+}
+
+body.admin-page > .page > .container {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-radius: 0;
+  border: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+body.admin-page .reg-header {
+  flex: 0 0 auto;
+}
+
+body.admin-page .page-shell.admin-page-shell {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+body.admin-page .admin-page-sidebar {
+  min-height: 0;
+  max-height: none;
+  overflow-y: auto;
+}
+
+body.admin-page .admin-page-main {
+  min-height: 0;
+  overflow: hidden;
+}
+
+body.admin-page .admin-content-frame {
+  min-height: 0;
+}
+
+body.admin-page .admin-content-scroll {
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+/* @doc-note Unterseiten (< 80rem): Einspaltige Ansicht, die Seite scrollt als Ganzes. */
+@media (max-width: 1279px) {
+  body.admin-page {
+    height: auto;
+    min-height: 100vh;
+    min-height: 100dvh;
+    overflow-y: auto;
+  }
+
+  body.admin-page > .page {
+    height: auto;
+    min-height: 100vh;
+    min-height: 100dvh;
+  }
+
+  body.admin-page > .page > .container {
+    overflow: visible;
+  }
+
+  body.admin-page .admin-page-sidebar {
+    max-height: none;
+    overflow-y: visible;
+  }
+
+  body.admin-page .admin-page-main,
+  body.admin-page .admin-content-frame,
+  body.admin-page .admin-content-scroll {
+    overflow: visible;
+  }
+}
+
+.admin-session-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 0.625rem;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+
+.admin-page-shell {
+  --admin-sidebar-width: 21rem;
+  --admin-sidebar-min: 17.5rem;
+  --admin-sidebar-max: 31.25rem;
+  /* Responsive Button-Schriftgroesse: proportional zur Panel-Breite. */
+  --admin-btn-font-min: 0.75rem;
+  --admin-btn-font-max: 1.0625rem;
+  /* 2.6cqw entspricht bei ca. 40.875rem Containerbreite 1.0625rem, bei ca. 28.875rem 0.75rem. */
+  --admin-btn-font-calc: 2.6cqw;
+  width: 100%;
+  align-items: start;
+}
+
+/* Container-Queries: Button-Schriftgroesse skaliert mit der Panel-Breite. */
+.admin-page-main,
+.admin-page-sidebar {
+  container-type: inline-size;
+}
+
+.admin-page-shell .btn,
+.admin-page-shell .admin-link-btn,
+.admin-page-shell .admin-nav-btn,
+.admin-page-shell .admin-anchor-btn,
+.admin-page-shell .link-btn,
+.admin-page-shell .icon-btn,
+.admin-page-shell .modal-close {
+  font-size: clamp(var(--admin-btn-font-min), var(--admin-btn-font-calc), var(--admin-btn-font-max)) !important;
+  transition: font-size 140ms ease;
+}
+
+/* Bei aktiver Groessenanpassung (Drag) Transition deaktivieren fuer direkte Reaktion. */
+body.admin-shell-resizing .admin-page-shell .btn,
+body.admin-shell-resizing .admin-page-shell .admin-link-btn,
+body.admin-shell-resizing .admin-page-shell .admin-nav-btn,
+body.admin-shell-resizing .admin-page-shell .admin-anchor-btn,
+body.admin-shell-resizing .admin-page-shell .link-btn,
+body.admin-shell-resizing .admin-page-shell .icon-btn,
+body.admin-shell-resizing .admin-page-shell .modal-close {
+  transition: none;
+}
+
+.admin-page-sidebar {
+  min-width: 0;
+  min-height: 0;
+  align-self: stretch;
+  position: static;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.admin-mobile-menu-toggle,
+.admin-page-sidebar-mobile-head {
+  display: none;
+}
+
+.admin-mobile-menu-toggle {
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-inline: 0.875rem;
+}
+
+.admin-mobile-menu-toggle-copy {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+  text-align: left;
+}
+
+.admin-mobile-menu-toggle-kicker {
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.admin-mobile-menu-toggle-label {
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.admin-mobile-menu-toggle-icon {
+  flex: 0 0 auto;
+  font-size: 1.375rem;
+  line-height: 1;
+}
+
+.admin-page-main {
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: var(--spacing-base);
+  align-content: stretch;
+  align-self: stretch;
+}
+
+.admin-content-frame {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-base);
+  min-width: 0;
+  min-height: 0;
+}
+
+.admin-content-kicker {
+  margin: 0;
+  letter-spacing: 0.04em;
+}
+
+.admin-content-title {
+  margin: 0;
+  font-size: clamp(1.5rem, 2vw, 2rem);
+  line-height: 1.04;
+  letter-spacing: -0.03em;
+}
+
+.admin-content-copy {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.admin-content-frame-body {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.admin-content-scroll,
+.admin-content-iframe {
+  width: 100%;
+  min-width: 0;
+}
+
+.admin-content-scroll {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--spacing-base);
+  align-content: start;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.admin-content-iframe {
+  display: block;
+  flex: 1 1 auto;
+  min-height: 45rem;
+  border: 1px solid rgba(40, 50, 70, 0.14);
+  border-radius: 1.125rem;
+  background: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.54);
+}
+
+.admin-content-iframe[hidden] {
+  display: none !important;
+}
+
+.admin-shell-panel {
+  display: grid;
+  gap: 0.5rem;
+  align-content: start;
+  padding: 0.75rem;
+  border-radius: 1.125rem;
+  background:
+    linear-gradient(180deg, rgba(227, 6, 19, 0.05) 0%, rgba(227, 6, 19, 0) 11.25rem),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.02), rgba(255, 255, 255, 0)),
+    var(--panel);
+  box-shadow: 0 1.25rem 3rem rgba(7, 10, 18, 0.18);
+}
+
+.admin-shell-panel.admin-content-frame {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-base);
+}
+
+.admin-page-sidebar .admin-shell-panel {
+  margin: 0 !important;
+}
+
+.admin-page-sidebar .admin-session-info {
+  padding: 0.625rem 0.75rem;
+}
+
+.admin-page-sidebar .admin-session-avatar {
+  width: 2.125rem;
+  height: 2.125rem;
+  flex: 0 0 2.125rem;
+  font-size: 1rem;
+  border-radius: 0.625rem;
+}
+
+.admin-page-sidebar .admin-session-facts {
+  gap: 0.25rem;
+}
+
+.admin-page-sidebar .admin-session-fact {
+  grid-template-columns: auto 1fr;
+  gap: 0.375rem;
+}
+
+.admin-page-sidebar .admin-session-fact-value {
+  font-size: 0.8125rem;
+}
+
+.admin-shell-intro {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid rgba(40, 50, 70, 0.16);
+}
+
+/* Einklappen-Knopf der Navigationsspalte: nur in der Desktop-Shell sichtbar. */
+.admin-sidebar-collapse-btn {
+  display: none;
+  flex: 0 0 auto;
+  padding: 0.25rem 0.625rem;
+  min-height: 0;
+  line-height: 1;
+}
+
+.admin-sidebar-title {
+  margin: 0;
+  font-size: clamp(1.5rem, 2vw, 2rem);
+  line-height: 1.02;
+  letter-spacing: -0.03em;
+}
+
+.admin-sidebar-copy {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.admin-side-list {
+  display: grid;
+  gap: 0.375rem;
+}
+
+.admin-side-group {
+  display: grid;
+  gap: 0.375rem;
+  padding: 0.5rem;
+  border: 1px solid rgba(40, 50, 70, 0.12);
+  border-radius: 0.75rem;
+  background: rgba(255, 255, 255, 0.42);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.56);
+}
+
+.admin-side-group[hidden] {
+  display: none !important;
+}
+
+.admin-side-group-head {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.admin-side-subgroup {
+  display: grid;
+  gap: 0.375rem;
+}
+
+.admin-side-subgroup + .admin-side-subgroup {
+  margin-top: 0.25rem;
+  padding-top: 0.625rem;
+  border-top: 1px solid rgba(40, 50, 70, 0.12);
+}
+
+.admin-side-title {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.2;
+}
+
+.admin-side-copy {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+.admin-shell-panel .sidebar-label {
+  margin-bottom: 0;
+  letter-spacing: 0.04em;
+}
+
+.admin-shell-panel .admin-links-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.375rem;
+}
+
+.admin-shell-panel .admin-nav,
+.admin-shell-panel .admin-anchor-nav {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.375rem;
+}
+
+.admin-shell-panel .admin-session-actions {
+  width: calc(100% + 0.375rem);
+  margin-inline: -0.1875rem;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.375rem;
+}
+
+.admin-shell-panel .admin-controls-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.375rem;
+}
+
+.admin-shell-panel .admin-controls-grid .field {
+  margin: 0;
+}
+
+.admin-shell-panel .admin-search-form {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.admin-shell-panel .admin-search-actions {
+  flex-direction: row;
+  align-items: stretch;
+  gap: 0.375rem;
+}
+
+.admin-shell-panel .admin-search-actions > * {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.admin-shell-panel .admin-search-form {
+  gap: 0.375rem;
+}
+
+.admin-shell-panel .admin-search-form input,
+.admin-shell-panel .admin-controls-grid input {
+  min-height: 2.375rem;
+}
+
+.admin-shell-panel .admin-link-btn,
+.admin-shell-panel .admin-nav-btn,
+.admin-shell-panel .admin-anchor-btn,
+.admin-shell-panel .admin-session-actions > * {
+  width: 100%;
+  min-height: 2.375rem;
+  padding: 0.4375rem 0.75rem;
+  font-family: var(--font-family-ui);
+  font-size: var(--font-size-button);
+  justify-content: center;
+  border-radius: 0.625rem;
+}
+
+.admin-shell-panel .admin-session-actions > * {
+  min-width: 0;
+  width: 100%;
+  justify-content: center;
+}
+
+.admin-shell-panel .admin-nav-btn,
+.admin-shell-panel .admin-anchor-btn {
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+}
+
+.admin-shell-panel .admin-nav-btn:hover,
+.admin-shell-panel .admin-anchor-btn:hover {
+  transform: translateY(-1px);
+}
+
+.admin-shell-panel .admin-nav-btn:not(.btn-secondary) {
+  color: #ffffff;
+  border-color: rgba(227, 6, 19, 0.62);
+  background: linear-gradient(135deg, #e30613 0%, #ff3f4f 100%);
+  box-shadow: 0 0.875rem 1.75rem rgba(227, 6, 19, 0.24);
+}
+
+.admin-shell-panel .admin-nav-btn:not(.btn-secondary)::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0.25rem;
+  background: rgba(255, 255, 255, 0.78);
+}
+
+.admin-shell-panel .admin-link-btn.is-active-link {
+  color: #ffffff;
+  border-color: rgba(227, 6, 19, 0.62);
+  background: linear-gradient(135deg, #e30613 0%, #ff3f4f 100%);
+  box-shadow: 0 0.875rem 1.75rem rgba(227, 6, 19, 0.24);
+}
+
+.admin-anchor-btn.is-active-anchor {
+  border-color: rgba(227, 6, 19, 0.36);
+  color: #e30613;
+  background: rgba(227, 6, 19, 0.08);
+}
+
+.admin-anchor-empty[hidden] {
+  display: none !important;
+}
+
+.admin-anchor-target {
+  scroll-margin-top: 1.125rem;
+}
+
+.admin-session-meta {
+  display: grid;
+  gap: 0.375rem;
+}
+
+.admin-session-meta strong {
+  display: block;
+  font-size: 0.9375rem;
+}
+
+.admin-page-shell-resizer {
+  display: none;
+}
+
+.admin-page-main > .panel,
+.admin-page-main > .alert,
+.admin-content-scroll > .panel,
+.admin-content-scroll > .alert {
+  position: relative;
+  width: 100%;
+  margin: 0 !important;
+  box-sizing: border-box;
+}
+
+.admin-page-main > .panel,
+.admin-content-scroll > .panel {
+  overflow: hidden;
+  border-radius: 1.25rem;
+  padding: 1.25rem;
+  border-color: rgba(40, 50, 70, 0.16);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(248, 250, 254, 0.96)),
+    #ffffff;
+  box-shadow:
+    0 1.125rem 2.625rem rgba(15, 23, 42, 0.08),
+    0 0.25rem 0.75rem rgba(15, 23, 42, 0.04);
+}
+
+.admin-page-main > .panel::before,
+.admin-content-scroll > .panel::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 0.25rem;
+  background: linear-gradient(90deg, #e30613 0%, rgba(227, 6, 19, 0.12) 68%, transparent 100%);
+}
+
+.admin-page-main > .panel > h2:first-child,
+.admin-page-main > .panel .modal-title,
+.admin-content-scroll > .panel > h2:first-child,
+.admin-content-scroll > .panel .modal-title {
+  margin-top: 0;
+  letter-spacing: -0.02em;
+}
+
+.admin-page-main > .panel > h2:first-child,
+.admin-content-scroll > .panel > h2:first-child {
+  font-size: clamp(1.5rem, 1.8vw, 2rem);
+  line-height: 1.05;
+  margin-bottom: 1rem;
+}
+
+.admin-page-main .hint,
+.admin-page-main .muted {
+  line-height: 1.5;
+}
+
+.admin-page-main .table-wrap {
+  margin-top: 0.875rem;
+  overflow: auto;
+  border: 1px solid rgba(40, 50, 70, 0.12);
+  border-radius: 1rem;
+  background: rgba(255, 255, 255, 0.72);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+
+.admin-page-main .table-wrap table {
+  margin: 0;
+}
+
+.admin-page-main .table-wrap thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  backdrop-filter: blur(0.5rem);
+}
+
+.admin-page-main .panel .panel {
+  border-radius: 1rem;
+  box-shadow: none;
+  background: rgba(245, 247, 251, 0.74);
+}
+
+.admin-page-main .alert {
+  border-radius: 1rem;
+  box-shadow: 0 0.625rem 1.625rem rgba(15, 23, 42, 0.08);
+}
+
+/* Der rechte Inhalts-Frame behaelt eine ruhigere, eigenstaendige Optik. */
+#admin_content_scroll {
+  --text: #222222;
+  --panel: #ffffff;
+  --border: #d7dbe0;
+  --muted: #5a6570;
+  --focus: rgba(227, 6, 19, 0.25);
+  --dlrg-schwarz: #575756;
+  color: var(--text);
+}
+
+#admin_content_scroll .hint,
+#admin_content_scroll .muted,
+#admin_content_scroll label {
+  color: inherit;
+}
+
+#admin_content_scroll .muted,
+#admin_content_scroll .hint {
+  color: var(--muted);
+}
+
+/* @doc-note Die Unterseiten-Bereiche liegen als Grid mit einheitlichem Abstand untereinander. */
+#admin_internal_frame {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--spacing-base);
+  align-content: start;
+  min-width: 0;
+}
+
+#admin_internal_frame > .panel,
+#admin_internal_frame > .alert {
+  position: relative;
+  width: 100%;
+  margin: 0 !important;
+  box-sizing: border-box;
+}
+
+#admin_internal_frame > .panel {
+  overflow: visible;
+  border: 1px solid var(--border);
+  border-radius: 0.625rem;
+  padding: 1.125rem;
+  background: var(--panel);
+  box-shadow: none;
+}
+
+#admin_internal_frame > .panel::before {
+  content: none;
+}
+
+#admin_internal_frame > .panel > h2:first-child,
+#admin_internal_frame > .panel .modal-title {
+  margin-top: 0;
+  letter-spacing: normal;
+}
+
+#admin_internal_frame > .panel > h2:first-child {
+  font-size: 1.5rem;
+  line-height: 1.2;
+  margin-bottom: 0.625rem;
+}
+
+#admin_content_scroll .table-wrap {
+  margin-top: 0.875rem;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--panel);
+  box-shadow: none;
+}
+
+#admin_content_scroll .table-wrap table {
+  margin: 0;
+}
+
+#admin_content_scroll .table-wrap thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  backdrop-filter: none;
+}
+
+#admin_content_scroll .panel .panel {
+  border-radius: 0.625rem;
+  box-shadow: none;
+  background: #f7f8fb;
+}
+
+#admin_content_scroll .alert {
+  border-radius: 0.625rem;
+  box-shadow: none;
+}
+
+body.admin-shell-resizing {
+  cursor: col-resize;
+  user-select: none;
+}
+
+@media (min-width: 1280px) {
+  .admin-page .admin-page-shell {
+    display: grid;
+    grid-template-columns: minmax(var(--admin-sidebar-min), var(--admin-sidebar-width)) 0.875rem minmax(0, 1fr);
+    gap: 1.25rem;
+    align-items: stretch;
+    min-height: 0;
+  }
+
+  .admin-page .admin-page-sidebar {
+    position: relative;
+    top: auto;
+  }
+
+  .admin-page .admin-page-sidebar .admin-shell-panel {
+    position: static;
+    max-height: none;
+    overflow: visible;
+  }
+
+  .admin-page .admin-page-main {
+    min-width: 0;
+  }
+
+  .admin-page-main {
+    gap: 1.125rem;
+  }
+
+  .admin-page-main > .panel {
+    padding: 1.5rem;
+  }
+
+  .admin-content-frame {
+    min-height: 0;
+    max-height: none;
+    height: 100%;
+  }
+
+  .admin-content-scroll {
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding-right: 0.25rem;
+  }
+
+  .admin-content-iframe {
+    min-height: 0;
+    height: 100%;
+  }
+
+  .admin-page-shell-resizer {
+    position: relative;
+    display: block;
+    min-height: 100%;
+    cursor: col-resize;
+    border: 0;
+    padding: 0;
+    background: transparent;
+    touch-action: none;
+  }
+
+  .admin-page-shell-resizer::before {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 0.75rem;
+    bottom: 0.75rem;
+    width: 2px;
+    border-radius: 62.4375rem;
+    transform: translateX(-50%);
+    background: linear-gradient(180deg, rgba(227, 6, 19, 0.18), rgba(40, 50, 70, 0.6), rgba(227, 6, 19, 0.18));
+    transition: background 0.16s ease, box-shadow 0.16s ease;
+  }
+
+  .admin-page-shell-resizer::after {
+    content: '||';
+    position: sticky;
+    top: 4.5rem;
+    left: 50%;
+    display: grid;
+    place-items: center;
+    width: 0.875rem;
+    height: 3.375rem;
+    margin-left: -0.4375rem;
+    border-radius: 62.4375rem;
+    border: 1px solid rgba(40, 50, 70, 0.4);
+    background: rgba(255, 255, 255, 0.9);
+    color: var(--muted);
+    font-size: 0.6875rem;
+    letter-spacing: -1px;
+    box-shadow: 0 0.75rem 1.5rem rgba(7, 10, 18, 0.12);
+    transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+  }
+
+  .admin-page-shell-resizer:hover::before,
+  .admin-page-shell-resizer.is-dragging::before {
+    background: linear-gradient(180deg, rgba(227, 6, 19, 0.4), rgba(227, 6, 19, 0.82), rgba(227, 6, 19, 0.4));
+    box-shadow: 0 0 0 1px rgba(227, 6, 19, 0.08);
+  }
+
+  .admin-page-shell-resizer:hover::after,
+  .admin-page-shell-resizer.is-dragging::after {
+    transform: scale(1.04);
+    border-color: rgba(227, 6, 19, 0.44);
+    background: #ffffff;
+    box-shadow: 0 0.875rem 2rem rgba(227, 6, 19, 0.18);
+    color: #e30613;
+  }
+}
+
+@media (max-width: 1279px) {
+  /* @doc-note Unter 80rem ist die Shell einspaltig; die Sidebar wird per Menue eingeblendet. */
+  .admin-page .admin-page-shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .admin-page .admin-mobile-menu-toggle {
+    display: inline-flex;
+    width: auto;
+    min-width: 3.25rem;
+    min-height: 3.25rem;
+    margin-left: auto;
+    padding-inline: 0.875rem;
+    justify-content: center;
+    gap: 0;
+    border-radius: 1rem;
+  }
+
+  .admin-page .admin-mobile-menu-toggle-copy {
+    display: none;
+  }
+
+  .admin-page .admin-mobile-menu-toggle-icon {
+    font-size: 1.5rem;
+  }
+
+  .admin-page .admin-page-sidebar {
+    display: none;
+  }
+
+  .admin-page .admin-page-shell.is-mobile-menu-open .admin-page-sidebar {
+    display: block;
+  }
+
+  .admin-page .admin-page-shell.is-mobile-menu-open .admin-page-sidebar .admin-shell-panel {
+    margin-bottom: 0 !important;
+  }
+
+  .admin-page .admin-page-shell.is-mobile-menu-open .admin-mobile-menu-toggle {
+    border-color: rgba(227, 6, 19, 0.32);
+    box-shadow: 0 0 0 0.25rem rgba(227, 6, 19, 0.08);
+  }
+
+  .admin-page .admin-page-sidebar-mobile-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding-bottom: 0.875rem;
+    margin-bottom: 0.875rem;
+    border-bottom: 1px solid rgba(40, 50, 70, 0.16);
+  }
+
+  .admin-page .admin-page-sidebar-mobile-copy {
+    min-width: 0;
+    display: grid;
+    gap: 0.25rem;
+  }
+
+  .admin-page .admin-page-sidebar-mobile-title {
+    margin: 0;
+    font-size: 1.125rem;
+    line-height: 1.2;
+  }
+
+  .admin-page .admin-page-sidebar-mobile-close {
+    flex: 0 0 auto;
+  }
+}
+
+@media (max-width: 1279px) {
+  .admin-page .container {
+    width: min(100%, calc(100vw - 1rem)) !important;
+    padding-inline: 0;
+  }
+
+  .admin-page-main {
+    gap: 0.875rem;
+  }
+
+  .admin-shell-panel {
+    padding: 1.125rem;
+  }
+
+  .admin-page-shell-resizer {
+    display: none !important;
+  }
+}
+
+html[data-theme="dark"] .admin-shell-panel {
+  background:
+    linear-gradient(180deg, rgba(227, 6, 19, 0.08) 0%, rgba(227, 6, 19, 0) 13.75rem),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.02), rgba(255, 255, 255, 0)),
+    #141a24;
+  box-shadow: 0 1.625rem 3.375rem rgba(0, 0, 0, 0.3);
+}
+
+html[data-theme="dark"] .admin-shell-intro {
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+
+html[data-theme="dark"] .admin-side-group {
+  border-color: rgba(255, 255, 255, 0.08);
+  background: rgba(11, 13, 16, 0.24);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+}
+
+html[data-theme="dark"] .admin-side-subgroup + .admin-side-subgroup {
+  border-top-color: rgba(255, 255, 255, 0.08);
+}
+
+html[data-theme="dark"] .admin-anchor-btn.is-active-anchor {
+  border-color: rgba(255, 237, 0, 0.24);
+  color: #ffed00;
+  background: rgba(255, 237, 0, 0.08);
+}
+
+html[data-theme="dark"] .admin-page {
+  background:
+    radial-gradient(circle at top center, rgba(227, 6, 19, 0.12), transparent 42%),
+    linear-gradient(180deg, #0b0d10 0%, #0f141d 100%);
+}
+
+html[data-theme="dark"] .admin-page-main > .panel,
+html[data-theme="dark"] .admin-content-scroll > .panel {
+  border-color: rgba(255, 255, 255, 0.06);
+  background:
+    linear-gradient(180deg, rgba(20, 26, 36, 0.98), rgba(17, 22, 31, 0.98)),
+    #141a24;
+  box-shadow:
+    0 1.5rem 3rem rgba(0, 0, 0, 0.28),
+    0 0.25rem 1rem rgba(0, 0, 0, 0.2);
+}
+
+html[data-theme="dark"] .admin-page-main .table-wrap {
+  border-color: rgba(255, 255, 255, 0.08);
+  background: rgba(11, 13, 16, 0.34);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+}
+
+html[data-theme="dark"] .admin-page-main .panel .panel {
+  background: rgba(11, 13, 16, 0.28);
+}
+
+html[data-theme="dark"] .admin-page-main .alert {
+  box-shadow: 0 1rem 2rem rgba(0, 0, 0, 0.22);
+}
+
+html[data-theme="dark"] #admin_content_scroll {
+  --text: #e6e9ef;
+  --panel: #141a24;
+  --border: rgba(255, 255, 255, 0.08);
+  --muted: #a9b3c3;
+  --focus: rgba(255, 237, 0, 0.18);
+  --dlrg-schwarz: #2f3845;
+  color: var(--text);
+}
+
+html[data-theme="dark"] #admin_internal_frame > .panel,
+html[data-theme="dark"] #admin_internal_frame > .alert,
+html[data-theme="dark"] #admin_content_scroll .modal-panel {
+  color: var(--text);
+  border-color: var(--border);
+  background: #141a24;
+  box-shadow: none;
+}
+
+html[data-theme="dark"] #admin_content_scroll input[type="text"],
+html[data-theme="dark"] #admin_content_scroll input[type="password"],
+html[data-theme="dark"] #admin_content_scroll input[type="number"],
+html[data-theme="dark"] #admin_content_scroll input[type="datetime-local"],
+html[data-theme="dark"] #admin_content_scroll input[type="email"],
+html[data-theme="dark"] #admin_content_scroll select {
+  background: #0f131a;
+  color: var(--text);
+  border-color: var(--border);
+}
+
+html[data-theme="dark"] #admin_content_scroll .table-wrap {
+  border-color: var(--border);
+  background: rgba(11, 13, 16, 0.34);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+}
+
+html[data-theme="dark"] #admin_content_scroll .panel .panel {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+html[data-theme="dark"] #admin_content_scroll tr:nth-child(even) td {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+html[data-theme="dark"] #admin_content_scroll .participant-actions-cell {
+  background: linear-gradient(180deg, #141a24 0%, #111720 100%);
+  border-left-color: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.04), -0.5rem 0 0.875rem rgba(0, 0, 0, 0.18);
+}
+
+html[data-theme="dark"] #admin_content_scroll tr:nth-child(even) .participant-actions-cell {
+  background: linear-gradient(180deg, #18212d 0%, #121a24 100%);
+}
+
+html[data-theme="dark"] #admin_content_scroll .participant-actions-wrap .btn.btn-secondary {
+  background: #243447;
+  border-color: rgba(255, 255, 255, 0.08);
+  color: #e6e9ef;
+}
+
+html[data-theme="dark"] #admin_content_scroll .participant-actions-wrap .btn.btn-secondary:hover {
+  background: #2d4157;
+}
+
+html[data-theme="dark"] #admin_content_scroll .users-action-btn.btn.btn-secondary {
+  background: #243447;
+  border-color: rgba(255, 255, 255, 0.08);
+  color: #e6e9ef;
+}
+
+html[data-theme="dark"] #admin_content_scroll .users-action-btn.btn.btn-secondary:hover {
+  background: #2d4157;
+}
+
+html[data-theme="dark"] #admin_content_scroll .participant-paid-action.btn.btn-secondary,
+html[data-theme="dark"] #admin_content_scroll .participant-paid-status {
+  background: #243447;
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+html[data-theme="dark"] #admin_content_scroll .participant-paid-action.btn.btn-secondary:hover {
+  background: #2d4157;
+}
+
+html[data-theme="dark"] .admin-content-iframe {
+  border-color: rgba(255, 255, 255, 0.08);
+  background: #141a24;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+}
+
+html[data-theme="dark"] .admin-side-block + .admin-side-block {
+  border-top-color: rgba(255, 255, 255, 0.08);
+}
+
+html[data-theme="dark"] .admin-page-shell-resizer::after {
+  border-color: rgba(255, 255, 255, 0.1);
+  background: #141a24;
+  color: var(--text);
+}
+
+.participant-paid-head,
+.participant-paid-cell {
+  width: 6.75rem;
+  min-width: 6.75rem;
+  text-align: center;
+}
+
+.participant-paid-cell {
+  vertical-align: middle;
+}
+
+.participant-paid-action {
+  display: inline-flex;
+  width: 3rem;
+  min-width: 3rem;
+  height: 2.5rem;
+  padding: 0;
+  justify-content: center;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.participant-paid-status {
+  display: inline-flex;
+  width: 3rem;
+  min-width: 3rem;
+  height: 2.5rem;
+  padding: 0;
+  justify-content: center;
+  align-items: center;
+  border: 1px solid rgba(40, 50, 70, 0.14);
+  border-radius: 0.625rem;
+  background: #eef2f7;
+  box-sizing: border-box;
+}
+
+.participant-paid-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.125rem;
+  line-height: 1;
+  font-weight: 700;
+}
+
+.participant-paid-icon.is-paid {
+  color: #1c9b51;
+}
+
+.participant-paid-icon.is-unpaid {
+  color: #d62d45;
+}
+
+.participant-actions-head,
+.participant-actions-cell {
+  width: 8.25rem;
+  min-width: 8.25rem;
+  text-align: center;
+}
+
+.participant-actions-head {
+  background: #ff1a12;
+  color: #ffffff;
+  box-shadow: none;
+}
+
+.participant-actions-cell {
+  vertical-align: middle;
+}
+
+.participant-actions-wrap {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(3rem, 1fr);
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.participant-actions-wrap .btn {
+  min-width: 3rem;
+  width: 3rem;
+  height: 2.5rem;
+  padding: 0;
+  justify-content: center;
+  align-items: center;
+}
+
+.participant-action-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.125rem;
+  line-height: 1;
+}
+
+.users-table td {
+  vertical-align: middle;
+}
+
+.users-col-id {
+  width: 5.25rem;
+}
+
+.users-col-name {
+  width: 13.75rem;
+}
+
+.users-col-role,
+.users-col-password {
+  width: 16.25rem;
+}
+
+.users-col-delete {
+  width: 10rem;
+}
+
+.users-inline-form,
+.users-delete-form {
+  display: grid;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.users-inline-form select,
+.users-inline-form input[type="password"],
+.users-delete-form .btn {
+  width: 100%;
+}
+
+.users-action-btn {
+  width: 100%;
+  min-height: 2.5rem;
+  justify-content: center;
+  gap: 0.5rem;
+  white-space: nowrap;
+}
+
+.users-action-btn .participant-action-icon {
+  font-size: 1rem;
+}
+
+.users-create-action {
+  justify-content: center;
+}
+
+@media (max-width: 700px) {
+  .admin-shell-top {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .admin-session-info,
+  .admin-session-actions {
+    width: 100%;
+  }
+
+  .admin-session-info {
+    display: block;
+  }
+
+  .admin-session-actions {
+    margin-left: 0;
+    justify-content: stretch;
+  }
+
+  .admin-session-actions > * {
+    flex: 1 1 auto;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .admin-session-actions > form {
+    display: flex;
+    margin: 0;
+  }
+
+  .admin-session-actions > form > .btn {
+    width: 100%;
+  }
+}
+
+/* @doc-section admin-layout-natural-flow */
+/* @doc-purpose Stellt den Admin-Bereich auf natuerlichen Seitenfluss um: Alle Bereiche
+ * wachsen mit ihrem Inhalt und sind per Seiten-Scroll vollstaendig sichtbar, statt in
+ * einem festen Viewport-Rahmen beschnitten zu werden. Logo und Ueberschrift bilden einen
+ * gemeinsamen Kopfbereich, der beim Scrollen mit der Seite verschwindet. */
+/* @doc-ui-flow admin-layout-natural-flow */
+/* @doc-ui-step 1 Logo und Ueberschrift liegen zusammen im Kopfbereich ohne sticky Verhalten. */
+/* @doc-ui-step 2 Navigation und Inhalte wachsen mit ihrer Hoehe, die Seite scrollt normal. */
+/* @doc-ui-result Kein Abschnitt wird mehr durch einen festen Viewport-Rahmen abgeschnitten. */
+body.admin-page {
+  /* @doc-note Zentrale Breite des Logos im Kopfbereich; fuer ein groesseres Logo hier erhoehen. */
+  --admin-logo-strip-width: 24rem;
+  height: auto;
+  min-height: 100vh;
+  min-height: 100dvh;
+  overflow: visible;
+}
+
+body.admin-page > .page {
+  height: auto;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+body.admin-page > .page > .container {
+  overflow: visible;
+}
+
+/* @doc-note Gemeinsamer Kopfbereich aus Logo und Ueberschrift; das Logo skaliert ueber die zentrale Breitenvariable. */
+body.admin-page .reg-header {
+  padding: 0.625rem 0.75rem 0.875rem;
+}
+
+body.admin-page .reg-header .reg-logo {
+  width: auto;
+  min-width: 0;
+  max-width: var(--admin-logo-strip-width);
+  margin: 0 auto 0.625rem;
+}
+
+body.admin-page .page-shell.admin-page-shell {
+  flex: 0 0 auto;
+  min-height: 0;
+}
+
+body.admin-page .admin-page-sidebar {
+  position: static;
+  top: auto;
+  min-height: 0;
+  max-height: none;
+  overflow: visible;
+  align-self: start;
+}
+
+body.admin-page .admin-page-main {
+  grid-template-rows: auto;
+  min-height: 0;
+  overflow: visible;
+}
+
+body.admin-page .admin-content-frame {
+  min-height: 0;
+  max-height: none;
+  height: auto;
+}
+
+body.admin-page .admin-content-scroll {
+  overflow: visible;
+}
+
+body.admin-page .admin-content-iframe {
+  min-height: 45rem;
+  height: auto;
+}
+
+/* @doc-section admin-view-mode-override */
+/* @doc-purpose Setzt eine manuelle Anzeigewahl aus app.js gegen die reine Viewport-Breite durch.
+ * So bleibt die linke Navigationsspalte auch auf schmalen Laptops erreichbar bzw. erscheint auf
+ * breiten Bildschirmen als Mobilmenue. Die Automatik bleibt von diesen Regeln unberuehrt. */
+/* @doc-ui-flow admin-view-mode-override */
+/* @doc-ui-step 1 data-view-mode am html-Element traegt die manuelle Wahl (auto, desktop oder mobile). */
+/* @doc-ui-step 2 Erzwungenes Desktop zeigt die Sidebar als feste Spalte samt Resizer. */
+/* @doc-ui-step 3 Erzwungenes Mobil zeigt den Umschaltknopf und blendet die Sidebar ein. */
+/* @doc-ui-result Die Admin-Navigation ist in beiden Modi jederzeit vollstaendig bedienbar. */
+html[data-view-mode="desktop"] .admin-page .admin-page-shell {
+  grid-template-columns: minmax(var(--admin-sidebar-min), var(--admin-sidebar-width)) 0.875rem minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: stretch;
+}
+
+html[data-view-mode="desktop"] .admin-page .admin-page-sidebar {
+  display: block;
+  position: relative;
+  top: auto;
+}
+
+html[data-view-mode="desktop"] .admin-page .admin-page-sidebar .admin-shell-panel {
+  position: static;
+  max-height: none;
+  overflow: visible;
+}
+
+html[data-view-mode="desktop"] .admin-page .admin-mobile-menu-toggle,
+html[data-view-mode="desktop"] .admin-page .admin-page-sidebar-mobile-head {
+  display: none;
+}
+
+html[data-view-mode="desktop"] .admin-page .admin-page-shell-resizer {
+  display: block !important;
+}
+
+html[data-view-mode="mobile"] .admin-page .admin-page-shell {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+html[data-view-mode="mobile"] .admin-page .admin-page-sidebar {
+  display: none;
+}
+
+html[data-view-mode="mobile"] .admin-page .admin-page-shell.is-mobile-menu-open .admin-page-sidebar {
+  display: block;
+}
+
+html[data-view-mode="mobile"] .admin-page .admin-mobile-menu-toggle {
+  display: inline-flex;
+  margin-left: auto;
+  margin-bottom: 0.875rem;
+}
+
+html[data-view-mode="mobile"] .admin-page .admin-page-shell-resizer {
+  display: none !important;
+}
+
+html[data-view-mode="mobile"] .admin-page .admin-page-sidebar-mobile-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-bottom: 0.875rem;
+  margin-bottom: 0.875rem;
+  border-bottom: 1px solid rgba(40, 50, 70, 0.16);
+}
+
+/* @doc-section admin-sidebar-collapse */
+/* @doc-purpose Klappt die Navigationsspalte auf Wunsch ein, damit der Inhaltsbereich die volle Breite nutzt.
+ * Der Zustand liegt als Klasse am html-Element; die Sichtbarkeitsregeln gelten bewusst nur fuer die
+ * Desktop-Shell, damit die Mobilansicht (Menue) unveraendert bleibt. */
+/* @doc-ui-flow admin-sidebar-collapse */
+/* @doc-ui-step 1 In der Desktop-Shell zeigt der Kopf der Navigation einen Einklappen-Knopf. */
+/* @doc-ui-step 2 Nach dem Einklappen verschwinden Sidebar und Resizer; links erscheint ein schmaler Einblenden-Tab. */
+/* @doc-ui-step 3 Die Wahl bleibt ueber localStorage erhalten und wird bei erzwungener Mobilansicht automatisch ignoriert. */
+/* @doc-ui-result Der Inhaltsbereich kann die komplette Breite einnehmen und die Navigation bleibt jederzeit erreichbar. */
+.admin-sidebar-reopen {
+  position: fixed;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 60;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 1.875rem;
+  height: 5.25rem;
+  padding: 0;
+  border-radius: 0 0.875rem 0.875rem 0;
+  border-left: 0;
+  box-shadow: 0 0.875rem 1.875rem rgba(7, 10, 18, 0.16);
+}
+
+/* Erzwungene Desktop-Ansicht: Einklappen unabhaengig von der Fensterbreite. */
+html[data-view-mode="desktop"] .admin-page .admin-sidebar-collapse-btn {
+  display: inline-flex;
+}
+
+html[data-view-mode="desktop"].admin-sidebar-collapsed .admin-page .admin-page-shell {
+  grid-template-columns: minmax(0, 1fr) !important;
+  gap: 0 !important;
+}
+
+html[data-view-mode="desktop"].admin-sidebar-collapsed .admin-page .admin-page-sidebar,
+html[data-view-mode="desktop"].admin-sidebar-collapsed .admin-page .admin-page-shell-resizer {
+  display: none !important;
+}
+
+html[data-view-mode="desktop"].admin-sidebar-collapsed .admin-page .admin-sidebar-reopen {
+  display: inline-flex;
+}
+
+/* Automatik-Ansicht: Einklappen nur ab der Shell-Breite (80rem), darunter bleibt das Mobilmenue zustaendig. */
+@media (min-width: 1280px) {
+  html[data-view-mode="auto"] .admin-page .admin-sidebar-collapse-btn {
+    display: inline-flex;
+  }
+
+  html[data-view-mode="auto"].admin-sidebar-collapsed .admin-page .admin-page-shell {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 0 !important;
+  }
+
+  html[data-view-mode="auto"].admin-sidebar-collapsed .admin-page .admin-page-sidebar,
+  html[data-view-mode="auto"].admin-sidebar-collapsed .admin-page .admin-page-shell-resizer {
+    display: none !important;
+  }
+
+  html[data-view-mode="auto"].admin-sidebar-collapsed .admin-page .admin-sidebar-reopen {
+    display: inline-flex;
+  }
+}
+
+/* @doc-note ARCH-01: Layout fuer die Startnummer-Schrittsteuerung (ersetzt ehemalige Inline-Styles). */
+.num-step-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.btn-num-step {
+  font-size: 1.5rem;
+  padding: 0;
+  width: 3.125rem;
+  height: 3.125rem;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.num-step-input {
+  text-align: center;
+  font-size: 1.5rem;
+  font-weight: bold;
+  height: 3.125rem;
+  width: 7.5rem;
+  margin: 0;
+}

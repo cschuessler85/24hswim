@@ -1,0 +1,2177 @@
+================================================================================
+FILE: live_app/scripts/migrate.php (1010 Zeilen)
+================================================================================
+   1 | <?php
+   2 | /**
+   3 |  * @doc-file
+   4 |  * @doc-id live_app.scripts.migrate
+   5 |  * @doc-kind migration-module
+   6 |  * @doc-purpose Stellt Tabellen, Spalten, Indizes, Fremdschluessel und Audit-Trigger idempotent her und
+   7 |  *             entkoppelt diese DDL-Arbeit vollstaendig aus dem HTTP-Request-Lifecycle.
+   8 |  * @doc-entry Direkter CLI-Aufruf "php live_app/scripts/migrate.php [--force-triggers]" oder einmalige
+   9 |  *            Einbindung durch live_app/includes/db_connect.php, solange die Marker-Datei fehlt.
+  10 |  * @doc-input PDO-Verbindung zu MySQL/MariaDB sowie optionale Kommandozeilenparameter.
+  11 |  * @doc-output Ergebnisarray mit Status, Marker-Kennzeichnung und Protokolleintraegen, im CLI zusaetzlich Textausgabe.
+  12 |  * @doc-side-effects Legt Datenbankstrukturen und Trigger an, bereinigt Startnummern-Konflikte und schreibt die Marker-Datei.
+  13 |  * @doc-source live_app/setup.sql
+  14 |  * @doc-note live_app/setup.sql bleibt die fachliche Referenz des Schemas. Diese Datei haelt Bestands-
+  15 |  *           installationen idempotent auf demselben Stand und muss inhaltlich mit setup.sql synchron bleiben.
+  16 |  * @doc-note Diese Datei laeuft nur, wenn die Marker-Datei storage/.schema_v5.migrated fehlt oder der
+  17 |  *           CLI-Aufruf dies explizit erzwingt. Damit entfallen Metadata-Locks im normalen Requestpfad.
+  18 |  * @doc-note Audit-Trigger werden nur erzeugt, wenn sie fehlen. Eine Erneuerung bestehender Trigger
+  19 |  *           erfordert den expliziten CLI-Parameter --force-triggers.
+  20 |  * @doc-note Alle Migrationsschritte sind wiederholbar; ein fehlgeschlagener Pflichtschritt verhindert
+  21 |  *           bewusst das Schreiben der Marker-Datei, damit der naechste Aufruf erneut migriert.
+  22 |  */
+  23 | declare(strict_types=1);
+  24 | 
+  25 | if (!defined('APP_ROOT')) {
+  26 |     define('APP_ROOT', dirname(__DIR__));
+  27 | }
+  28 | 
+  29 | // @doc-section storage-and-marker
+  30 | // @doc-purpose Kapselt Pfade, Verzeichnisanlage und die Marker-Datei, die den Migrationszustand dokumentiert.
+  31 | 
+  32 | /**
+  33 |  * @doc-function live_app.scripts.migrate.app_migration_storage_dir
+  34 |  * @doc-purpose Liefert das private Storage-Verzeichnis und legt es bei Bedarf an.
+  35 |  * @doc-return string|null Absoluter Pfad zum Storage-Verzeichnis oder null, wenn es nicht nutzbar ist.
+  36 |  */
+  37 | function app_migration_storage_dir(): ?string
+  38 | {
+  39 |     $dir = APP_ROOT . DIRECTORY_SEPARATOR . 'storage';
+  40 |     if (!is_dir($dir)) {
+  41 |         try {
+  42 |             @mkdir($dir, 0775, true);
+  43 |         } catch (Throwable $e) {
+  44 |             return null;
+  45 |         }
+  46 |     }
+  47 |     return is_dir($dir) && is_writable($dir) ? $dir : null;
+  48 | }
+  49 | 
+  50 | /**
+  51 |  * @doc-function live_app.scripts.migrate.app_migration_marker_path
+  52 |  * @doc-purpose Ermittelt den Pfad der Schema-Marker-Datei, deren Existenz den Abschluss der Migration signalisiert.
+  53 |  * @doc-return string Absoluter Pfad der Marker-Datei.
+  54 |  */
+  55 | function app_migration_marker_path(): string
+  56 | {
+  57 |     return APP_ROOT . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . '.schema_v5.migrated';
+  58 | }
+  59 | 
+  60 | /**
+  61 |  * @doc-function live_app.scripts.migrate.app_migration_acquire_lock
+  62 |  * @doc-purpose Sichert die Erstmigration gegen parallele Aufrufe mittels Advisory File-Lock ab.
+  63 |  * @doc-param float $timeoutSeconds Maximale Wartezeit in Sekunden, bevor der Aufruf aufgibt.
+  64 |  * @doc-return resource|null Offenes Lock-Handle oder null, wenn der Lock nicht innerhalb des Timeouts erworben wurde.
+  65 |  */
+  66 | function app_migration_acquire_lock(float $timeoutSeconds = 5.0)
+  67 | {
+  68 |     $dir = app_migration_storage_dir();
+  69 |     if ($dir === null) {
+  70 |         return null;
+  71 |     }
+  72 | 
+  73 |     $handle = @fopen($dir . DIRECTORY_SEPARATOR . '.schema_v5.lock', 'c');
+  74 |     if (!is_resource($handle)) {
+  75 |         return null;
+  76 |     }
+  77 | 
+  78 |     $deadline = microtime(true) + $timeoutSeconds;
+  79 |     while (true) {
+  80 |         if (@flock($handle, LOCK_EX | LOCK_NB)) {
+  81 |             return $handle;
+  82 |         }
+  83 |         if (microtime(true) >= $deadline) {
+  84 |             @fclose($handle);
+  85 |             return null;
+  86 |         }
+  87 |         usleep(150000);
+  88 |     }
+  89 | }
+  90 | 
+  91 | /**
+  92 |  * @doc-function live_app.scripts.migrate.app_migration_release_lock
+  93 |  * @doc-purpose Gibt einen zuvor erworbenen Advisory File-Lock wieder frei.
+  94 |  * @doc-param resource|null $handle Lock-Handle aus app_migration_acquire_lock().
+  95 |  * @doc-return void
+  96 |  */
+  97 | function app_migration_release_lock($handle): void
+  98 | {
+  99 |     if (is_resource($handle)) {
+ 100 |         @flock($handle, LOCK_UN);
+ 101 |         @fclose($handle);
+ 102 |     }
+ 103 | }
+ 104 | 
+ 105 | /**
+ 106 |  * @doc-function live_app.scripts.migrate.app_migration_write_marker
+ 107 |  * @doc-purpose Schreibt die Marker-Datei, damit nachfolgende Requests keine DDL-Pruefungen mehr ausfuehren.
+ 108 |  * @doc-param string $source Kennzeichnung des ausloesenden Kontexts, u. a. "web" oder "cli".
+ 109 |  * @doc-return bool True bei erfolgreichem Schreiben.
+ 110 |  */
+ 111 | function app_migration_write_marker(string $source = 'runtime'): bool
+ 112 | {
+ 113 |     $dir = app_migration_storage_dir();
+ 114 |     if ($dir === null) {
+ 115 |         return false;
+ 116 |     }
+ 117 | 
+ 118 |     $payload = "schema=v5\n"
+ 119 |         . 'migrated_at=' . date('c') . "\n"
+ 120 |         . 'source=' . $source . "\n";
+ 121 | 
+ 122 |     return @file_put_contents($dir . DIRECTORY_SEPARATOR . '.schema_v5.migrated', $payload) !== false;
+ 123 | }
+ 124 | 
+ 125 | // @doc-section schema-introspection
+ 126 | // @doc-purpose Bietet schlanke Metadatenabfragen, die ausschliesslich im Migrationslauf verwendet werden.
+ 127 | 
+ 128 | /**
+ 129 |  * @doc-function live_app.scripts.migrate.app_migration_table_exists
+ 130 |  * @doc-purpose Prueft, ob eine Tabelle in der aktuellen Datenbank existiert.
+ 131 |  * @doc-param PDO $pdo Aktive Datenbankverbindung.
+ 132 |  * @doc-param string $table Tabellenname.
+ 133 |  * @doc-return bool True, wenn die Tabelle existiert.
+ 134 |  */
+ 135 | function app_migration_table_exists(PDO $pdo, string $table): bool
+ 136 | {
+ 137 |     try {
+ 138 |         $stmt = $pdo->prepare('SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? LIMIT 1');
+ 139 |         $stmt->execute([$table]);
+ 140 |         return (int)$stmt->fetchColumn() === 1;
+ 141 |     } catch (Throwable $e) {
+ 142 |         return false;
+ 143 |     }
+ 144 | }
+ 145 | 
+ 146 | /**
+ 147 |  * @doc-function live_app.scripts.migrate.app_migration_column_exists
+ 148 |  * @doc-purpose Prueft, ob eine Spalte in einer Tabelle existiert.
+ 149 |  * @doc-param PDO $pdo Aktive Datenbankverbindung.
+ 150 |  * @doc-param string $table Tabellenname.
+ 151 |  * @doc-param string $column Spaltenname.
+ 152 |  * @doc-return bool True, wenn die Spalte existiert.
+ 153 |  */
+ 154 | function app_migration_column_exists(PDO $pdo, string $table, string $column): bool
+ 155 | {
+ 156 |     try {
+ 157 |         $stmt = $pdo->prepare('SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ? LIMIT 1');
+ 158 |         $stmt->execute([$table, $column]);
+ 159 |         return (int)$stmt->fetchColumn() === 1;
+ 160 |     } catch (Throwable $e) {
+ 161 |         return false;
+ 162 |     }
+ 163 | }
+ 164 | 
+ 165 | /**
+ 166 |  * @doc-function live_app.scripts.migrate.app_migration_index_exists
+ 167 |  * @doc-purpose Prueft, ob ein Index oder Unique-Key in einer Tabelle existiert.
+ 168 |  * @doc-param PDO $pdo Aktive Datenbankverbindung.
+ 169 |  * @doc-param string $table Tabellenname.
+ 170 |  * @doc-param string $index Indexname.
+ 171 |  * @doc-return bool True, wenn der Index existiert.
+ 172 |  */
+ 173 | function app_migration_index_exists(PDO $pdo, string $table, string $index): bool
+ 174 | {
+ 175 |     try {
+ 176 |         $stmt = $pdo->prepare('SELECT 1 FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ? LIMIT 1');
+ 177 |         $stmt->execute([$table, $index]);
+ 178 |         return (int)$stmt->fetchColumn() === 1;
+ 179 |     } catch (Throwable $e) {
+ 180 |         return false;
+ 181 |     }
+ 182 | }
+ 183 | 
+ 184 | /**
+ 185 |  * @doc-function live_app.scripts.migrate.app_migration_trigger_exists
+ 186 |  * @doc-purpose Prueft, ob ein Trigger in der aktuellen Datenbank existiert.
+ 187 |  * @doc-param PDO $pdo Aktive Datenbankverbindung.
+ 188 |  * @doc-param string $trigger Triggername.
+ 189 |  * @doc-return bool True, wenn der Trigger existiert.
+ 190 |  */
+ 191 | function app_migration_trigger_exists(PDO $pdo, string $trigger): bool
+ 192 | {
+ 193 |     try {
+ 194 |         $stmt = $pdo->prepare('SELECT 1 FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = DATABASE() AND TRIGGER_NAME = ? LIMIT 1');
+ 195 |         $stmt->execute([$trigger]);
+ 196 |         return (int)$stmt->fetchColumn() === 1;
+ 197 |     } catch (Throwable $e) {
+ 198 |         return false;
+ 199 |     }
+ 200 | }
+ 201 | 
+ 202 | /**
+ 203 |  * @doc-function live_app.scripts.migrate.app_migration_exec
+ 204 |  * @doc-purpose Fuehrt einen DDL-Schritt aus und protokolliert Erfolg oder Ueberspringen.
+ 205 |  * @doc-param PDO $pdo Aktive Datenbankverbindung.
+ 206 |  * @doc-param string $sql Auszufuehrendes SQL-Statement.
+ 207 |  * @doc-param array $log Protokollpuffer, wird per Referenz ergaenzt.
+ 208 |  * @doc-param string $label Sprechende Bezeichnung des Schritts.
+ 209 |  * @doc-param bool $optional True, wenn Fehler toleriert und nur protokolliert werden sollen.
+ 210 |  * @doc-return bool True, wenn das Statement erfolgreich ausgefuehrt wurde.
+ 211 |  * @doc-throws PDOException Wenn $optional false ist und das Statement fehlschlaegt.
+ 212 |  */
+ 213 | function app_migration_exec(PDO $pdo, string $sql, array &$log, string $label, bool $optional = true): bool
+ 214 | {
+ 215 |     try {
+ 216 |         $pdo->exec($sql);
+ 217 |         $log[] = '[ok] ' . $label;
+ 218 |         return true;
+ 219 |     } catch (Throwable $e) {
+ 220 |         if (!$optional) {
+ 221 |             throw $e;
+ 222 |         }
+ 223 |         $log[] = '[skip] ' . $label . ' (' . $e->getMessage() . ')';
+ 224 |         return false;
+ 225 |     }
+ 226 | }
+ 227 | 
+ 228 | // @doc-section table-catalog
+ 229 | // @doc-purpose Definiert die Mengen der zu erstellenden Basistabellen in abhaengigkeitsfreier Reihenfolge.
+ 230 | 
+ 231 | /**
+ 232 |  * @doc-function live_app.scripts.migrate.app_migration_table_statements
+ 233 |  * @doc-purpose Liefert die CREATE-Statements der Basistabellen in FK-tauglicher Reihenfolge.
+ 234 |  * @doc-return array<string,string> Abbildung Tabellenname auf CREATE TABLE IF NOT EXISTS-Statement.
+ 235 |  * @doc-note Die Kerntabelle teilnehmer wird hier bewusst nicht angelegt: Sie ist Voraussetzung aus
+ 236 |  *           setup.sql. startnummern und bahn_ereignisse verweisen per Fremdschluessel darauf und
+ 237 |  *           schlagen ohne teilnehmer fehl. app_migration_ensure_tables() fuehrt diese Statements
+ 238 |  *           verpflichtend aus, sodass ein Frischstart ohne setup.sql hart abbricht. Der Migrationspfad
+ 239 |  *           richtet sich damit an Bestandsinstallationen, in denen teilnehmer bereits existiert.
+ 240 |  */
+ 241 | function app_migration_table_statements(): array
+ 242 | {
+ 243 |     return [
+ 244 |         'teams' => "
+ 245 |             CREATE TABLE IF NOT EXISTS teams (
+ 246 |                 id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ 247 |                 name VARCHAR(150) NOT NULL,
+ 248 |                 created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ 249 |                 UNIQUE KEY uniq_team_name (name)
+ 250 |             ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+ 251 |         ",
+ 252 |         'startnummern' => "
+ 253 |             CREATE TABLE IF NOT EXISTS startnummern (
+ 254 |                 nummer INT PRIMARY KEY,
+ 255 |                 status ENUM('frei', 'reserviert', 'vergeben') NOT NULL DEFAULT 'frei',
+ 256 |                 reserviert_fuer VARCHAR(150) DEFAULT NULL,
+ 257 |                 team_id INT DEFAULT NULL,
+ 258 |                 teilnehmer_id INT DEFAULT NULL,
+ 259 |                 KEY idx_status (status),
+ 260 |                 KEY idx_team_id (team_id),
+ 261 |                 KEY idx_teilnehmer_id (teilnehmer_id),
+ 262 |                 FOREIGN KEY (teilnehmer_id) REFERENCES teilnehmer(id) ON DELETE SET NULL
+ 263 |             ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+ 264 |         ",
+ 265 |         'lc_bindung' => "
+ 266 |             CREATE TABLE IF NOT EXISTS lc_bindung (
+ 267 |                 nummer INT NOT NULL PRIMARY KEY,
+ 268 |                 teilnehmer_id INT NOT NULL,
+ 269 |                 zeitpunkt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+ 270 |                 letzte_action_id INT NOT NULL DEFAULT 0
+ 271 |             ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+ 272 |         ",
+ 273 |         'bahn_ereignisse' => "
+ 274 |             CREATE TABLE IF NOT EXISTS bahn_ereignisse (
+ 275 |                 id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ 276 |                 teilnehmer_id INT NOT NULL,
+ 277 |                 nummer INT NOT NULL,
+ 278 |                 zeitstempel DATETIME NOT NULL,
+ 279 |                 bahnen INT NOT NULL,
+ 280 |                 quelle_action_id INT NOT NULL,
+ 281 |                 created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ 282 |                 UNIQUE KEY uniq_bahn_ereignisse_quelle (quelle_action_id),
+ 283 |                 KEY idx_bahn_ereignisse_teilnehmer_zeit (teilnehmer_id, zeitstempel),
+ 284 |                 KEY idx_bahn_ereignisse_nummer (nummer),
+ 285 |                 CONSTRAINT fk_bahn_ereignisse_teilnehmer FOREIGN KEY (teilnehmer_id) REFERENCES teilnehmer(id) ON DELETE CASCADE
+ 286 |             ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+ 287 |         ",
+ 288 |         'users' => "
+ 289 |             CREATE TABLE IF NOT EXISTS users (
+ 290 |                 id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ 291 |                 username VARCHAR(60) NOT NULL,
+ 292 |                 password_hash VARCHAR(255) NOT NULL,
+ 293 |                 role ENUM('admin','cashier','orga','viewer') NOT NULL DEFAULT 'viewer',
+ 294 |                 created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ 295 |                 UNIQUE KEY uniq_username (username)
+ 296 |             ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+ 297 |         ",
+ 298 |         'lane_timeframes' => "
+ 299 |             CREATE TABLE IF NOT EXISTS lane_timeframes (
+ 300 |                 id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ 301 |                 name VARCHAR(100) NOT NULL,
+ 302 |                 start_at DATETIME NOT NULL,
+ 303 |                 end_at DATETIME NOT NULL,
+ 304 |                 active TINYINT(1) NOT NULL DEFAULT 1,
+ 305 |                 sort_order INT NOT NULL DEFAULT 0,
+ 306 |                 created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ 307 |                 updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+ 308 |                 KEY idx_lane_timeframes_active_sort (active, sort_order, start_at, end_at),
+ 309 |                 KEY idx_lane_timeframes_start_end (start_at, end_at)
+ 310 |             ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+ 311 |         ",
+ 312 |         'audit_log' => "
+ 313 |             CREATE TABLE IF NOT EXISTS audit_log (
+ 314 |                 id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ 315 |                 occurred_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ 316 |                 table_name VARCHAR(64) NOT NULL,
+ 317 |                 action ENUM('INSERT','UPDATE','DELETE') NOT NULL,
+ 318 |                 row_pk VARCHAR(128) NOT NULL,
+ 319 |                 user_id INT NULL,
+ 320 |                 username VARCHAR(60) NULL,
+ 321 |                 role VARCHAR(20) NULL,
+ 322 |                 old_data LONGTEXT NULL,
+ 323 |                 new_data LONGTEXT NULL,
+ 324 |                 KEY idx_audit_table_time (table_name, occurred_at),
+ 325 |                 KEY idx_audit_user_time (user_id, occurred_at)
+ 326 |             ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+ 327 |         ",
+ 328 |         'access_tokens' => "
+ 329 |             CREATE TABLE IF NOT EXISTS access_tokens (
+ 330 |                 id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ 331 |                 token_hash CHAR(64) NOT NULL,
+ 332 |                 description VARCHAR(200) NOT NULL,
+ 333 |                 created_by INT NOT NULL,
+ 334 |                 created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ 335 |                 expires_at DATETIME NULL,
+ 336 |                 last_used_at DATETIME NULL,
+ 337 |                 revoked TINYINT(1) NOT NULL DEFAULT 0,
+ 338 |                 UNIQUE KEY uniq_token_hash (token_hash),
+ 339 |                 KEY idx_access_tokens_created_by (created_by),
+ 340 |                 CONSTRAINT fk_access_tokens_created_by FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE CASCADE
+ 341 |             ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+ 342 |         ",
+ 343 |         'webauthn_credentials' => "
+ 344 |             CREATE TABLE IF NOT EXISTS webauthn_credentials (
+ 345 |                 id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ 346 |                 user_id INT NOT NULL,
+ 347 |                 credential_id VARCHAR(512) NOT NULL,
+ 348 |                 public_key TEXT NOT NULL,
+ 349 |                 name VARCHAR(100) NOT NULL DEFAULT '',
+ 350 |                 sign_count INT UNSIGNED NOT NULL DEFAULT 0,
+ 351 |                 created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ 352 |                 last_used_at DATETIME NULL,
+ 353 |                 UNIQUE KEY uniq_credential_id (credential_id),
+ 354 |                 KEY idx_webauthn_user_id (user_id),
+ 355 |                 CONSTRAINT fk_webauthn_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+ 356 |             ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+ 357 |         ",
+ 358 |     ];
+ 359 | }
+ 360 | 
+ 361 | /**
+ 362 |  * @doc-function live_app.scripts.migrate.app_migration_ensure_tables
+ 363 |  * @doc-purpose Erstellt alle fehlenden Basistabellen inklusive access_tokens und webauthn_credentials.
+ 364 |  * @doc-param PDO $pdo Aktive Datenbankverbindung.
+ 365 |  * @doc-param array $log Protokollpuffer, wird per Referenz ergaenzt.
+ 366 |  * @doc-return void
+ 367 |  * @doc-throws PDOException Wenn eine Pflichttabelle nicht angelegt werden kann.
+ 368 |  */
+ 369 | function app_migration_ensure_tables(PDO $pdo, array &$log): void
+ 370 | {
+ 371 |     foreach (app_migration_table_statements() as $table => $sql) {
+ 372 |         app_migration_exec($pdo, $sql, $log, 'Tabelle ' . $table, false);
+ 373 |     }
+ 374 | }
+ 375 | 
+ 376 | // @doc-section column-and-index-migration
+ 377 | // @doc-purpose Bringt Bestandsinstallationen auf den Spalten- und Indexstand des Referenzschemas.
+ 378 | 
+ 379 | /**
+ 380 |  * @doc-function live_app.scripts.migrate.app_migration_ensure_columns
+ 381 |  * @doc-purpose Ergaenzt fehlende Spalten und Indizes in teilnehmer, startnummern, lc_bindung, lane_timeframes und webauthn_credentials.
+ 382 |  * @doc-param PDO $pdo Aktive Datenbankverbindung.
+ 383 |  * @doc-param array $log Protokollpuffer, wird per Referenz ergaenzt.
+ 384 |  * @doc-return void
+ 385 |  */
+ 386 | function app_migration_ensure_columns(PDO $pdo, array &$log): void
+ 387 | {
+ 388 |     if (app_migration_table_exists($pdo, 'teilnehmer')
+ 389 |         && !app_migration_column_exists($pdo, 'teilnehmer', 'startnummer')) {
+ 390 |         app_migration_exec($pdo, 'ALTER TABLE teilnehmer ADD COLUMN startnummer INT DEFAULT NULL', $log, 'Spalte teilnehmer.startnummer');
+ 391 |     }
+ 392 | 
+ 393 |     if (app_migration_table_exists($pdo, 'teilnehmer')
+ 394 |         && !app_migration_column_exists($pdo, 'teilnehmer', 'team_id')) {
+ 395 |         app_migration_exec($pdo, 'ALTER TABLE teilnehmer ADD COLUMN team_id INT DEFAULT NULL', $log, 'Spalte teilnehmer.team_id');
+ 396 |     }
+ 397 | 
+ 398 |     if (app_migration_table_exists($pdo, 'teilnehmer')
+ 399 |         && !app_migration_column_exists($pdo, 'teilnehmer', 'geschwommene_bahnen')) {
+ 400 |         app_migration_exec($pdo, 'ALTER TABLE teilnehmer ADD COLUMN geschwommene_bahnen INT NOT NULL DEFAULT 0', $log, 'Spalte teilnehmer.geschwommene_bahnen');
+ 401 |     }
+ 402 | 
+ 403 |     if (app_migration_table_exists($pdo, 'teilnehmer')
+ 404 |         && !app_migration_index_exists($pdo, 'teilnehmer', 'idx_teilnehmer_team_id')) {
+ 405 |         app_migration_exec($pdo, 'ALTER TABLE teilnehmer ADD INDEX idx_teilnehmer_team_id (team_id)', $log, 'Index idx_teilnehmer_team_id');
+ 406 |     }
+ 407 | 
+ 408 |     // @doc-note ARCH-06: Indizes fuer Namenssuche und Registrierungsdatum nachruesten (Performance 24h-Betrieb).
+ 409 |     if (app_migration_table_exists($pdo, 'teilnehmer')
+ 410 |         && !app_migration_index_exists($pdo, 'teilnehmer', 'idx_teilnehmer_name')) {
+ 411 |         app_migration_exec($pdo, 'ALTER TABLE teilnehmer ADD INDEX idx_teilnehmer_name (vorname, nachname)', $log, 'Index idx_teilnehmer_name');
+ 412 |     }
+ 413 | 
+ 414 |     if (app_migration_table_exists($pdo, 'teilnehmer')
+ 415 |         && !app_migration_index_exists($pdo, 'teilnehmer', 'idx_teilnehmer_registriert_am')) {
+ 416 |         app_migration_exec($pdo, 'ALTER TABLE teilnehmer ADD INDEX idx_teilnehmer_registriert_am (registriert_am)', $log, 'Index idx_teilnehmer_registriert_am');
+ 417 |     }
+ 418 | 
+ 419 |     // @doc-note ARCH-06: Index fuer Rollenabfragen auf users nachruesten.
+ 420 |     if (app_migration_table_exists($pdo, 'users')
+ 421 |         && !app_migration_index_exists($pdo, 'users', 'idx_users_role')) {
+ 422 |         app_migration_exec($pdo, 'ALTER TABLE users ADD INDEX idx_users_role (role)', $log, 'Index idx_users_role');
+ 423 |     }
+ 424 | 
+ 425 |     if (app_migration_table_exists($pdo, 'startnummern')
+ 426 |         && !app_migration_column_exists($pdo, 'startnummern', 'team_id')) {
+ 427 |         app_migration_exec($pdo, 'ALTER TABLE startnummern ADD COLUMN team_id INT DEFAULT NULL', $log, 'Spalte startnummern.team_id');
+ 428 |     }
+ 429 | 
+ 430 |     if (app_migration_table_exists($pdo, 'startnummern')
+ 431 |         && !app_migration_index_exists($pdo, 'startnummern', 'idx_team_id')) {
+ 432 |         app_migration_exec($pdo, 'ALTER TABLE startnummern ADD INDEX idx_team_id (team_id)', $log, 'Index idx_team_id');
+ 433 |     }
+ 434 | 
+ 435 |     if (app_migration_table_exists($pdo, 'lc_bindung')
+ 436 |         && !app_migration_column_exists($pdo, 'lc_bindung', 'letzte_action_id')) {
+ 437 |         app_migration_exec($pdo, 'ALTER TABLE lc_bindung ADD COLUMN letzte_action_id INT NOT NULL DEFAULT 0', $log, 'Spalte lc_bindung.letzte_action_id');
+ 438 |     }
+ 439 | 
+ 440 |     // @doc-note SEC-03: Signaturzaehler der WebAuthn-Credentials fuer den Klon-Schutz nachruesten.
+ 441 |     if (app_migration_table_exists($pdo, 'webauthn_credentials')
+ 442 |         && !app_migration_column_exists($pdo, 'webauthn_credentials', 'sign_count')) {
+ 443 |         app_migration_exec($pdo, 'ALTER TABLE webauthn_credentials ADD COLUMN sign_count INT UNSIGNED NOT NULL DEFAULT 0', $log, 'Spalte webauthn_credentials.sign_count');
+ 444 |     }
+ 445 | 
+ 446 |     if (app_migration_table_exists($pdo, 'lane_timeframes')) {
+ 447 |         if (!app_migration_column_exists($pdo, 'lane_timeframes', 'active')) {
+ 448 |             app_migration_exec($pdo, 'ALTER TABLE lane_timeframes ADD COLUMN active TINYINT(1) NOT NULL DEFAULT 1', $log, 'Spalte lane_timeframes.active');
+ 449 |         }
+ 450 |         if (!app_migration_column_exists($pdo, 'lane_timeframes', 'sort_order')) {
+ 451 |             app_migration_exec($pdo, 'ALTER TABLE lane_timeframes ADD COLUMN sort_order INT NOT NULL DEFAULT 0', $log, 'Spalte lane_timeframes.sort_order');
+ 452 |         }
+ 453 |         if (!app_migration_column_exists($pdo, 'lane_timeframes', 'created_at')) {
+ 454 |             app_migration_exec($pdo, 'ALTER TABLE lane_timeframes ADD COLUMN created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP', $log, 'Spalte lane_timeframes.created_at');
+ 455 |         }
+ 456 |         if (!app_migration_column_exists($pdo, 'lane_timeframes', 'updated_at')) {
+ 457 |             app_migration_exec($pdo, 'ALTER TABLE lane_timeframes ADD COLUMN updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP', $log, 'Spalte lane_timeframes.updated_at');
+ 458 |         }
+ 459 |         if (!app_migration_index_exists($pdo, 'lane_timeframes', 'idx_lane_timeframes_active_sort')) {
+ 460 |             app_migration_exec($pdo, 'ALTER TABLE lane_timeframes ADD INDEX idx_lane_timeframes_active_sort (active, sort_order, start_at, end_at)', $log, 'Index idx_lane_timeframes_active_sort');
+ 461 |         }
+ 462 |         if (!app_migration_index_exists($pdo, 'lane_timeframes', 'idx_lane_timeframes_start_end')) {
+ 463 |             app_migration_exec($pdo, 'ALTER TABLE lane_timeframes ADD INDEX idx_lane_timeframes_start_end (start_at, end_at)', $log, 'Index idx_lane_timeframes_start_end');
+ 464 |         }
+ 465 |     }
+ 466 | }
+ 467 | 
+ 468 | /**
+ 469 |  * @doc-function live_app.scripts.migrate.app_migration_drop_legacy_columns
+ 470 |  * @doc-purpose Entfernt historische Request-Metadaten-Spalten, sofern sie noch vorhanden sind.
+ 471 |  * @doc-param PDO $pdo Aktive Datenbankverbindung.
+ 472 |  * @doc-param array $log Protokollpuffer, wird per Referenz ergaenzt.
+ 473 |  * @doc-return void
+ 474 |  * @doc-note Die fachliche Bereinigung inklusive Berichtsfunktion liegt in scripts/privacy_cleanup.php.
+ 475 |  */
+ 476 | function app_migration_drop_legacy_columns(PDO $pdo, array &$log): void
+ 477 | {
+ 478 |     $legacy = [
+ 479 |         'teilnehmer' => ['browser_agent', 'ip_adresse'],
+ 480 |         'audit_log' => ['ip_hash', 'ua_hash'],
+ 481 |     ];
+ 482 | 
+ 483 |     foreach ($legacy as $table => $columns) {
+ 484 |         if (!app_migration_table_exists($pdo, $table)) {
+ 485 |             continue;
+ 486 |         }
+ 487 |         foreach ($columns as $column) {
+ 488 |             if (app_migration_column_exists($pdo, $table, $column)) {
+ 489 |                 app_migration_exec($pdo, 'ALTER TABLE ' . $table . ' DROP COLUMN ' . $column, $log, 'Altspalte ' . $table . '.' . $column);
+ 490 |             }
+ 491 |         }
+ 492 |     }
+ 493 | }
+ 494 | 
+ 495 | // @doc-section data-consistency
+ 496 | // @doc-purpose Stellt Startnummern-Grunddaten, Teamverknuepfungen und die Eindeutigkeit der Startnummern sicher.
+ 497 | 
+ 498 | /**
+ 499 |  * @doc-function live_app.scripts.migrate.app_migration_seed_startnummern
+ 500 |  * @doc-purpose Fuellt den Startnummern-Pool einmalig mit den Nummern 1 bis 999.
+ 501 |  * @doc-param PDO $pdo Aktive Datenbankverbindung.
+ 502 |  * @doc-param array $log Protokollpuffer, wird per Referenz ergaenzt.
+ 503 |  * @doc-return void
+ 504 |  */
+ 505 | function app_migration_seed_startnummern(PDO $pdo, array &$log): void
+ 506 | {
+ 507 |     if (!app_migration_table_exists($pdo, 'startnummern')) {
+ 508 |         return;
+ 509 |     }
+ 510 | 
+ 511 |     $count = (int)$pdo->query('SELECT COUNT(*) FROM startnummern')->fetchColumn();
+ 512 |     if ($count > 0) {
+ 513 |         return;
+ 514 |     }
+ 515 | 
+ 516 |     $pdo->beginTransaction();
+ 517 |     try {
+ 518 |         $insert = $pdo->prepare("INSERT INTO startnummern (nummer, status) VALUES (?, 'frei')");
+ 519 |         for ($i = 1; $i <= 999; $i++) {
+ 520 |             $insert->execute([$i]);
+ 521 |         }
+ 522 |         $pdo->commit();
+ 523 |         $log[] = '[ok] Startnummern 1-999 initialisiert';
+ 524 |     } catch (Throwable $e) {
+ 525 |         $pdo->rollBack();
+ 526 |         throw $e;
+ 527 |     }
+ 528 | }
+ 529 | 
+ 530 | /**
+ 531 |  * @doc-function live_app.scripts.migrate.app_migration_seed_lane_timeframes
+ 532 |  * @doc-purpose Legt einmalig die Beispiel-Zeitfenster dieser Veranstaltung an, wenn noch keine existieren.
+ 533 |  * @doc-param PDO $pdo Aktive Datenbankverbindung.
+ 534 |  * @doc-param array $log Protokollpuffer, wird per Referenz ergaenzt.
+ 535 |  * @doc-return void
+ 536 |  * @doc-note Die Fenster spiegeln die LaneCounter-Spezialzeiten (Tag1 0-12h, Geisterstunde 12-13h,
+ 537 |  *           Gute Nacht 13-17h, Fruehaufsteher 17-18h, Tag2 18-24h) auf ein 24-Stunden-Event von
+ 538 |  *           Samstag 12:00 bis Sonntag 12:00. Der Anker 01.01.2000 ist ein Platzhalter; nur die Uhrzeiten
+ 539 |  *           sind fachlich relevant und werden vor der Veranstaltung in timeframes.php verschoben.
+ 540 |  * @doc-note Der Schritt greift nur, wenn lane_timeframes leer ist, damit gepflegte Fenster nie ueberschrieben werden.
+ 541 |  */
+ 542 | function app_migration_seed_lane_timeframes(PDO $pdo, array &$log): void
+ 543 | {
+ 544 |     if (!app_migration_table_exists($pdo, 'lane_timeframes')) {
+ 545 |         return;
+ 546 |     }
+ 547 | 
+ 548 |     $count = (int)$pdo->query('SELECT COUNT(*) FROM lane_timeframes')->fetchColumn();
+ 549 |     if ($count > 0) {
+ 550 |         return;
+ 551 |     }
+ 552 | 
+ 553 |     $seed = [
+ 554 |         ['Tag1',          '2000-01-01 12:00:00', '2000-01-01 23:59:59', 10],
+ 555 |         ['Geisterstunde', '2000-01-02 00:00:00', '2000-01-02 00:59:59', 20],
+ 556 |         ['Gute Nacht',    '2000-01-02 01:00:00', '2000-01-02 04:59:59', 30],
+ 557 |         ['Frühaufsteher', '2000-01-02 05:00:00', '2000-01-02 05:59:59', 40],
+ 558 |         ['Tag2',          '2000-01-02 06:00:00', '2000-01-02 11:59:59', 50],
+ 559 |     ];
+ 560 | 
+ 561 |     try {
+ 562 |         $insert = $pdo->prepare('INSERT INTO lane_timeframes (name, start_at, end_at, active, sort_order) VALUES (?, ?, ?, 1, ?)');
+ 563 |         foreach ($seed as $row) {
+ 564 |             $insert->execute($row);
+ 565 |         }
+ 566 |         $log[] = '[ok] Beispiel-Zeitfenster angelegt';
+ 567 |     } catch (Throwable $e) {
+ 568 |         $log[] = '[skip] Beispiel-Zeitfenster (' . $e->getMessage() . ')';
+ 569 |     }
+ 570 | }
+ 571 | 
+ 572 | /**
+ 573 |  * @doc-function live_app.scripts.migrate.app_migration_backfill_teams
+ 574 |  * @doc-purpose Ueberfuehrt Freitext-Teamnamen in die teams-Tabelle und synchronisiert die Verweise.
+ 575 |  * @doc-param PDO $pdo Aktive Datenbankverbindung.
+ 576 |  * @doc-param array $log Protokollpuffer, wird per Referenz ergaenzt.
+ 577 |  * @doc-return void
+ 578 |  */
+ 579 | function app_migration_backfill_teams(PDO $pdo, array &$log): void
+ 580 | {
+ 581 |     $steps = [
+ 582 |         'Teamnamen aus teilnehmer uebernommen' => "
+ 583 |             INSERT INTO teams (name)
+ 584 |             SELECT DISTINCT TRIM(teamname) AS name
+ 585 |             FROM teilnehmer
+ 586 |             WHERE teamname IS NOT NULL AND TRIM(teamname) <> ''
+ 587 |             ON DUPLICATE KEY UPDATE name = name
+ 588 |         ",
+ 589 |         'Teamnamen aus startnummern uebernommen' => "
+ 590 |             INSERT INTO teams (name)
+ 591 |             SELECT DISTINCT TRIM(reserviert_fuer) AS name
+ 592 |             FROM startnummern
+ 593 |             WHERE reserviert_fuer IS NOT NULL AND TRIM(reserviert_fuer) <> ''
+ 594 |             ON DUPLICATE KEY UPDATE name = name
+ 595 |         ",
+ 596 |         'teilnehmer.team_id gesetzt' => "
+ 597 |             UPDATE teilnehmer t
+ 598 |             INNER JOIN teams te ON te.name = TRIM(t.teamname)
+ 599 |             SET t.team_id = te.id
+ 600 |             WHERE t.team_id IS NULL AND t.teamname IS NOT NULL AND TRIM(t.teamname) <> ''
+ 601 |         ",
+ 602 |         'startnummern.team_id gesetzt' => "
+ 603 |             UPDATE startnummern s
+ 604 |             INNER JOIN teams te ON te.name = TRIM(s.reserviert_fuer)
+ 605 |             SET s.team_id = te.id
+ 606 |             WHERE s.team_id IS NULL AND s.reserviert_fuer IS NOT NULL AND TRIM(s.reserviert_fuer) <> ''
+ 607 |         ",
+ 608 |         'teilnehmer.teamname normalisiert' => "
+ 609 |             UPDATE teilnehmer t
+ 610 |             INNER JOIN teams te ON te.id = t.team_id
+ 611 |             SET t.teamname = te.name
+ 612 |             WHERE t.team_id IS NOT NULL AND t.team_id <> 0 AND (t.teamname IS NULL OR t.teamname = '' OR t.teamname <> te.name)
+ 613 |         ",
+ 614 |         'startnummern.reserviert_fuer normalisiert' => "
+ 615 |             UPDATE startnummern s
+ 616 |             INNER JOIN teams te ON te.id = s.team_id
+ 617 |             SET s.reserviert_fuer = te.name
+ 618 |             WHERE s.team_id IS NOT NULL AND s.team_id <> 0 AND s.status = 'reserviert' AND (s.reserviert_fuer IS NULL OR s.reserviert_fuer = '' OR s.reserviert_fuer <> te.name)
+ 619 |         ",
+ 620 |     ];
+ 621 | 
+ 622 |     foreach ($steps as $label => $sql) {
+ 623 |         try {
+ 624 |             $affected = $pdo->exec($sql);
+ 625 |             $log[] = '[ok] ' . $label . ' (betroffen: ' . var_export($affected, true) . ')';
+ 626 |         } catch (Throwable $e) {
+ 627 |             $log[] = '[skip] ' . $label . ' (' . $e->getMessage() . ')';
+ 628 |         }
+ 629 |     }
+ 630 | }
+ 631 | 
+ 632 | /**
+ 633 |  * @doc-function live_app.scripts.migrate.app_migration_ensure_team_foreign_keys
+ 634 |  * @doc-purpose Legt die Fremdschluessel zwischen Teilnehmern, Startnummern und Teams an, sofern sie fehlen.
+ 635 |  * @doc-param PDO $pdo Aktive Datenbankverbindung.
+ 636 |  * @doc-param array $log Protokollpuffer, wird per Referenz ergaenzt.
+ 637 |  * @doc-return void
+ 638 |  */
+ 639 | function app_migration_ensure_team_foreign_keys(PDO $pdo, array &$log): void
+ 640 | {
+ 641 |     app_migration_exec(
+ 642 |         $pdo,
+ 643 |         'ALTER TABLE teilnehmer ADD CONSTRAINT fk_teilnehmer_team_id FOREIGN KEY (team_id) REFERENCES teams(id) ON DELETE SET NULL',
+ 644 |         $log,
+ 645 |         'Fremdschluessel fk_teilnehmer_team_id'
+ 646 |     );
+ 647 |     app_migration_exec(
+ 648 |         $pdo,
+ 649 |         'ALTER TABLE startnummern ADD CONSTRAINT fk_startnummern_team_id FOREIGN KEY (team_id) REFERENCES teams(id) ON DELETE SET NULL',
+ 650 |         $log,
+ 651 |         'Fremdschluessel fk_startnummern_team_id'
+ 652 |     );
+ 653 | }
+ 654 | 
+ 655 | /**
+ 656 |  * @doc-function live_app.scripts.migrate.app_migration_enforce_unique_startnummer
+ 657 |  * @doc-purpose Bereinigt ungueltige Startnummern und erzwingt die Eindeutigkeit von teilnehmer.startnummer.
+ 658 |  * @doc-param PDO $pdo Aktive Datenbankverbindung.
+ 659 |  * @doc-param array $log Protokollpuffer, wird per Referenz ergaenzt.
+ 660 |  * @doc-return void
+ 661 |  * @doc-note Nullwerte bleiben von der Unique-Regel unberuehrt, da MySQL mehrere NULL-Werte in einem
+ 662 |  *           Unique-Index zulaesst. Unzugewiesene Teilnehmer sind daher weiterhin moeglich.
+ 663 |  */
+ 664 | function app_migration_enforce_unique_startnummer(PDO $pdo, array &$log): void
+ 665 | {
+ 666 |     if (!app_migration_table_exists($pdo, 'teilnehmer')
+ 667 |         || !app_migration_column_exists($pdo, 'teilnehmer', 'startnummer')) {
+ 668 |         return;
+ 669 |     }
+ 670 | 
+ 671 |     $hasUnique = false;
+ 672 |     try {
+ 673 |         $stmt = $pdo->prepare("SELECT NON_UNIQUE FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'teilnehmer' AND INDEX_NAME = 'uniq_teilnehmer_startnummer' LIMIT 1");
+ 674 |         $stmt->execute();
+ 675 |         $nonUnique = $stmt->fetchColumn();
+ 676 |         $hasUnique = ($nonUnique !== false && (int)$nonUnique === 0);
+ 677 |     } catch (Throwable $e) {
+ 678 |         $hasUnique = false;
+ 679 |     }
+ 680 | 
+ 681 |     if ($hasUnique) {
+ 682 |         return;
+ 683 |     }
+ 684 | 
+ 685 |     try {
+ 686 |         $pdo->exec('UPDATE teilnehmer SET startnummer = NULL WHERE startnummer = 0');
+ 687 |         $pdo->exec(
+ 688 |             'UPDATE teilnehmer t
+ 689 |              INNER JOIN (
+ 690 |                  SELECT startnummer, MIN(id) AS keep_id
+ 691 |                  FROM teilnehmer
+ 692 |                  WHERE startnummer IS NOT NULL AND startnummer > 0
+ 693 |                  GROUP BY startnummer
+ 694 |                  HAVING COUNT(*) > 1
+ 695 |              ) dup ON dup.startnummer = t.startnummer AND t.id <> dup.keep_id
+ 696 |              SET t.startnummer = NULL'
+ 697 |         );
+ 698 |         $log[] = '[ok] Startnummern bereinigt (0 und Dubletten auf NULL gesetzt)';
+ 699 |     } catch (Throwable $e) {
+ 700 |         $log[] = '[skip] Startnummern-Bereinigung (' . $e->getMessage() . ')';
+ 701 |     }
+ 702 | 
+ 703 |     if (app_migration_index_exists($pdo, 'teilnehmer', 'idx_teilnehmer_startnummer')) {
+ 704 |         app_migration_exec($pdo, 'ALTER TABLE teilnehmer DROP INDEX idx_teilnehmer_startnummer', $log, 'Alter Index idx_teilnehmer_startnummer entfernt');
+ 705 |     }
+ 706 | 
+ 707 |     try {
+ 708 |         $pdo->exec('ALTER TABLE teilnehmer ADD UNIQUE KEY uniq_teilnehmer_startnummer (startnummer)');
+ 709 |         $log[] = '[ok] Unique-Key uniq_teilnehmer_startnummer angelegt';
+ 710 |     } catch (Throwable $e) {
+ 711 |         $log[] = '[FEHLER] Unique-Key uniq_teilnehmer_startnummer konnte nicht angelegt werden (' . $e->getMessage() . ')';
+ 712 |         error_log('Schema-Migration: Unique-Key uniq_teilnehmer_startnummer fehlgeschlagen: ' . $e->getMessage());
+ 713 |     }
+ 714 | }
+ 715 | 
+ 716 | /**
+ 717 |  * @doc-function live_app.scripts.migrate.app_migration_repair_startnummer_consistency
+ 718 |  * @doc-purpose Heilt einmalig verwaiste Zuordnungen zwischen teilnehmer und startnummern.
+ 719 |  * @doc-param PDO $pdo Aktive Datenbankverbindung.
+ 720 |  * @doc-param array $log Protokollpuffer, wird per Referenz ergaenzt.
+ 721 |  * @doc-return void
+ 722 |  * @doc-note Nacharbeiten zu Befund B3: Das frueher bei jedem GET ausgefuehrte Reparatur-UPDATE aus numbers.php
+ 723 |  *           wird hier idempotent und ausserhalb des Request-Pfads aufgehoben. Der WHERE-Filter sorgt dafuer,
+ 724 |  *           dass ein zweiter Lauf keine Zeilen mehr aendert.
+ 725 |  * @doc-note Die Richtung ist bewusst einseitig: teilnehmer.startnummer gilt als fuehrend, die zugehoerige
+ 726 |  *           Zeile in startnummern wird entsprechend nachgezogen.
+ 727 |  */
+ 728 | function app_migration_repair_startnummer_consistency(PDO $pdo, array &$log): void
+ 729 | {
+ 730 |     if (!app_migration_table_exists($pdo, 'startnummern')
+ 731 |         || !app_migration_table_exists($pdo, 'teilnehmer')) {
+ 732 |         return;
+ 733 |     }
+ 734 | 
+ 735 |     try {
+ 736 |         $affected = $pdo->exec("
+ 737 |             UPDATE startnummern s
+ 738 |             INNER JOIN teilnehmer t ON t.startnummer = s.nummer
+ 739 |             SET s.status = 'vergeben', s.teilnehmer_id = t.id, s.reserviert_fuer = NULL, s.team_id = NULL
+ 740 |             WHERE s.status <> 'vergeben' OR s.teilnehmer_id IS NULL OR s.teilnehmer_id <> t.id
+ 741 |         ");
+ 742 |         $log[] = '[ok] Startnummern-Konsistenz repariert (betroffen: ' . var_export($affected, true) . ')';
+ 743 |     } catch (Throwable $e) {
+ 744 |         $log[] = '[skip] Startnummern-Konsistenz-Reparatur (' . $e->getMessage() . ')';
+ 745 |         error_log('Schema-Migration: Startnummern-Konsistenz-Reparatur fehlgeschlagen: ' . $e->getMessage());
+ 746 |     }
+ 747 | }
+ 748 | 
+ 749 | // @doc-section audit-triggers
+ 750 | // @doc-purpose Beschreibt und pflegt die Audit-Trigger, die Datenbankaenderungen in audit_log protokollieren.
+ 751 | 
+ 752 | /**
+ 753 |  * @doc-function live_app.scripts.migrate.app_migration_audit_catalog
+ 754 |  * @doc-purpose Hinterlegt je ueberwachter Tabelle den Primaerschluessel und die zu protokollierenden Spalten.
+ 755 |  * @doc-return array<string,array{pk:string,columns:array<int,string>}> Katalog der Audit-Tabellen.
+ 756 |  */
+ 757 | function app_migration_audit_catalog(): array
+ 758 | {
+ 759 |     return [
+ 760 |         'teilnehmer' => [
+ 761 |             'pk' => 'id',
+ 762 |             'columns' => ['id', 'code', 'vorname', 'nachname', 'team_id', 'teamname', 'bezahlt', 'bezahlt_am', 'startnummer'],
+ 763 |         ],
+ 764 |         'startnummern' => [
+ 765 |             'pk' => 'nummer',
+ 766 |             'columns' => ['nummer', 'status', 'reserviert_fuer', 'team_id', 'teilnehmer_id'],
+ 767 |         ],
+ 768 |         'users' => [
+ 769 |             'pk' => 'id',
+ 770 |             'columns' => ['id', 'username', 'role', 'created_at'],
+ 771 |         ],
+ 772 |     ];
+ 773 | }
+ 774 | 
+ 775 | /**
+ 776 |  * @doc-function live_app.scripts.migrate.app_migration_trigger_definitions
+ 777 |  * @doc-purpose Erzeugt die Triggerdefinitionen fuer alle vorhandenen Audit-Tabellen.
+ 778 |  * @doc-param PDO $pdo Aktive Datenbankverbindung.
+ 779 |  * @doc-return array<string,string> Abbildung Triggername auf CREATE TRIGGER-Statement.
+ 780 |  * @doc-note Die Trigger lesen den ausloesenden Benutzer aus den Session-Variablen
+ 781 |  *           @audit_user_id, @audit_username und @audit_role.
+ 782 |  */
+ 783 | function app_migration_trigger_definitions(PDO $pdo): array
+ 784 | {
+ 785 |     $events = ['INSERT' => 'ai', 'UPDATE' => 'au', 'DELETE' => 'ad'];
+ 786 |     $definitions = [];
+ 787 | 
+ 788 |     foreach (app_migration_audit_catalog() as $table => $definition) {
+ 789 |         if (!app_migration_table_exists($pdo, $table)) {
+ 790 |             continue;
+ 791 |         }
+ 792 | 
+ 793 |         $pk = (string)$definition['pk'];
+ 794 |         $columns = $definition['columns'];
+ 795 | 
+ 796 |         $jsonObject = static function (string $alias) use ($columns): string {
+ 797 |             $pairs = [];
+ 798 |             foreach ($columns as $column) {
+ 799 |                 $pairs[] = "'" . $column . "'";
+ 800 |                 $pairs[] = $alias . '.' . $column;
+ 801 |             }
+ 802 |             return 'JSON_OBJECT(' . implode(', ', $pairs) . ')';
+ 803 |         };
+ 804 | 
+ 805 |         foreach ($events as $event => $suffix) {
+ 806 |             $triggerName = 'audit_' . $table . '_' . $suffix;
+ 807 |             $pkExpression = ($event === 'DELETE') ? 'OLD.' . $pk : 'NEW.' . $pk;
+ 808 |             $oldData = ($event === 'INSERT') ? 'NULL' : $jsonObject('OLD');
+ 809 |             $newData = ($event === 'DELETE') ? 'NULL' : $jsonObject('NEW');
+ 810 | 
+ 811 |             $definitions[$triggerName] = 'CREATE TRIGGER `' . $triggerName . '` AFTER ' . $event . ' ON `' . $table . '` FOR EACH ROW
+ 812 |                 INSERT INTO audit_log (table_name, action, row_pk, user_id, username, role, old_data, new_data)
+ 813 |                 VALUES (
+ 814 |                     ' . $pdo->quote($table) . ',
+ 815 |                     ' . $pdo->quote($event) . ',
+ 816 |                     CAST(' . $pkExpression . ' AS CHAR(128)),
+ 817 |                     @audit_user_id,
+ 818 |                     @audit_username,
+ 819 |                     @audit_role,
+ 820 |                     ' . $oldData . ',
+ 821 |                     ' . $newData . '
+ 822 |                 )';
+ 823 |         }
+ 824 |     }
+ 825 | 
+ 826 |     return $definitions;
+ 827 | }
+ 828 | 
+ 829 | /**
+ 830 |  * @doc-function live_app.scripts.migrate.app_migration_ensure_triggers
+ 831 |  * @doc-purpose Legt fehlende Audit-Trigger an und erneuert sie nur bei expliziter Anforderung.
+ 832 |  * @doc-param PDO $pdo Aktive Datenbankverbindung.
+ 833 |  * @doc-param bool $force True, wenn bestehende Trigger verworfen und neu erstellt werden sollen.
+ 834 |  * @doc-param array $log Protokollpuffer, wird per Referenz ergaenzt.
+ 835 |  * @doc-return void
+ 836 |  * @doc-note Das bedingte Vorgehen vermeidet ein DROP/CREATE bei jedem Aufruf und damit ein Zeitfenster,
+ 837 |  *           in dem Audit-Ereignisse nicht protokolliert werden koennen.
+ 838 |  */
+ 839 | function app_migration_ensure_triggers(PDO $pdo, bool $force, array &$log): void
+ 840 | {
+ 841 |     foreach (app_migration_trigger_definitions($pdo) as $triggerName => $sql) {
+ 842 |         $exists = app_migration_trigger_exists($pdo, $triggerName);
+ 843 |         if (!$force && $exists) {
+ 844 |             continue;
+ 845 |         }
+ 846 | 
+ 847 |         try {
+ 848 |             if ($exists) {
+ 849 |                 $pdo->exec('DROP TRIGGER IF EXISTS `' . str_replace('`', '``', $triggerName) . '`');
+ 850 |             }
+ 851 |             $pdo->exec($sql);
+ 852 |             $log[] = '[ok] Trigger ' . $triggerName . ($exists ? ' erneuert' : ' angelegt');
+ 853 |         } catch (Throwable $e) {
+ 854 |             $log[] = '[skip] Trigger ' . $triggerName . ' (' . $e->getMessage() . ')';
+ 855 |             error_log('Schema-Migration: Trigger ' . $triggerName . ' fehlgeschlagen: ' . $e->getMessage());
+ 856 |         }
+ 857 |     }
+ 858 | }
+ 859 | 
+ 860 | // @doc-section migration-runner
+ 861 | // @doc-purpose Steuert die Reihenfolge aller Migrationsschritte und stellt den oeffentlichen Einstieg bereit.
+ 862 | 
+ 863 | /**
+ 864 |  * @doc-function live_app.scripts.migrate.app_migration_run
+ 865 |  * @doc-purpose Fuehrt die vollstaendige, idempotente Schema-Migration aus.
+ 866 |  * @doc-param PDO $pdo Aktive Datenbankverbindung.
+ 867 |  * @doc-param array $options Optionen: force_triggers (bool) erzwingt das Neuerstellen aller Audit-Trigger.
+ 868 |  * @doc-return array{status:string,log:array<int,string>} Status und Protokoll des Migrationslaufs.
+ 869 |  * @doc-throws PDOException Wenn ein Pflichtschritt, etwa das Anlegen der Basistabellen, fehlschlaegt.
+ 870 |  */
+ 871 | function app_migration_run(PDO $pdo, array $options = []): array
+ 872 | {
+ 873 |     $forceTriggers = !empty($options['force_triggers']);
+ 874 |     $log = [];
+ 875 | 
+ 876 |     app_migration_ensure_tables($pdo, $log);
+ 877 |     app_migration_ensure_columns($pdo, $log);
+ 878 |     app_migration_seed_startnummern($pdo, $log);
+ 879 |     app_migration_seed_lane_timeframes($pdo, $log);
+ 880 |     app_migration_backfill_teams($pdo, $log);
+ 881 |     app_migration_ensure_team_foreign_keys($pdo, $log);
+ 882 |     app_migration_drop_legacy_columns($pdo, $log);
+ 883 |     app_migration_enforce_unique_startnummer($pdo, $log);
+ 884 |     app_migration_repair_startnummer_consistency($pdo, $log);
+ 885 |     app_migration_ensure_triggers($pdo, $forceTriggers, $log);
+ 886 | 
+ 887 |     return ['status' => 'migrated', 'log' => $log];
+ 888 | }
+ 889 | 
+ 890 | /**
+ 891 |  * @doc-function live_app.scripts.migrate.app_migration_maybe_run
+ 892 |  * @doc-purpose Fuehrt die Migration nur bei fehlender Marker-Datei aus und schuetzt sie per File-Lock.
+ 893 |  * @doc-param PDO $pdo Aktive Datenbankverbindung.
+ 894 |  * @doc-param array $options Optionen: force (bool) ignoriert die Marker-Datei, force_triggers (bool)
+ 895 |  *                     erneuert alle Audit-Trigger, source (string) kennzeichnet den Aufrufkontext.
+ 896 |  * @doc-return array{status:string,marker_written:bool,log:array<int,string>} Ergebnis des Aufrufs.
+ 897 |  * @doc-note Bei einem Timeout des File-Locks wird die Migration bewusst uebersprungen, da ein anderer
+ 898 |  *           Prozess sie bereits ausfuehrt und die Marker-Datei schreiben wird.
+ 899 |  */
+ 900 | function app_migration_maybe_run(PDO $pdo, array $options = []): array
+ 901 | {
+ 902 |     $force = !empty($options['force']);
+ 903 |     $forceTriggers = !empty($options['force_triggers']);
+ 904 |     $source = (string)($options['source'] ?? 'runtime');
+ 905 |     $marker = app_migration_marker_path();
+ 906 | 
+ 907 |     if (!$force && !$forceTriggers && is_file($marker)) {
+ 908 |         return ['status' => 'skipped', 'marker_written' => false, 'log' => ['Marker vorhanden, keine Migration notwendig.']];
+ 909 |     }
+ 910 | 
+ 911 |     $lock = app_migration_acquire_lock();
+ 912 |     if ($lock === null) {
+ 913 |         return ['status' => 'locked', 'marker_written' => false, 'log' => ['Migrations-Lock nicht erhalten; Schritt wird uebersprungen.']];
+ 914 |     }
+ 915 | 
+ 916 |     try {
+ 917 |         if (!$force && !$forceTriggers && is_file($marker)) {
+ 918 |             return ['status' => 'skipped', 'marker_written' => false, 'log' => ['Marker nach Lock-Pruefung vorhanden.']];
+ 919 |         }
+ 920 | 
+ 921 |         try {
+ 922 |             $result = app_migration_run($pdo, ['force_triggers' => $forceTriggers]);
+ 923 |         } catch (Throwable $e) {
+ 924 |             error_log('Schema-Migration fehlgeschlagen: ' . $e->getMessage());
+ 925 |             return ['status' => 'failed', 'marker_written' => false, 'log' => ['[FEHLER] ' . $e->getMessage()]];
+ 926 |         }
+ 927 | 
+ 928 |         $result['marker_written'] = app_migration_write_marker($source);
+ 929 |         $result['log'][] = $result['marker_written']
+ 930 |             ? '[ok] Marker-Datei geschrieben'
+ 931 |             : '[FEHLER] Marker-Datei konnte nicht geschrieben werden';
+ 932 |         return $result;
+ 933 |     } finally {
+ 934 |         app_migration_release_lock($lock);
+ 935 |     }
+ 936 | }
+ 937 | 
+ 938 | /**
+ 939 |  * @doc-function live_app.scripts.migrate.app_migration_cli_main
+ 940 |  * @doc-purpose Wertet Kommandozeilenparameter aus, fuehrt die Migration aus und gibt das Protokoll aus.
+ 941 |  * @doc-param array<int,string> $arguments Argumentliste ohne Skriptnamen.
+ 942 |  * @doc-return int Prozess-Rueckgabewert, 0 bei Erfolg.
+ 943 |  */
+ 944 | function app_migration_cli_main(array $arguments): int
+ 945 | {
+ 946 |     if (in_array('--help', $arguments, true) || in_array('-h', $arguments, true)) {
+ 947 |         fwrite(STDOUT, "Verwendung: php live_app/scripts/migrate.php [--force-triggers] [--force]\n"
+ 948 |             . "  --force-triggers  Bestehende Audit-Trigger verwerfen und neu anlegen\n"
+ 949 |             . "  --force           Migration auch bei vorhandener Marker-Datei ausfuehren\n");
+ 950 |         return 0;
+ 951 |     }
+ 952 | 
+ 953 |     foreach ($arguments as $argument) {
+ 954 |         if ($argument !== '' && $argument[0] === '-' && !in_array($argument, ['--force-triggers', '--force'], true)) {
+ 955 |             fwrite(STDERR, 'Unbekannter Parameter: ' . $argument . "\n");
+ 956 |             return 2;
+ 957 |         }
+ 958 |     }
+ 959 | 
+ 960 |     define('APP_MIGRATION_AUTORUN_DISABLED', true);
+ 961 |     require_once dirname(__DIR__) . '/includes/db_connect.php';
+ 962 | 
+ 963 |     if (!isset($pdo) || !($pdo instanceof PDO)) {
+ 964 |         fwrite(STDERR, "Keine Datenbankverbindung verfuegbar.\n");
+ 965 |         return 1;
+ 966 |     }
+ 967 | 
+ 968 |     $result = app_migration_maybe_run($pdo, [
+ 969 |         'force' => in_array('--force', $arguments, true),
+ 970 |         'force_triggers' => in_array('--force-triggers', $arguments, true),
+ 971 |         'source' => 'cli',
+ 972 |     ]);
+ 973 | 
+ 974 |     fwrite(STDOUT, 'Schema-Migration: ' . $result['status'] . "\n");
+ 975 |     foreach ($result['log'] as $line) {
+ 976 |         fwrite(STDOUT, '  ' . $line . "\n");
+ 977 |     }
+ 978 | 
+ 979 |     return ($result['status'] === 'failed') ? 1 : 0;
+ 980 | }
+ 981 | 
+ 982 | // @doc-section cli-entry
+ 983 | // @doc-purpose Startet die Migration ausschliesslich bei direktem CLI-Aufruf dieser Datei.
+ 984 | 
+ 985 | /**
+ 986 |  * @doc-function live_app.scripts.migrate.app_migration_handle_direct_cli_call
+ 987 |  * @doc-purpose Erkennt einen direkten CLI-Aufruf dieser Datei und startet dann die Migration.
+ 988 |  * @doc-return void
+ 989 |  * @doc-note Wird diese Datei von db_connect.php eingebunden, unterscheidet sich SCRIPT_FILENAME vom
+ 990 |  *           Dateipfad und der Einstieg wird bewusst nicht ausgefuehrt.
+ 991 |  */
+ 992 | function app_migration_handle_direct_cli_call(): void
+ 993 | {
+ 994 |     if (PHP_SAPI !== 'cli') {
+ 995 |         return;
+ 996 |     }
+ 997 | 
+ 998 |     $argv = $GLOBALS['argv'] ?? [];
+ 999 |     $script = (string)($_SERVER['SCRIPT_FILENAME'] ?? '');
+1000 |     if ($script === '' && is_array($argv) && isset($argv[0])) {
+1001 |         $script = (string)$argv[0];
+1002 |     }
+1003 |     if ($script === '' || realpath($script) !== realpath(__FILE__)) {
+1004 |         return;
+1005 |     }
+1006 | 
+1007 |     exit(app_migration_cli_main(array_slice(is_array($argv) ? $argv : [], 1)));
+1008 | }
+1009 | 
+1010 | app_migration_handle_direct_cli_call();
+
+================================================================================
+FILE: live_app/scripts/privacy_cleanup.php (132 Zeilen)
+================================================================================
+   1 | <?php
+   2 | /**
+   3 |  * @doc-file
+   4 |  * @doc-id live_app.scripts.privacy_cleanup
+   5 |  * @doc-kind script
+   6 |  * @doc-purpose Bereinigt personenbezogene Daten nach definierten Datenschutzregeln oder Fristen.
+   7 |  * @doc-entry CLI- oder Scheduler-Aufruf.
+   8 |  * @doc-input Datenbank, Konfiguration und Retentionsregeln.
+   9 |  * @doc-output Statusausgaben der Bereinigung.
+  10 |  * @doc-side-effects Aendert oder anonymisiert Datenbankinhalte.
+  11 |  * @doc-note Bahn-Ereignisse (bahn_ereignisse) sind personenbezogen (wer schwamm wann wie viel) und werden
+  12 |  *           im Modus cleanup nur dann altersbasiert entfernt, wenn PRIVACY_BAHN_RETENTION_DATUM (Y-m-d)
+  13 |  *           gesetzt ist. Ohne gesetztes Datum wird nichts geloescht. Die Loeschung einzelner Teilnehmer
+  14 |  *           deckt bereits das ON DELETE CASCADE der Tabelle ab.
+  15 |  */
+  16 | declare(strict_types=1);
+  17 | 
+  18 | if (PHP_SAPI !== 'cli') {
+  19 |     http_response_code(404);
+  20 |     echo 'Not Found';
+  21 |     exit;
+  22 | }
+  23 | 
+  24 | require_once dirname(__DIR__) . '/includes/db_connect.php';
+  25 | 
+  26 | $mode = isset($argv[1]) ? trim((string)$argv[1]) : 'report';
+  27 | $allowedModes = ['report', 'cleanup'];
+  28 | 
+  29 | if (!in_array($mode, $allowedModes, true)) {
+  30 |     fwrite(STDERR, "Verwendung: php scripts/privacy_cleanup.php [report|cleanup]\n");
+  31 |     exit(1);
+  32 | }
+  33 | 
+  34 | $tableExists = static function (PDO $pdo, string $table): bool {
+  35 |     $stmt = $pdo->prepare('SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? LIMIT 1');
+  36 |     $stmt->execute([$table]);
+  37 |     return (int)$stmt->fetchColumn() === 1;
+  38 | };
+  39 | 
+  40 | $columnExists = static function (PDO $pdo, string $table, string $column) use ($tableExists): bool {
+  41 |     if (!$tableExists($pdo, $table)) {
+  42 |         return false;
+  43 |     }
+  44 |     $stmt = $pdo->prepare('SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ? LIMIT 1');
+  45 |     $stmt->execute([$table, $column]);
+  46 |     return (int)$stmt->fetchColumn() === 1;
+  47 | };
+  48 | 
+  49 | $countNonEmptyColumn = static function (PDO $pdo, string $table, string $column) use ($columnExists): int {
+  50 |     if (!$columnExists($pdo, $table, $column)) {
+  51 |         return 0;
+  52 |     }
+  53 |     $sql = sprintf(
+  54 |         'SELECT COUNT(*) FROM `%s` WHERE `%s` IS NOT NULL AND `%s` <> \'\'',
+  55 |         str_replace('`', '``', $table),
+  56 |         str_replace('`', '``', $column),
+  57 |         str_replace('`', '``', $column)
+  58 |     );
+  59 |     return (int)$pdo->query($sql)->fetchColumn();
+  60 | };
+  61 | 
+  62 | $countRows = static function (PDO $pdo, string $table) use ($tableExists): int {
+  63 |     if (!$tableExists($pdo, $table)) {
+  64 |         return 0;
+  65 |     }
+  66 |     return (int)$pdo->query('SELECT COUNT(*) FROM `' . str_replace('`', '``', $table) . '`')->fetchColumn();
+  67 | };
+  68 | 
+  69 | try {
+  70 |     $stats = [
+  71 |         'legacy_spalte_teilnehmer_browser_agent' => $columnExists($pdo, 'teilnehmer', 'browser_agent') ? 1 : 0,
+  72 |         'legacy_spalte_teilnehmer_ip_adresse' => $columnExists($pdo, 'teilnehmer', 'ip_adresse') ? 1 : 0,
+  73 |         'legacy_spalte_audit_ip_hash' => $columnExists($pdo, 'audit_log', 'ip_hash') ? 1 : 0,
+  74 |         'legacy_spalte_audit_ua_hash' => $columnExists($pdo, 'audit_log', 'ua_hash') ? 1 : 0,
+  75 |         'legacy_daten_teilnehmer_browser_agent' => $countNonEmptyColumn($pdo, 'teilnehmer', 'browser_agent'),
+  76 |         'legacy_daten_teilnehmer_ip_adresse' => $countNonEmptyColumn($pdo, 'teilnehmer', 'ip_adresse'),
+  77 |         'legacy_daten_audit_ip_hash' => $countNonEmptyColumn($pdo, 'audit_log', 'ip_hash'),
+  78 |         'legacy_daten_audit_ua_hash' => $countNonEmptyColumn($pdo, 'audit_log', 'ua_hash'),
+  79 |         'bahn_ereignisse_gesamt' => $countRows($pdo, 'bahn_ereignisse'),
+  80 |     ];
+  81 | 
+  82 |     foreach ($stats as $key => $value) {
+  83 |         fwrite(STDOUT, $key . ': ' . $value . PHP_EOL);
+  84 |     }
+  85 | 
+  86 |     if ($mode !== 'cleanup') {
+  87 |         exit(0);
+  88 |     }
+  89 | 
+  90 |     // @doc-note ARCH-13: DDL (ALTER TABLE ... DROP COLUMN) fuehrt in MySQL einen impliziten COMMIT aus und
+  91 |     //           zerstoert damit eine laufende Transaktion. Alle Struktur-Aenderungen laufen deshalb ausserhalb
+  92 |     //           von beginTransaction(); die DML (UPDATE vor dem DROP) wird direkt ausgefuehrt. Nur der
+  93 |     //           Loeschvorgang der Bahn-Ereignisse bleibt transaktional und atomar.
+  94 |     if ($columnExists($pdo, 'teilnehmer', 'browser_agent')) {
+  95 |         $pdo->exec('UPDATE teilnehmer SET browser_agent = NULL');
+  96 |         $pdo->exec('ALTER TABLE teilnehmer DROP COLUMN browser_agent');
+  97 |     }
+  98 |     if ($columnExists($pdo, 'teilnehmer', 'ip_adresse')) {
+  99 |         $pdo->exec('UPDATE teilnehmer SET ip_adresse = NULL');
+ 100 |         $pdo->exec('ALTER TABLE teilnehmer DROP COLUMN ip_adresse');
+ 101 |     }
+ 102 |     if ($columnExists($pdo, 'audit_log', 'ip_hash')) {
+ 103 |         $pdo->exec('UPDATE audit_log SET ip_hash = NULL');
+ 104 |         $pdo->exec('ALTER TABLE audit_log DROP COLUMN ip_hash');
+ 105 |     }
+ 106 |     if ($columnExists($pdo, 'audit_log', 'ua_hash')) {
+ 107 |         $pdo->exec('UPDATE audit_log SET ua_hash = NULL');
+ 108 |         $pdo->exec('ALTER TABLE audit_log DROP COLUMN ua_hash');
+ 109 |     }
+ 110 | 
+ 111 |     $bahnRetention = trim((string)(getenv('PRIVACY_BAHN_RETENTION_DATUM') ?: ($_ENV['PRIVACY_BAHN_RETENTION_DATUM'] ?? '')));
+ 112 |     if ($tableExists($pdo, 'bahn_ereignisse') && $bahnRetention !== '') {
+ 113 |         // @doc-note Transaktion nur um die DML (DELETE), damit das Loeschen vorhandener Bahn-Ereignisse atomar ist.
+ 114 |         $pdo->beginTransaction();
+ 115 |         $purge = $pdo->prepare('DELETE FROM bahn_ereignisse WHERE zeitstempel < ?');
+ 116 |         $purge->execute([$bahnRetention . ' 00:00:00']);
+ 117 |         if ($pdo->inTransaction()) {
+ 118 |             $pdo->commit();
+ 119 |         }
+ 120 |         fwrite(STDOUT, 'Bahn-Ereignisse vor ' . $bahnRetention . ' entfernt: ' . (int)$purge->rowCount() . PHP_EOL);
+ 121 |     } elseif ($tableExists($pdo, 'bahn_ereignisse')) {
+ 122 |         fwrite(STDOUT, "Bahn-Ereignisse: kein Aufbewahrungsdatum gesetzt (PRIVACY_BAHN_RETENTION_DATUM), es wird nichts geloescht.\n");
+ 123 |     }
+ 124 | 
+ 125 |     fwrite(STDOUT, "Legacy-Metadaten und Altspalten wurden bereinigt.\n");
+ 126 | } catch (Throwable $e) {
+ 127 |     if ($pdo->inTransaction()) {
+ 128 |         $pdo->rollBack();
+ 129 |     }
+ 130 |     fwrite(STDERR, "Bereinigung fehlgeschlagen: " . $e->getMessage() . "\n");
+ 131 |     exit(1);
+ 132 | }
+
+================================================================================
+FILE: live_app/seed_test_data.php (769 Zeilen)
+================================================================================
+   1 | <?php
+   2 | /**
+   3 |  * @doc-file
+   4 |  * @doc-id live_app.seed_test_data
+   5 |  * @doc-kind dev-tool
+   6 |  * @doc-purpose Erzeugt umfangreiche, qualitativ hochwertige Testdaten fuer alle Funktionsbereiche des 24h-Schwimmen-Systems.
+   7 |  * @doc-entry Ausschliesslich CLI-Aufruf: php seed_test_data.php
+   8 |  * @doc-input Bestehende Datenbankverbindung aus config/.env.
+   9 |  * @doc-output Testdatensaetze in teams, teilnehmer, startnummern, users, lane_timeframes, access_tokens.
+  10 |  * @doc-side-effects Fuegt Testdaten in die Datenbank ein. Bestehende Daten werden NICHT geloescht (INSERT IGNORE).
+  11 |  * @doc-note Nur fuer Entwicklungs- und Testumgebungen verwenden. Passwoerter werden per password_hash gehasht.
+  12 |  * @doc-note Enthaelt eingebaute Qualitaetskontrollen (Dublettenpruefung, Feldvalidierung, Referenzintegritaet).
+  13 |  */
+  14 | declare(strict_types=1);
+  15 | 
+  16 | // @doc-note SEC-04: Reines Entwicklungswerkzeug. Ein Browseraufruf endet bewusst in einem 404,
+  17 | //           damit das Skript nicht ueber das Web angesprochen werden kann.
+  18 | if (PHP_SAPI !== 'cli') {
+  19 |     http_response_code(404);
+  20 |     echo 'Not Found';
+  21 |     exit;
+  22 | }
+  23 | 
+  24 | require __DIR__ . '/includes/db_connect.php';
+  25 | 
+  26 | // @doc-note SEC-04: Zusaetzliche Absicherung gegen den Einsatz in Produktion — nur APP_ENV=development/dev/local.
+  27 | if (!app_security_is_dev()) {
+  28 |     fwrite(STDERR, "seed_test_data.php ist nur im Entwicklungsmodus (APP_ENV=development) erlaubt.\n");
+  29 |     exit(1);
+  30 | }
+  31 | 
+  32 | // =====================================================================
+  33 | // 0b. Fehlende Tabellen anlegen (die Auto-Migration erstellt nicht alle)
+  34 | // =====================================================================
+  35 | $pdo->exec("
+  36 |     CREATE TABLE IF NOT EXISTS access_tokens (
+  37 |         id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  38 |         token_hash CHAR(64) NOT NULL,
+  39 |         description VARCHAR(200) NOT NULL,
+  40 |         created_by INT NOT NULL,
+  41 |         created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  42 |         expires_at DATETIME NULL,
+  43 |         last_used_at DATETIME NULL,
+  44 |         revoked TINYINT(1) NOT NULL DEFAULT 0,
+  45 |         UNIQUE KEY uniq_token_hash (token_hash),
+  46 |         KEY idx_access_tokens_created_by (created_by)
+  47 |     ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+  48 | ");
+  49 | $pdo->exec("
+  50 |     CREATE TABLE IF NOT EXISTS webauthn_credentials (
+  51 |         id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  52 |         user_id INT NOT NULL,
+  53 |         credential_id VARCHAR(512) NOT NULL,
+  54 |         public_key TEXT NOT NULL,
+  55 |         name VARCHAR(100) NOT NULL DEFAULT '',
+  56 |         sign_count INT UNSIGNED NOT NULL DEFAULT 0,
+  57 |         created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  58 |         last_used_at DATETIME NULL,
+  59 |         UNIQUE KEY uniq_credential_id (credential_id),
+  60 |         KEY idx_webauthn_user_id (user_id)
+  61 |     ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+  62 | ");
+  63 | 
+  64 | // =====================================================================
+  65 | // HILFSFUNKTIONEN
+  66 | // =====================================================================
+  67 | 
+  68 | function seed_progress(string $msg): void
+  69 | {
+  70 |     echo '[seed] ' . $msg . PHP_EOL;
+  71 | }
+  72 | 
+  73 | function seed_warn(string $msg): void
+  74 | {
+  75 |     echo '[WARN] ' . $msg . PHP_EOL;
+  76 | }
+  77 | 
+  78 | function seed_ok(string $msg): void
+  79 | {
+  80 |     echo '[ OK ] ' . $msg . PHP_EOL;
+  81 | }
+  82 | 
+  83 | // ------------------------------------------------------------------
+  84 | // Code-Generierung (identisch zur Anwendungslogik: 9-stelliger Body + Pruefziffer)
+  85 | // ------------------------------------------------------------------
+  86 | function seed_code_alphabet(): string
+  87 | {
+  88 |     return '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+  89 | }
+  90 | 
+  91 | function seed_luhn_check(string $body, string $alphabet): string
+  92 | {
+  93 |     $n = strlen($alphabet);
+  94 |     $factor = 2;
+  95 |     $sum = 0;
+  96 |     for ($i = strlen($body) - 1; $i >= 0; $i--) {
+  97 |         $codePoint = strpos($alphabet, $body[$i]);
+  98 |         if ($codePoint === false) {
+  99 |             throw new RuntimeException('Ungueltiges Zeichen im Code.');
+ 100 |         }
+ 101 |         $addend = $factor * $codePoint;
+ 102 |         $factor = ($factor === 2) ? 1 : 2;
+ 103 |         $addend = intdiv($addend, $n) + ($addend % $n);
+ 104 |         $sum += $addend;
+ 105 |     }
+ 106 |     $remainder = $sum % $n;
+ 107 |     return $alphabet[($n - $remainder) % $n];
+ 108 | }
+ 109 | 
+ 110 | function seed_generate_code(int $bodyLen = 9): string
+ 111 | {
+ 112 |     $alphabet = seed_code_alphabet();
+ 113 |     $body = '';
+ 114 |     for ($i = 0; $i < $bodyLen; $i++) {
+ 115 |         $body .= $alphabet[random_int(0, strlen($alphabet) - 1)];
+ 116 |     }
+ 117 |     return $body . seed_luhn_check($body, $alphabet);
+ 118 | }
+ 119 | 
+ 120 | function seed_code_is_valid(string $code): bool
+ 121 | {
+ 122 |     $alphabet = seed_code_alphabet();
+ 123 |     if (strlen($code) < 2) {
+ 124 |         return false;
+ 125 |     }
+ 126 |     $body = substr($code, 0, -1);
+ 127 |     $check = substr($code, -1);
+ 128 |     try {
+ 129 |         return $check === seed_luhn_check($body, $alphabet);
+ 130 |     } catch (Throwable $e) {
+ 131 |         return false;
+ 132 |     }
+ 133 | }
+ 134 | 
+ 135 | // ------------------------------------------------------------------
+ 136 | // Datums-Hilfe
+ 137 | // ------------------------------------------------------------------
+ 138 | function seed_date_offset(int $daysBack, int $hour = 12, int $minute = 0): string
+ 139 | {
+ 140 |     return date('Y-m-d H:i:s', strtotime('-' . $daysBack . ' days') - (12 - $hour) * 3600 - $minute * 60);
+ 141 | }
+ 142 | 
+ 143 | // =====================================================================
+ 144 | // 0. VORBEREITUNG: Datenbank leeren (optional ueber Argument --truncate)
+ 145 | // =====================================================================
+ 146 | $truncate = in_array('--truncate', $argv ?? [], true) || in_array('--reset', $argv ?? [], true);
+ 147 | if ($truncate) {
+ 148 |     seed_progress('Leere vorhandene Tabellen (--truncate)...');
+ 149 |     $tables = [
+ 150 |         'access_tokens',
+ 151 |         'webauthn_credentials',
+ 152 |         'audit_log',
+ 153 |         'startnummern',
+ 154 |         'teilnehmer',
+ 155 |         'lane_timeframes',
+ 156 |         'teams',
+ 157 |         'users',
+ 158 |     ];
+ 159 |     // Foreign-Key-Checks temporaer deaktivieren
+ 160 |     $pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
+ 161 |     foreach ($tables as $t) {
+ 162 |         try {
+ 163 |             $pdo->exec("TRUNCATE TABLE `$t`");
+ 164 |         } catch (Throwable $e) {
+ 165 |             seed_warn("Tabelle $t konnte nicht geleert werden: " . $e->getMessage());
+ 166 |         }
+ 167 |     }
+ 168 |     $pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
+ 169 |     seed_ok('Tabellen geleert.');
+ 170 | }
+ 171 | 
+ 172 | // =====================================================================
+ 173 | // 1. TEAMS
+ 174 | // =====================================================================
+ 175 | seed_progress('Erzeuge Teams...');
+ 176 | 
+ 177 | $teamNames = [
+ 178 |     'Delphin Crew',
+ 179 |     'Haie Sankt Augustin',
+ 180 |     'Wasserratten Siegburg',
+ 181 |     'Flipper Freunde',
+ 182 |     'Kraul-Koenige',
+ 183 |     'Brustschwimmer Sieg',
+ 184 |     'Schmetterlinge Bonn',
+ 185 |     'Rueckenschwimmer Rhein-Sieg',
+ 186 |     'Delfine Troisdorf',
+ 187 |     'Seepferdchen Hennef',
+ 188 |     'Kiemen Koenigswinter',
+ 189 |     'Wellenreiter Bad Honnef',
+ 190 |     'Aal Rauf Beuel',
+ 191 |     'Lachs Lohmar',
+ 192 |     'Barrakuda Niederkassel',
+ 193 |     'Goldfisch Eitorf',
+ 194 |     'Karpfen Wachtberg',
+ 195 |     'Hechte Alfter',
+ 196 |     'Plitsch Platsch Club',
+ 197 |     'Schwimmverein Sieglar',
+ 198 | ];
+ 199 | 
+ 200 | $teamIds = [];
+ 201 | $insertTeam = $pdo->prepare('INSERT IGNORE INTO teams (name) VALUES (:name)');
+ 202 | foreach ($teamNames as $name) {
+ 203 |     $insertTeam->execute([':name' => $name]);
+ 204 |     $id = (int)$pdo->query("SELECT id FROM teams WHERE name = " . $pdo->quote($name))->fetchColumn();
+ 205 |     if ($id > 0) {
+ 206 |         $teamIds[$name] = $id;
+ 207 |     }
+ 208 | }
+ 209 | seed_ok('Teams erstellt: ' . count($teamIds));
+ 210 | 
+ 211 | // =====================================================================
+ 212 | // 2. STARTNUMMERN (Pool 1-999, Grundbestand)
+ 213 | // =====================================================================
+ 214 | seed_progress('Erzeuge Startnummern-Pool 1-999...');
+ 215 | $numInsert = $pdo->prepare('INSERT IGNORE INTO startnummern (nummer, status) VALUES (:n, :s)');
+ 216 | for ($n = 1; $n <= 999; $n++) {
+ 217 |     $numInsert->execute([':n' => $n, ':s' => 'frei']);
+ 218 | }
+ 219 | seed_ok('Startnummern 1-999 als "frei" angelegt.');
+ 220 | 
+ 221 | // ------------------------------------------------------------------
+ 222 | // 2a. Team-Reservierungen (Blockreservierungen fuer verschiedene Teams)
+ 223 | // ------------------------------------------------------------------
+ 224 | seed_progress('Erzeuge Team-Reservierungen...');
+ 225 | $reservierungen = [
+ 226 |     ['Haie Sankt Augustin', 100, 119],
+ 227 |     ['Wasserratten Siegburg', 120, 139],
+ 228 |     ['Flipper Freunde', 140, 159],
+ 229 |     ['Kraul-Koenige', 160, 179],
+ 230 |     ['Schmetterlinge Bonn', 180, 199],
+ 231 |     ['Delfine Troisdorf', 200, 219],
+ 232 |     ['Goldfisch Eitorf', 500, 509],
+ 233 | ];
+ 234 | $updRes = $pdo->prepare('UPDATE startnummern SET status = :s, reserviert_fuer = :g, team_id = :tid WHERE nummer BETWEEN :start AND :end AND status = :frei');
+ 235 | foreach ($reservierungen as $r) {
+ 236 |     $tid = $teamIds[$r[0]] ?? null;
+ 237 |     if ($tid === null) {
+ 238 |         continue;
+ 239 |     }
+ 240 |     $updRes->execute([
+ 241 |         ':s' => 'reserviert',
+ 242 |         ':g' => $r[0],
+ 243 |         ':tid' => $tid,
+ 244 |         ':start' => $r[1],
+ 245 |         ':end' => $r[2],
+ 246 |         ':frei' => 'frei',
+ 247 |     ]);
+ 248 | }
+ 249 | seed_ok('Team-Reservierungen fuer ' . count($reservierungen) . ' Teams gesetzt.');
+ 250 | 
+ 251 | // Einzelne reservierte Nummern (nicht in einem Team-Block)
+ 252 | $einzelReserviert = [
+ 253 |     42 => 'Reserve Familie Meier',
+ 254 |     77 => 'Reserve Schule Siegburg',
+ 255 |     300 => 'Reserve VIP-Gast',
+ 256 |     333 => 'Reserve Presse',
+ 257 | ];
+ 258 | $updEinzel = $pdo->prepare('UPDATE startnummern SET status = :s, reserviert_fuer = :g WHERE nummer = :n AND status = :frei');
+ 259 | foreach ($einzelReserviert as $nr => $grund) {
+ 260 |     $updEinzel->execute([':s' => 'reserviert', ':g' => $grund, ':n' => $nr, ':frei' => 'frei']);
+ 261 | }
+ 262 | seed_ok('Einzel-Reservierungen gesetzt: ' . count($einzelReserviert));
+ 263 | 
+ 264 | // =====================================================================
+ 265 | // 3. TEILNEHMER
+ 266 | // =====================================================================
+ 267 | seed_progress('Erzeuge Teilnehmer...');
+ 268 | 
+ 269 | $vornamen = [
+ 270 |     'Anna', 'Ben', 'Clara', 'David', 'Eva', 'Felix', 'Greta', 'Hannah',
+ 271 |     'Jan', 'Julia', 'Karl', 'Lena', 'Max', 'Nora', 'Ole', 'Pia',
+ 272 |     'Quirin', 'Rosa', 'Sam', 'Tara', 'Uwe', 'Vera', 'Willi', 'Xenia',
+ 273 |     'Yannik', 'Zoe', 'Alexander', 'Bianca', 'Christoph', 'Daniela',
+ 274 |     'Erik', 'Frieda', 'Georg', 'Helena', 'Iris', 'Jonas', 'Katharina',
+ 275 |     'Lukas', 'Marie', 'Niklas', 'Olivia', 'Paul', 'Ramona', 'Stefan',
+ 276 |     'Theresa', 'Ulrich', 'Valentina', 'Wolfgang', 'Annika', 'Bjoern',
+ 277 |     'Cordula', 'Detlef', 'Elena', 'Frank', 'Gisela', 'Heiko', 'Ines',
+ 278 |     'Jens', 'Kerstin', 'Lars', 'Manuela', 'Nico', 'Petra', 'Ralf',
+ 279 |     'Sandra', 'Thomas', 'Ute', 'Vanessa', 'Werner', 'Yvonne',
+ 280 | ];
+ 281 | 
+ 282 | $nachnamen = [
+ 283 |     'Schmidt', 'Mueller', 'Schneider', 'Fischer', 'Weber', 'Meyer',
+ 284 |     'Wagner', 'Becker', 'Schulz', 'Hoffmann', 'Meier', 'Koch',
+ 285 |     'Richter', 'Klein', 'Wolf', 'Schroeder', 'Neumann', 'Schwarz',
+ 286 |     'Zimmermann', 'Braun', 'Krueger', 'Hofmann', 'Hartmann', 'Lange',
+ 287 |     'Schmitt', 'Werner', 'Krause', 'Meier', 'Lehmann', 'Huber',
+ 288 |     'Franks', 'Bergmann', 'Peter', 'Roth', 'Becker', 'Lang', 'Kraus',
+ 289 |     'Vogel', 'Bauer', 'Weiss', 'Jung', 'Hahn', 'Mayer', 'Kaiser',
+ 290 |     'Reichert', 'Fuchs', 'Peters', 'Lang', 'Scholz', 'Moeller',
+ 291 | ];
+ 292 | 
+ 293 | $geschlechter = ['Männlich', 'Weiblich', 'Divers'];
+ 294 | $teamsList = array_values($teamIds);
+ 295 | 
+ 296 | $teilnehmerInsert = $pdo->prepare(
+ 297 |     'INSERT INTO teilnehmer
+ 298 |      (code, vorname, nachname, volljaehrig, geschlecht, team_id, teamname,
+ 299 |       teilnahmebedingungen_akzeptiert, dsgvo_akzeptiert, bild_ton_akzeptiert,
+ 300 |       bezahlt, bezahlt_am, registriert_am, startnummer)
+ 301 |      VALUES
+ 302 |      (:code, :vor, :nach, :voll, :gesch, :tid, :tname, 1, 1, 1, :bezahlt, :bezahlt_am, :reg, :snr)'
+ 303 | );
+ 304 | 
+ 305 | $vergebeneNummern = [];          // bereits vergebene Startnummern
+ 306 | $verwendeteNamen = [];            // bereits verwendete Vorname+Nachname Kombinationen
+ 307 | $count = 0;
+ 308 | $teilnehmerMitNummer = 0;
+ 309 | $vergebeneNummernUpdate = $pdo->prepare(
+ 310 |     'UPDATE startnummern SET status = :s, teilnehmer_id = :tid, team_id = :sntid WHERE nummer = :n'
+ 311 | );
+ 312 | 
+ 313 | // Gesamtziel: 300 Teilnehmer
+ 314 | $zielAnzahl = 300;
+ 315 | $i = 0;
+ 316 | $versuche = 0;
+ 317 | $maxVersuche = $zielAnzahl * 5;
+ 318 | 
+ 319 | while ($count < $zielAnzahl && $versuche < $maxVersuche) {
+ 320 |     $versuche++;
+ 321 |     $vor = $vornamen[$i % count($vornamen)];
+ 322 |     $nach = $nachnamen[($i * 7 + 3) % count($nachnamen)];
+ 323 | 
+ 324 |     // Dublettenpruefung (Name)
+ 325 |     $nameKey = $vor . '|' . $nach;
+ 326 |     if (isset($verwendeteNamen[$nameKey])) {
+ 327 |         $i++;
+ 328 |         continue;
+ 329 |     }
+ 330 |     // Auch in der DB vorhandene Namen vermeiden
+ 331 |     $dupCheck = $pdo->prepare('SELECT 1 FROM teilnehmer WHERE vorname = :v AND nachname = :n LIMIT 1');
+ 332 |     $dupCheck->execute([':v' => $vor, ':n' => $nach]);
+ 333 |     if ((int)$dupCheck->fetchColumn() === 1) {
+ 334 |         $i++;
+ 335 |         continue;
+ 336 |     }
+ 337 |     $verwendeteNamen[$nameKey] = true;
+ 338 | 
+ 339 |     // Code generieren (eindeutig)
+ 340 |     $code = '';
+ 341 |     for ($t = 0; $t < 10; $t++) {
+ 342 |         $candidate = seed_generate_code();
+ 343 |         $codeCheck = $pdo->prepare('SELECT 1 FROM teilnehmer WHERE code = :c LIMIT 1');
+ 344 |         $codeCheck->execute([':c' => $candidate]);
+ 345 |         if ((int)$codeCheck->fetchColumn() === 0) {
+ 346 |             $code = $candidate;
+ 347 |             break;
+ 348 |         }
+ 349 |     }
+ 350 |     if ($code === '') {
+ 351 |         $i++;
+ 352 |         continue;
+ 353 |     }
+ 354 | 
+ 355 |     // Geschlecht: ~48% maennlich, ~48% weiblich, ~4% divers
+ 356 |     $r = $i % 25;
+ 357 |     if ($r === 0 || $r === 13) {
+ 358 |         $geschlecht = 'Divers';
+ 359 |     } elseif ($i % 2 === 0) {
+ 360 |         $geschlecht = 'Weiblich';
+ 361 |     } else {
+ 362 |         $geschlecht = 'Männlich';
+ 363 |     }
+ 364 | 
+ 365 |     // Volljaehrig: ~65% volljaehrig, ~35% minderjaehrig
+ 366 |     $volljaehrig = ($i % 3 !== 0) ? 1 : 0;
+ 367 | 
+ 368 |     // Team-Zuordnung: ~70% mit Team
+ 369 |     $tid = null;
+ 370 |     $tname = null;
+ 371 |     if ($i % 10 < 7 && !empty($teamsList)) {
+ 372 |         $tid = $teamsList[$i % count($teamsList)];
+ 373 |         $tname = array_search($tid, $teamIds, true) ?: null;
+ 374 |     }
+ 375 | 
+ 376 |     // Bezahlstatus: ~80% bezahlt
+ 377 |     $bezahlt = ($i % 5 !== 0) ? 1 : 0;
+ 378 |     $bezahltAm = null;
+ 379 |     if ($bezahlt) {
+ 380 |         // Bezahlt vor 0 bis 45 Tagen
+ 381 |         $bezahltAm = date('Y-m-d H:i:s', strtotime('-' . ($i % 46) . ' days -' . ($i % 24) . ' hours'));
+ 382 |     }
+ 383 | 
+ 384 |     // Registrierungszeitraum: letzte 60 Tage, mit Schwerpunkt auf letzte 7 Tage
+ 385 |     if ($i % 5 === 0) {
+ 386 |         // sehr aktuelle Registrierung (innerhalb 24h)
+ 387 |         $reg = date('Y-m-d H:i:s', strtotime('-' . ($i % 20) . ' hours -' . ($i % 60) . ' minutes'));
+ 388 |     } elseif ($i % 5 === 1) {
+ 389 |         // letzte 7 Tage
+ 390 |         $reg = date('Y-m-d H:i:s', strtotime('-' . ($i % 7 + 1) . ' days -' . ($i % 24) . ' hours'));
+ 391 |     } else {
+ 392 |         // letzte 60 Tage
+ 393 |         $reg = date('Y-m-d H:i:s', strtotime('-' . ($i % 60 + 1) . ' days -' . ($i % 24) . ' hours'));
+ 394 |     }
+ 395 | 
+ 396 |     // Startnummer: ~55% der Teilnehmer bekommen eine Nummer
+ 397 |     $snr = null;
+ 398 |     if ($i % 20 < 11) {
+ 399 |         // Versuche eine freie Nummer zu finden
+ 400 |         $candidate = 0;
+ 401 |         for ($k = 0; $k < 200; $k++) {
+ 402 |             $candidate = 1 + (($i * 13 + $k * 7) % 999);
+ 403 |             if (!in_array($candidate, $vergebeneNummern, true) && $candidate >= 1 && $candidate <= 999) {
+ 404 |                 // Status in DB pruefen
+ 405 |                 $stCheck = $pdo->prepare('SELECT status FROM startnummern WHERE nummer = :n');
+ 406 |                 $stCheck->execute([':n' => $candidate]);
+ 407 |                 $status = $stCheck->fetchColumn();
+ 408 |                 if ($status === 'frei' || $status === 'reserviert') {
+ 409 |                     break;
+ 410 |                 }
+ 411 |             }
+ 412 |             $candidate = 0;
+ 413 |         }
+ 414 |         if ($candidate > 0) {
+ 415 |             $snr = $candidate;
+ 416 |             $vergebeneNummern[] = $candidate;
+ 417 |             $teilnehmerMitNummer++;
+ 418 |         }
+ 419 |     }
+ 420 | 
+ 421 |     try {
+ 422 |         $teilnehmerInsert->execute([
+ 423 |             ':code' => $code,
+ 424 |             ':vor' => $vor,
+ 425 |             ':nach' => $nach,
+ 426 |             ':voll' => $volljaehrig,
+ 427 |             ':gesch' => $geschlecht,
+ 428 |             ':tid' => $tid,
+ 429 |             ':tname' => $tname,
+ 430 |             ':bezahlt' => $bezahlt,
+ 431 |             ':bezahlt_am' => $bezahltAm,
+ 432 |             ':reg' => $reg,
+ 433 |             ':snr' => $snr,
+ 434 |         ]);
+ 435 | 
+ 436 |         // startnummern.teilnehmer_id nachtraeglich setzen
+ 437 |         if ($snr !== null) {
+ 438 |             $tidDb = (int)$pdo->query("SELECT id FROM teilnehmer WHERE code = " . $pdo->quote($code))->fetchColumn();
+ 439 |             if ($tidDb > 0) {
+ 440 |                 $vergebeneNummernUpdate->execute([
+ 441 |                     ':s' => 'vergeben',
+ 442 |                     ':tid' => $tidDb,
+ 443 |                     ':sntid' => $tid,
+ 444 |                     ':n' => $snr,
+ 445 |                 ]);
+ 446 |             }
+ 447 |         }
+ 448 |         $count++;
+ 449 |     } catch (PDOException $e) {
+ 450 |         seed_warn("Teilnehmer konnte nicht angelegt werden ({$vor} {$nach}): " . $e->getMessage());
+ 451 |     }
+ 452 |     $i++;
+ 453 | }
+ 454 | seed_ok("Teilnehmer erstellt: {$count} (davon {$teilnehmerMitNummer} mit Startnummer)");
+ 455 | 
+ 456 | // =====================================================================
+ 457 | // 4. BENUTZER (alle Rollen abgedeckt)
+ 458 | // =====================================================================
+ 459 | seed_progress('Erzeuge Benutzer...');
+ 460 | 
+ 461 | $users = [
+ 462 |     ['admin_root',  'Admin@2024!Passwort',  'admin'],
+ 463 |     ['kasse_max',   'Kasse@2024!Passwort',  'cashier'],
+ 464 |     ['orga_lisa',   'Orga@2024!Passwort',   'orga'],
+ 465 |     ['orga_ben',    'Orga2@2024!Passwort',  'orga'],
+ 466 |     ['viewer_tim',  'Viewer@2024!Passwort', 'viewer'],
+ 467 |     ['admin_claudia','Admin2@2024!Passwort','admin'],
+ 468 |     ['kasse_pia',   'Kasse2@2024!Passwort', 'cashier'],
+ 469 |     ['viewer_nina', 'Viewer2@2024!Passwort','viewer'],
+ 470 | ];
+ 471 | $userStmt = $pdo->prepare('INSERT IGNORE INTO users (username, password_hash, role) VALUES (:u, :h, :r)');
+ 472 | foreach ($users as $u) {
+ 473 |     $hash = password_hash($u[1], PASSWORD_DEFAULT);
+ 474 |     $userStmt->execute([':u' => $u[0], ':h' => $hash, ':r' => $u[2]]);
+ 475 | }
+ 476 | seed_ok('Benutzer erstellt: ' . count($users) . ' (Rollen: admin, cashier, orga, viewer)');
+ 477 | 
+ 478 | // =====================================================================
+ 479 | // 5. BAHN-ZEITFENSTER (lane_timeframes)
+ 480 | // =====================================================================
+ 481 | seed_progress('Erzeuge Bahn-Zeitfenster...');
+ 482 | 
+ 483 | $eventDate = date('Y-m-d', strtotime('+7 days'));
+ 484 | $nextDate = date('Y-m-d', strtotime('+8 days'));
+ 485 | $pastDate = date('Y-m-d', strtotime('-7 days'));
+ 486 | 
+ 487 | $timeframes = [
+ 488 |     // Vergangene Zeitfenster (fuer Historie)
+ 489 |     ['Vergangen: Trainingsschicht', $pastDate . ' 06:00:00', $pastDate . ' 10:00:00', 1, 1],
+ 490 |     ['Vergangen: Abendschicht',    $pastDate . ' 18:00:00', $pastDate . ' 22:00:00', 0, 2],
+ 491 |     // Aktuelle Event-Zeitfenster (in 7 Tagen)
+ 492 |     ['Fruehschicht 06-10 Uhr',     $eventDate . ' 06:00:00', $eventDate . ' 10:00:00', 1, 3],
+ 493 |     ['Vormittag 10-14 Uhr',        $eventDate . ' 10:00:00', $eventDate . ' 14:00:00', 1, 4],
+ 494 |     ['Nachmittag 14-18 Uhr',       $eventDate . ' 14:00:00', $eventDate . ' 18:00:00', 1, 5],
+ 495 |     ['Abend 18-22 Uhr',            $eventDate . ' 18:00:00', $eventDate . ' 22:00:00', 1, 6],
+ 496 |     ['Nacht 22-02 Uhr',            $eventDate . ' 22:00:00', $nextDate  . ' 02:00:00', 1, 7],
+ 497 |     // Inaktives Backup-Zeitfenster
+ 498 |     ['Inaktiv (Backup)',           date('Y-m-d', strtotime('+1 day')) . ' 00:00:00', date('Y-m-d', strtotime('+1 day')) . ' 01:00:00', 0, 8],
+ 499 | ];
+ 500 | $tfStmt = $pdo->prepare('INSERT INTO lane_timeframes (name, start_at, end_at, active, sort_order) VALUES (:n, :s, :e, :a, :o)');
+ 501 | foreach ($timeframes as $tf) {
+ 502 |     $tfStmt->execute([':n' => $tf[0], ':s' => $tf[1], ':e' => $tf[2], ':a' => $tf[3], ':o' => $tf[4]]);
+ 503 | }
+ 504 | seed_ok('Zeitfenster erstellt: ' . count($timeframes) . ' (6 aktiv, 2 inaktiv)');
+ 505 | 
+ 506 | // =====================================================================
+ 507 | // 6. ACCESS TOKENS (verschiedene Zustaende)
+ 508 | // =====================================================================
+ 509 | seed_progress('Erzeuge Access-Tokens...');
+ 510 | 
+ 511 | $adminId = (int)$pdo->query("SELECT id FROM users WHERE username = 'admin_root'")->fetchColumn();
+ 512 | $tokenStmt = $pdo->prepare(
+ 513 |     'INSERT IGNORE INTO access_tokens (token_hash, description, created_by, expires_at, revoked)
+ 514 |      VALUES (:h, :d, :cb, :e, :r)'
+ 515 | );
+ 516 | 
+ 517 | // 1. Gueltiger, nicht abgelaufener Token (nur Hash, Klartext nicht gespeichert)
+ 518 | $tokenStmt->execute([
+ 519 |     ':h' => hash('sha256', 'demo-token-kiosk-valid-' . time()),
+ 520 |     ':d' => 'Kiosk-Lesezugriff (Demo - gueltig)',
+ 521 |     ':cb' => $adminId,
+ 522 |     ':e' => null,
+ 523 |     ':r' => 0,
+ 524 | ]);
+ 525 | 
+ 526 | // 2. Abgelaufener Token
+ 527 | $tokenStmt->execute([
+ 528 |     ':h' => hash('sha256', 'demo-token-expired-' . time()),
+ 529 |     ':d' => 'Abgelaufener Test-Token',
+ 530 |     ':cb' => $adminId,
+ 531 |     ':e' => date('Y-m-d H:i:s', strtotime('-1 day')),
+ 532 |     ':r' => 0,
+ 533 | ]);
+ 534 | 
+ 535 | // 3. Widerrufener Token
+ 536 | $tokenStmt->execute([
+ 537 |     ':h' => hash('sha256', 'demo-token-revoked-' . time()),
+ 538 |     ':d' => 'Widerrufener Test-Token',
+ 539 |     ':cb' => $adminId,
+ 540 |     ':e' => date('Y-m-d H:i:s', strtotime('+30 days')),
+ 541 |     ':r' => 1,
+ 542 | ]);
+ 543 | 
+ 544 | // 4. Zukuenftig ablaufender Token (in 30 Tagen)
+ 545 | $tokenStmt->execute([
+ 546 |     ':h' => hash('sha256', 'demo-token-soon-expiry-' . time()),
+ 547 |     ':d' => 'Token mit Ablauf in 30 Tagen',
+ 548 |     ':cb' => $adminId,
+ 549 |     ':e' => date('Y-m-d H:i:s', strtotime('+30 days')),
+ 550 |     ':r' => 0,
+ 551 | ]);
+ 552 | 
+ 553 | seed_ok('Access-Tokens erstellt: 4 (gueltig, abgelaufen, widerrufen, kurz vor Ablauf)');
+ 554 | 
+ 555 | // =====================================================================
+ 556 | // 7. KONSISTENZ-REPARATUR (team_id <-> teamname synchron halten)
+ 557 | // =====================================================================
+ 558 | seed_progress('Fuehre Konsistenz-Reparatur durch...');
+ 559 | 
+ 560 | // teamname aus team_id ableiten
+ 561 | $pdo->exec("
+ 562 |     UPDATE teilnehmer t
+ 563 |     INNER JOIN teams te ON te.id = t.team_id
+ 564 |     SET t.teamname = te.name
+ 565 |     WHERE t.team_id IS NOT NULL AND t.team_id <> 0
+ 566 |       AND (t.teamname IS NULL OR t.teamname = '' OR t.teamname <> te.name)
+ 567 | ");
+ 568 | 
+ 569 | // team_id aus teamname ableiten (falls team_id NULL aber teamname gesetzt)
+ 570 | $pdo->exec("
+ 571 |     UPDATE teilnehmer t
+ 572 |     INNER JOIN teams te ON te.name = TRIM(t.teamname)
+ 573 |     SET t.team_id = te.id
+ 574 |     WHERE (t.team_id IS NULL OR t.team_id = 0)
+ 575 |       AND t.teamname IS NOT NULL AND TRIM(t.teamname) <> ''
+ 576 | ");
+ 577 | 
+ 578 | // startnummern.team_id aus teilnehmer.team_id uebernehmen
+ 579 | $pdo->exec("
+ 580 |     UPDATE startnummern s
+ 581 |     INNER JOIN teilnehmer t ON t.id = s.teilnehmer_id
+ 582 |     SET s.team_id = t.team_id
+ 583 |     WHERE s.teilnehmer_id IS NOT NULL AND t.team_id IS NOT NULL
+ 584 | ");
+ 585 | 
+ 586 | seed_ok('Konsistenz-Reparatur abgeschlossen.');
+ 587 | 
+ 588 | // =====================================================================
+ 589 | // 8. QUALITAETSKONTROLLE
+ 590 | // =====================================================================
+ 591 | seed_progress('Fuehre Qualitaetskontrolle durch...');
+ 592 | 
+ 593 | $errors = 0;
+ 594 | $warnings = 0;
+ 595 | $checks = [];
+ 596 | 
+ 597 | function qc_count(PDO $pdo, string $sql, array $params = []): int
+ 598 | {
+ 599 |     $stmt = $pdo->prepare($sql);
+ 600 |     $stmt->execute($params);
+ 601 |     return (int)$stmt->fetchColumn();
+ 602 | }
+ 603 | 
+ 604 | // --- 8.1 Teilnehmervollstaendigkeit ---
+ 605 | $checks['teilnehmer.gesamt'] = qc_count($pdo, 'SELECT COUNT(*) FROM teilnehmer');
+ 606 | $checks['teilnehmer.ohne_vorname'] = qc_count($pdo, "SELECT COUNT(*) FROM teilnehmer WHERE vorname IS NULL OR TRIM(vorname) = ''");
+ 607 | $checks['teilnehmer.ohne_nachname'] = qc_count($pdo, "SELECT COUNT(*) FROM teilnehmer WHERE nachname IS NULL OR TRIM(nachname) = ''");
+ 608 | $checks['teilnehmer.ohne_code'] = qc_count($pdo, "SELECT COUNT(*) FROM teilnehmer WHERE code IS NULL OR TRIM(code) = ''");
+ 609 | $checks['teilnehmer.ungueltige_agb'] = qc_count($pdo, 'SELECT COUNT(*) FROM teilnehmer WHERE teilnahmebedingungen_akzeptiert = 0 OR dsgvo_akzeptiert = 0 OR bild_ton_akzeptiert = 0');
+ 610 | 
+ 611 | // --- 8.2 Geschlechter-Werte ---
+ 612 | $checks['teilnehmer.geschlecht_maennlich'] = qc_count($pdo, "SELECT COUNT(*) FROM teilnehmer WHERE geschlecht = 'Männlich'");
+ 613 | $checks['teilnehmer.geschlecht_weiblich'] = qc_count($pdo, "SELECT COUNT(*) FROM teilnehmer WHERE geschlecht = 'Weiblich'");
+ 614 | $checks['teilnehmer.geschlecht_divers'] = qc_count($pdo, "SELECT COUNT(*) FROM teilnehmer WHERE geschlecht = 'Divers'");
+ 615 | $checks['teilnehmer.geschlecht_ungueltig'] = qc_count($pdo, "SELECT COUNT(*) FROM teilnehmer WHERE geschlecht NOT IN ('Männlich','Weiblich','Divers')");
+ 616 | 
+ 617 | // --- 8.3 Dublettenpruefung ---
+ 618 | $checks['teilnehmer.dubletten_code'] = qc_count($pdo, 'SELECT COUNT(*) FROM (SELECT code FROM teilnehmer GROUP BY code HAVING COUNT(*) > 1) d');
+ 619 | $checks['teilnehmer.dubletten_name'] = qc_count($pdo, 'SELECT COUNT(*) FROM (SELECT vorname, nachname FROM teilnehmer GROUP BY vorname, nachname HAVING COUNT(*) > 1) d');
+ 620 | 
+ 621 | // --- 8.4 Code-Validitaet (Luhn-Pruefziffer) ---
+ 622 | $checks['teilnehmer.code_ungueltig'] = 0;
+ 623 | $stmt = $pdo->query('SELECT code FROM teilnehmer');
+ 624 | while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+ 625 |     if (!seed_code_is_valid((string)$row['code'])) {
+ 626 |         $checks['teilnehmer.code_ungueltig']++;
+ 627 |     }
+ 628 | }
+ 629 | 
+ 630 | // --- 8.5 Team-Konsistenz ---
+ 631 | $checks['teams.gesamt'] = qc_count($pdo, 'SELECT COUNT(*) FROM teams');
+ 632 | $checks['teilnehmer.mit_team'] = qc_count($pdo, 'SELECT COUNT(*) FROM teilnehmer WHERE team_id IS NOT NULL');
+ 633 | $checks['teilnehmer.teamname_mismatch'] = qc_count($pdo,
+ 634 |     "SELECT COUNT(*) FROM teilnehmer t LEFT JOIN teams te ON te.id = t.team_id
+ 635 |      WHERE t.team_id IS NOT NULL AND (t.teamname IS NULL OR t.teamname <> te.name)");
+ 636 | $checks['teilnehmer.teamid_ohne_teamname'] = qc_count($pdo,
+ 637 |     "SELECT COUNT(*) FROM teilnehmer WHERE team_id IS NOT NULL AND (teamname IS NULL OR teamname = '')");
+ 638 | 
+ 639 | // --- 8.6 Bezahl-Konsistenz ---
+ 640 | $checks['teilnehmer.bezahlt'] = qc_count($pdo, 'SELECT COUNT(*) FROM teilnehmer WHERE bezahlt = 1');
+ 641 | $checks['teilnehmer.unbezahlt'] = qc_count($pdo, 'SELECT COUNT(*) FROM teilnehmer WHERE bezahlt = 0');
+ 642 | $checks['teilnehmer.bezahlt_ohne_datum'] = qc_count($pdo, 'SELECT COUNT(*) FROM teilnehmer WHERE bezahlt = 1 AND bezahlt_am IS NULL');
+ 643 | $checks['teilnehmer.unbezahlt_mit_datum'] = qc_count($pdo, 'SELECT COUNT(*) FROM teilnehmer WHERE bezahlt = 0 AND bezahlt_am IS NOT NULL');
+ 644 | 
+ 645 | // --- 8.7 Startnummern-Konsistenz ---
+ 646 | $checks['startnummern.frei'] = qc_count($pdo, "SELECT COUNT(*) FROM startnummern WHERE status = 'frei'");
+ 647 | $checks['startnummern.reserviert'] = qc_count($pdo, "SELECT COUNT(*) FROM startnummern WHERE status = 'reserviert'");
+ 648 | $checks['startnummern.vergeben'] = qc_count($pdo, "SELECT COUNT(*) FROM startnummern WHERE status = 'vergeben'");
+ 649 | $checks['startnummern.vergeben_ohne_teilnehmer'] = qc_count($pdo,
+ 650 |     "SELECT COUNT(*) FROM startnummern WHERE status = 'vergeben' AND teilnehmer_id IS NULL");
+ 651 | $checks['startnummern.teilnehmer_mismatch'] = qc_count($pdo,
+ 652 |     "SELECT COUNT(*) FROM startnummern s
+ 653 |      INNER JOIN teilnehmer t ON t.id = s.teilnehmer_id
+ 654 |      WHERE s.status = 'vergeben' AND t.startnummer <> s.nummer");
+ 655 | $checks['teilnehmer.mit_nummer_ohne_eintrag'] = qc_count($pdo,
+ 656 |     "SELECT COUNT(*) FROM teilnehmer t
+ 657 |      WHERE t.startnummer IS NOT NULL
+ 658 |        AND NOT EXISTS (SELECT 1 FROM startnummern s WHERE s.nummer = t.startnummer AND s.teilnehmer_id = t.id)");
+ 659 | 
+ 660 | // --- 8.8 Sync-faehige Teilnehmer (bezahlt + startnummer) ---
+ 661 | $checks['teilnehmer.sync_faehig'] = qc_count($pdo,
+ 662 |     'SELECT COUNT(*) FROM teilnehmer WHERE bezahlt = 1 AND startnummer IS NOT NULL AND startnummer > 0');
+ 663 | 
+ 664 | // --- 8.9 Benutzer & Rollen ---
+ 665 | $checks['users.gesamt'] = qc_count($pdo, 'SELECT COUNT(*) FROM users');
+ 666 | $checks['users.admin'] = qc_count($pdo, "SELECT COUNT(*) FROM users WHERE role = 'admin'");
+ 667 | $checks['users.cashier'] = qc_count($pdo, "SELECT COUNT(*) FROM users WHERE role = 'cashier'");
+ 668 | $checks['users.orga'] = qc_count($pdo, "SELECT COUNT(*) FROM users WHERE role = 'orga'");
+ 669 | $checks['users.viewer'] = qc_count($pdo, "SELECT COUNT(*) FROM users WHERE role = 'viewer'");
+ 670 | 
+ 671 | // --- 8.10 Zeitfenster ---
+ 672 | $checks['timeframes.gesamt'] = qc_count($pdo, 'SELECT COUNT(*) FROM lane_timeframes');
+ 673 | $checks['timeframes.aktiv'] = qc_count($pdo, 'SELECT COUNT(*) FROM lane_timeframes WHERE active = 1');
+ 674 | $checks['timeframes.inaktiv'] = qc_count($pdo, 'SELECT COUNT(*) FROM lane_timeframes WHERE active = 0');
+ 675 | 
+ 676 | // --- 8.11 Access Tokens ---
+ 677 | $checks['tokens.gesamt'] = qc_count($pdo, 'SELECT COUNT(*) FROM access_tokens');
+ 678 | $checks['tokens.gueltig'] = qc_count($pdo, 'SELECT COUNT(*) FROM access_tokens WHERE revoked = 0 AND (expires_at IS NULL OR expires_at > NOW())');
+ 679 | $checks['tokens.abgelaufen'] = qc_count($pdo, 'SELECT COUNT(*) FROM access_tokens WHERE revoked = 0 AND expires_at IS NOT NULL AND expires_at <= NOW()');
+ 680 | $checks['tokens.widerrufen'] = qc_count($pdo, 'SELECT COUNT(*) FROM access_tokens WHERE revoked = 1');
+ 681 | 
+ 682 | // --- Kritische Fehler auswerten ---
+ 683 | $kritisch = [
+ 684 |     'teilnehmer.ohne_vorname',
+ 685 |     'teilnehmer.ohne_nachname',
+ 686 |     'teilnehmer.ohne_code',
+ 687 |     'teilnehmer.geschlecht_ungueltig',
+ 688 |     'teilnehmer.dubletten_code',
+ 689 |     'teilnehmer.dubletten_name',
+ 690 |     'teilnehmer.code_ungueltig',
+ 691 |     'teilnehmer.teamname_mismatch',
+ 692 |     'teilnehmer.bezahlt_ohne_datum',
+ 693 |     'teilnehmer.unbezahlt_mit_datum',
+ 694 |     'startnummern.vergeben_ohne_teilnehmer',
+ 695 |     'startnummern.teilnehmer_mismatch',
+ 696 |     'teilnehmer.mit_nummer_ohne_eintrag',
+ 697 | ];
+ 698 | foreach ($kritisch as $k) {
+ 699 |     if ($checks[$k] > 0) {
+ 700 |         $errors++;
+ 701 |         seed_warn("KRITISCH: {$k} = {$checks[$k]}");
+ 702 |     }
+ 703 | }
+ 704 | 
+ 705 | echo PHP_EOL;
+ 706 | seed_ok('Qualitaetskontrolle abgeschlossen.');
+ 707 | echo PHP_EOL;
+ 708 | 
+ 709 | // =====================================================================
+ 710 | // 9. AUSGABE: QUALITAETSBERICHT
+ 711 | // =====================================================================
+ 712 | echo str_repeat('=', 70) . PHP_EOL;
+ 713 | echo '           QUALITAETSBERICHT - TESTDATEN' . PHP_EOL;
+ 714 | echo str_repeat('=', 70) . PHP_EOL;
+ 715 | echo PHP_EOL;
+ 716 | 
+ 717 | echo '--- TEILNEHMER (' . $checks['teilnehmer.gesamt'] . ' gesamt) ---' . PHP_EOL;
+ 718 | echo '  Geschlecht:  Männlich=' . $checks['teilnehmer.geschlecht_maennlich']
+ 719 |     . '  Weiblich=' . $checks['teilnehmer.geschlecht_weiblich']
+ 720 |     . '  Divers=' . $checks['teilnehmer.geschlecht_divers'] . PHP_EOL;
+ 721 | echo '  Volljaehrig: ~' . round(100 * qc_count($pdo, 'SELECT COUNT(*) FROM teilnehmer WHERE volljaehrig = 1') / max(1, $checks['teilnehmer.gesamt'])) . '%' . PHP_EOL;
+ 722 | echo '  Mit Team:    ' . $checks['teilnehmer.mit_team'] . ' / ' . $checks['teilnehmer.gesamt'] . PHP_EOL;
+ 723 | echo '  Bezahlt:     ' . $checks['teilnehmer.bezahlt'] . ' (Unbezahlt: ' . $checks['teilnehmer.unbezahlt'] . ')' . PHP_EOL;
+ 724 | echo '  Sync-faehig: ' . $checks['teilnehmer.sync_faehig'] . ' (bezahlt + Startnummer)' . PHP_EOL;
+ 725 | echo PHP_EOL;
+ 726 | 
+ 727 | echo '--- STARTNUMMERN ---' . PHP_EOL;
+ 728 | echo '  Frei:        ' . $checks['startnummern.frei'] . PHP_EOL;
+ 729 | echo '  Reserviert:  ' . $checks['startnummern.reserviert'] . PHP_EOL;
+ 730 | echo '  Vergeben:    ' . $checks['startnummern.vergeben'] . PHP_EOL;
+ 731 | echo PHP_EOL;
+ 732 | 
+ 733 | echo '--- TEAMS (' . $checks['teams.gesamt'] . ') | BENUTZER (' . $checks['users.gesamt'] . ') | ZEITFENSTER (' . $checks['timeframes.gesamt'] . ') ---' . PHP_EOL;
+ 734 | echo '  Rollen:      admin=' . $checks['users.admin'] . '  cashier=' . $checks['users.cashier']
+ 735 |     . '  orga=' . $checks['users.orga'] . '  viewer=' . $checks['users.viewer'] . PHP_EOL;
+ 736 | echo '  Zeitfenster: aktiv=' . $checks['timeframes.aktiv'] . '  inaktiv=' . $checks['timeframes.inaktiv'] . PHP_EOL;
+ 737 | echo '  Tokens:      gueltig=' . $checks['tokens.gueltig'] . '  abgelaufen=' . $checks['tokens.abgelaufen']
+ 738 |     . '  widerrufen=' . $checks['tokens.widerrufen'] . PHP_EOL;
+ 739 | echo PHP_EOL;
+ 740 | 
+ 741 | echo '--- PRUEFERGEBNISSE ---' . PHP_EOL;
+ 742 | foreach ($checks as $key => $val) {
+ 743 |     $krit = in_array($key, $kritisch, true);
+ 744 |     $status = ($val > 0 && $krit) ? 'FEHLER' : (($val > 0) ? 'info  ' : 'ok    ');
+ 745 |     if ($krit || $val > 0) {
+ 746 |         echo sprintf("  [%s] %-45s = %d%s", $status, $key, $val, PHP_EOL);
+ 747 |     }
+ 748 | }
+ 749 | echo PHP_EOL;
+ 750 | 
+ 751 | echo str_repeat('=', 70) . PHP_EOL;
+ 752 | if ($errors === 0) {
+ 753 |     echo '  ERGEBNIS: Alle kritischen Qualitaetschecks erfolgreich.' . PHP_EOL;
+ 754 | } else {
+ 755 |     echo "  ERGEBNIS: {$errors} kritische(r) Fehler gefunden!" . PHP_EOL;
+ 756 | }
+ 757 | echo str_repeat('=', 70) . PHP_EOL;
+ 758 | 
+ 759 | // Test-Benutzer ausgeben
+ 760 | echo PHP_EOL . 'Test-Benutzer:' . PHP_EOL;
+ 761 | foreach ($users as $u) {
+ 762 |     echo '  ' . $u[0] . ' / ' . $u[1] . ' (Rolle: ' . $u[2] . ')' . PHP_EOL;
+ 763 | }
+ 764 | echo PHP_EOL;
+ 765 | echo 'Hinweis: Die Demo-Access-Tokens sind nicht nutzbar (nur Dummy-Hashes).' . PHP_EOL;
+ 766 | echo 'Echte Tokens muessen ueber die Admin-Oberflaeche erzeugt werden.' . PHP_EOL;
+ 767 | echo PHP_EOL;
+ 768 | echo 'Mit --truncate koennen vorhandene Daten vor dem Seed geleert werden:' . PHP_EOL;
+ 769 | echo '  php seed_test_data.php --truncate' . PHP_EOL;
+
+================================================================================
+FILE: live_app/SERVER-SETUP.md (71 Zeilen)
+================================================================================
+   1 | # Server-Setup
+   2 | 
+   3 | ## Zielstruktur
+   4 | 
+   5 | - `public/`: lokaler Quellordner fuer den oeffentlichen Webroot
+   6 | - `config/`: sensible Konfiguration ausserhalb des Webroots
+   7 | - `config/http/.htpasswd`: Basic-Auth-Datei fuer interne Bereiche
+   8 | - `storage/backups/`: SQL-Backups
+   9 | - `storage/logs/`: Anwendungs-Logs
+  10 | - Projektwurzel: private PHP-Controller und Includes
+  11 | 
+  12 | ## Strato-Zielpfade
+  13 | 
+  14 | - Webspace-Pfad: `/home/www`
+  15 | - Test-Webroot: `/home/www/testing`
+  16 | - Private App: `/home/www/testing_app`
+  17 | 
+  18 | ### Sync-Regel
+  19 | 
+  20 | - Inhalt von `public/` nach `/home/www/testing`
+  21 | - Restliches Projekt nach `/home/www/testing_app`
+  22 | - Die Wrapper in `/home/www/testing` erkennen diese Struktur automatisch
+  23 | 
+  24 | ## Webserver
+  25 | 
+  26 | - Bei Strato zeigt die Subdomain `testing.corbinianschuessler.de` auf `/home/www/testing`
+  27 | - Die private Anwendung liegt in `/home/www/testing_app`
+  28 | - `AuthUserFile` ist aktuell auf `/home/www/testing_app/config/http/.htpasswd` vorbereitet
+  29 | 
+  30 | ## Ersteinrichtung
+  31 | 
+  32 | 1. `config/.env.example` nach `config/.env` kopieren und Werte eintragen.
+  33 | 2. Falls noetig Composer-Abhaengigkeiten installieren.
+  34 | 3. Ersten Admin anlegen:
+  35 | 
+  36 | ```bash
+  37 | php scripts/create_admin.php <benutzername> admin   # Passwort wird interaktiv abgefragt
+  38 | ```
+  39 | 
+  40 | ## Wartung
+  41 | 
+  42 | - Backup erzeugen:
+  43 | 
+  44 | ```bash
+  45 | php scripts/backup.php
+  46 | ```
+  47 | 
+  48 | - Diagnose ausfuehren:
+  49 | 
+  50 | ```bash
+  51 | php scripts/diagnose.php
+  52 | ```
+  53 | 
+  54 | - Datenschutz-Status prüfen:
+  55 | 
+  56 | ```bash
+  57 | php scripts/privacy_cleanup.php report
+  58 | ```
+  59 | 
+  60 | - Historische Request-Metadaten bereinigen:
+  61 | 
+  62 | ```bash
+  63 | php scripts/privacy_cleanup.php cleanup
+  64 | ```
+  65 | 
+  66 | ## Sicherheit
+  67 | 
+  68 | - `ALLOW_SETUP_PASSWORD` in Produktion auf `0` lassen.
+  69 | - `APP_DEBUG` in Produktion auf `0` lassen.
+  70 | - `AUDIT_INCLUDE_REQUEST_HASHES` in Produktion auf `0` lassen.
+  71 | - `config/.env` und `config/http/.htpasswd` nie im Webroot ablegen.
+
+================================================================================
+FILE: live_app/setup.sql (175 Zeilen)
+================================================================================
+   1 | -- @doc-file
+   2 | -- @doc-id live_app.setup_sql
+   3 | -- @doc-kind schema
+   4 | -- @doc-purpose Beschreibt das Grundschema und Initialdaten fuer die relationale Anwendung.
+   5 | -- @doc-entry Wird bei Einrichtung oder manueller DB-Vorbereitung ausgefuehrt.
+   6 | -- @doc-input SQL-Client, leere oder vorbereitete Datenbank.
+   7 | -- @doc-output Angelegte Tabellen, Indizes und Startdaten.
+   8 | -- @doc-side-effects Erzeugt oder veraendert Datenbankstrukturen und Inhalte.
+   9 | -- @doc-note Dieses Schema ist fuer die initiale Einrichtung gedacht und wird nur einmal ausgefuehrt.
+  10 | -- @doc-note Bei abweichender Zielumgebung muss insbesondere der Datenbankname angepasst werden.
+  11 | -- @doc-note Historische Request-Metadaten werden nicht mehr gespeichert; Altspalten entfernt das Skript scripts/privacy_cleanup.php.
+  12 | -- @doc-note Bahnen je Zeitfenster (Urkundengrundlage): LaneCounter protokolliert jede Bahn mit Zeitstempel in actions.
+  13 | --           Die Bruecke spiegelt diese ADD-Ereignisse dauerhaft und personenbezogen nach bahn_ereignisse; die
+  14 | --           Zuordnung zu Zeitfenstern erfolgt in CheckDeck anhand der Tabelle lane_timeframes.
+  15 | -- @doc-note Die abschliessenden INSERTs zu lane_timeframes sind Beispiel-Zeitfenster (Standard dieser Veranstaltung).
+  16 | --           Die Datumsangaben sind Platzhalter und werden fuer die echte Veranstaltung in timeframes.php auf das
+  17 | --           tatsaechliche Veranstaltungsdatum/-ende gesetzt.
+  18 | -- @doc-note Dieses Skript ist die fachliche Single Source of Truth des Schemas. Fuer Bestandsinstallationen
+  19 | --           wird dieselbe Struktur idempotent durch scripts/migrate.php hergestellt; beide Dateien muessen
+  20 | --           inhaltlich synchron gehalten werden.
+  21 | -- @doc-note Audit-Trigger werden bewusst nicht hier angelegt, sondern ausschliesslich in scripts/migrate.php.
+  22 | 
+  23 | CREATE TABLE IF NOT EXISTS teams (
+  24 |   id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  25 |   name VARCHAR(150) NOT NULL,
+  26 |   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  27 |   UNIQUE KEY uniq_team_name (name)
+  28 | )
+  29 |   DEFAULT CHARACTER SET utf8mb4
+  30 |   COLLATE utf8mb4_unicode_ci;
+  31 | 
+  32 | CREATE TABLE IF NOT EXISTS teilnehmer (
+  33 |   id INT AUTO_INCREMENT PRIMARY KEY,
+  34 |   code VARCHAR(32) NOT NULL,
+  35 |   vorname VARCHAR(100) NOT NULL,
+  36 |   nachname VARCHAR(100) NOT NULL,
+  37 |   volljaehrig TINYINT(1) NOT NULL,
+  38 |   geschlecht VARCHAR(20) NOT NULL,
+  39 |   team_id INT DEFAULT NULL,
+  40 |   teamname VARCHAR(150) DEFAULT NULL,
+  41 |   teilnahmebedingungen_akzeptiert TINYINT(1) NOT NULL,
+  42 |   dsgvo_akzeptiert TINYINT(1) NOT NULL,
+  43 |   bild_ton_akzeptiert TINYINT(1) NOT NULL,
+  44 |   bezahlt TINYINT(1) NOT NULL DEFAULT 0,
+  45 |   bezahlt_am TIMESTAMP NULL DEFAULT NULL,
+  46 |   registriert_am TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  47 |   startnummer INT DEFAULT NULL,
+  48 |   geschwommene_bahnen INT NOT NULL DEFAULT 0,
+  49 |   UNIQUE KEY uniq_teilnehmer_code (code),
+  50 |   KEY idx_teilnehmer_bezahlt (bezahlt),
+  51 |   UNIQUE KEY uniq_teilnehmer_startnummer (startnummer),
+  52 |   KEY idx_teilnehmer_team_id (team_id),
+  53 |   KEY idx_teilnehmer_name (vorname, nachname),
+  54 |   KEY idx_teilnehmer_registriert_am (registriert_am),
+  55 |   FOREIGN KEY (team_id) REFERENCES teams(id) ON DELETE SET NULL
+  56 | )
+  57 |   DEFAULT CHARACTER SET utf8mb4
+  58 |   COLLATE utf8mb4_unicode_ci;
+  59 | 
+  60 | CREATE TABLE IF NOT EXISTS startnummern (
+  61 |   nummer INT PRIMARY KEY,
+  62 |   status ENUM('frei', 'reserviert', 'vergeben') NOT NULL DEFAULT 'frei',
+  63 |   reserviert_fuer VARCHAR(150) DEFAULT NULL,
+  64 |   team_id INT DEFAULT NULL,
+  65 |   teilnehmer_id INT DEFAULT NULL,
+  66 |   KEY idx_status (status),
+  67 |   KEY idx_team_id (team_id),
+  68 |   KEY idx_teilnehmer_id (teilnehmer_id),
+  69 |   FOREIGN KEY (team_id) REFERENCES teams(id) ON DELETE SET NULL,
+  70 |   FOREIGN KEY (teilnehmer_id) REFERENCES teilnehmer(id) ON DELETE SET NULL
+  71 | )
+  72 |   DEFAULT CHARACTER SET utf8mb4
+  73 |   COLLATE utf8mb4_unicode_ci;
+  74 | 
+  75 | CREATE TABLE IF NOT EXISTS lc_bindung (
+  76 |   nummer INT NOT NULL PRIMARY KEY,
+  77 |   teilnehmer_id INT NOT NULL,
+  78 |   zeitpunkt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  79 |   letzte_action_id INT NOT NULL DEFAULT 0
+  80 | )
+  81 |   DEFAULT CHARACTER SET utf8mb4
+  82 |   COLLATE utf8mb4_unicode_ci;
+  83 | 
+  84 | -- @doc-note bahn_ereignisse ist der dauerhafte, personenbezogene Spiegel der LaneCounter-ADD-Ereignisse.
+  85 | --           quelle_action_id verweist auf actions.id und ist eindeutig, damit ein Ereignis nie doppelt
+  86 | --           uebernommen wird. bahnen ist bewusst vorzeichenbehaftet, da LaneCounter auch -1-Bahnen kennt.
+  87 | --           Der Fremdschluessel kaskadiert, damit das Loeschen eines Teilnehmers seine Bahn-Ereignisse mitnimmt.
+  88 | CREATE TABLE IF NOT EXISTS bahn_ereignisse (
+  89 |   id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  90 |   teilnehmer_id INT NOT NULL,
+  91 |   nummer INT NOT NULL,
+  92 |   zeitstempel DATETIME NOT NULL,
+  93 |   bahnen INT NOT NULL,
+  94 |   quelle_action_id INT NOT NULL,
+  95 |   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  96 |   UNIQUE KEY uniq_bahn_ereignisse_quelle (quelle_action_id),
+  97 |   KEY idx_bahn_ereignisse_teilnehmer_zeit (teilnehmer_id, zeitstempel),
+  98 |   KEY idx_bahn_ereignisse_nummer (nummer),
+  99 |   CONSTRAINT fk_bahn_ereignisse_teilnehmer FOREIGN KEY (teilnehmer_id) REFERENCES teilnehmer(id) ON DELETE CASCADE
+ 100 | )
+ 101 |   DEFAULT CHARACTER SET utf8mb4
+ 102 |   COLLATE utf8mb4_unicode_ci;
+ 103 | 
+ 104 | CREATE TABLE IF NOT EXISTS users (
+ 105 |   id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ 106 |   username VARCHAR(60) NOT NULL,
+ 107 |   password_hash VARCHAR(255) NOT NULL,
+ 108 |   role ENUM('admin','cashier','orga','viewer') NOT NULL DEFAULT 'viewer',
+ 109 |   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ 110 |   UNIQUE KEY uniq_username (username),
+ 111 |   KEY idx_users_role (role)
+ 112 | )
+ 113 |   DEFAULT CHARACTER SET utf8mb4
+ 114 |   COLLATE utf8mb4_unicode_ci;
+ 115 | 
+ 116 | CREATE TABLE IF NOT EXISTS lane_timeframes (
+ 117 |   id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ 118 |   name VARCHAR(100) NOT NULL,
+ 119 |   start_at DATETIME NOT NULL,
+ 120 |   end_at DATETIME NOT NULL,
+ 121 |   active TINYINT(1) NOT NULL DEFAULT 1,
+ 122 |   sort_order INT NOT NULL DEFAULT 0,
+ 123 |   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ 124 |   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+ 125 |   KEY idx_lane_timeframes_active_sort (active, sort_order, start_at, end_at),
+ 126 |   KEY idx_lane_timeframes_start_end (start_at, end_at)
+ 127 | )
+ 128 |   DEFAULT CHARACTER SET utf8mb4
+ 129 |   COLLATE utf8mb4_unicode_ci;
+ 130 | 
+ 131 | CREATE TABLE IF NOT EXISTS access_tokens (
+ 132 |   id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ 133 |   token_hash CHAR(64) NOT NULL,
+ 134 |   description VARCHAR(200) NOT NULL,
+ 135 |   created_by INT NOT NULL,
+ 136 |   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ 137 |   expires_at DATETIME NULL,
+ 138 |   last_used_at DATETIME NULL,
+ 139 |   revoked TINYINT(1) NOT NULL DEFAULT 0,
+ 140 |   UNIQUE KEY uniq_token_hash (token_hash),
+ 141 |   KEY idx_access_tokens_created_by (created_by),
+ 142 |   CONSTRAINT fk_access_tokens_created_by FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE CASCADE
+ 143 | )
+ 144 |   DEFAULT CHARACTER SET utf8mb4
+ 145 |   COLLATE utf8mb4_unicode_ci;
+ 146 | 
+ 147 | CREATE TABLE IF NOT EXISTS webauthn_credentials (
+ 148 |   id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ 149 |   user_id INT NOT NULL,
+ 150 |   credential_id VARCHAR(512) NOT NULL,
+ 151 |   public_key TEXT NOT NULL,
+ 152 |   name VARCHAR(100) NOT NULL DEFAULT '',
+ 153 |   sign_count INT UNSIGNED NOT NULL DEFAULT 0,
+ 154 |   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ 155 |   last_used_at DATETIME NULL,
+ 156 |   UNIQUE KEY uniq_credential_id (credential_id),
+ 157 |   KEY idx_webauthn_user_id (user_id),
+ 158 |   CONSTRAINT fk_webauthn_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+ 159 | )
+ 160 |   DEFAULT CHARACTER SET utf8mb4
+ 161 |   COLLATE utf8mb4_unicode_ci;
+ 162 | 
+ 163 | -- @doc-section initial-timeframes
+ 164 | -- @doc-purpose Beispiel-Zeitfenster (Standard dieser Veranstaltung), abgeleitet aus den LaneCounter-Spezialzeiten.
+ 165 | -- @doc-note Platzhalter-Anker 01.01.2000 12:00 (Samstag). Die Uhrzeiten bilden ein 24-Stunden-Event von Samstag
+ 166 | --           12:00 bis Sonntag 12:00 ab; nur die Uhrzeiten sind fachlich relevant, das Datum ist ein Platzhalter.
+ 167 | -- @doc-note Vor der Veranstaltung in timeframes.php auf das echte Datum/Uhrzeit verschieben. Endzeiten stehen wie
+ 168 | --           in timeframes.php ueblich auf :59, damit die volle letzte Minute erhalten bleibt und sich die Fenster
+ 169 | --           nicht ueberlappen.
+ 170 | INSERT INTO lane_timeframes (name, start_at, end_at, active, sort_order) VALUES
+ 171 |   ('Tag1',          '2000-01-01 12:00:00', '2000-01-01 23:59:59', 1, 10),
+ 172 |   ('Geisterstunde', '2000-01-02 00:00:00', '2000-01-02 00:59:59', 1, 20),
+ 173 |   ('Gute Nacht',    '2000-01-02 01:00:00', '2000-01-02 04:59:59', 1, 30),
+ 174 |   ('Frühaufsteher', '2000-01-02 05:00:00', '2000-01-02 05:59:59', 1, 40),
+ 175 |   ('Tag2',          '2000-01-02 06:00:00', '2000-01-02 11:59:59', 1, 50);
+

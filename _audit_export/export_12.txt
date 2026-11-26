@@ -1,0 +1,3473 @@
+================================================================================
+FILE: live_web/assets/style.css (2426 Zeilen)
+================================================================================
+   1 | /**
+   2 |  * @doc-file
+   3 |  * @doc-id live_web.assets.style
+   4 |  * @doc-kind style
+   5 |  * @doc-purpose Definiert das visuelle Grundlayout der oeffentlichen und internen Weboberflaeche.
+   6 |  * @doc-entry Browser laedt das zentrale Stylesheet.
+   7 |  * @doc-input HTML-Struktur, CSS-Variablen und Komponentenklassen.
+   8 |  * @doc-output Gestylte Layouts, Formulare, Karten und Tabellen.
+   9 |  * @doc-side-effects Beeinflusst Darstellung, Responsivitaet und visuelle Priorisierung.
+  10 |  */
+  11 | :root {
+  12 |   /* @doc-note Farben des DLRG-Brandings als zentrale Variablenbasis fuer alle Komponenten. */
+  13 |   --dlrg-rot: #E30613;
+  14 |   --dlrg-gelb: #FFED00;
+  15 |   --dlrg-blau: #0569b4;
+  16 |   --dlrg-schwarz: #575756;
+  17 |   --page-frame-max-width: 1120px;
+  18 |   --spacing-base: 12px;
+  19 |   --spacing-lg: 18px;
+  20 |   --font-family-ui: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  21 |   --font-size-body: 16px;
+  22 |   --font-size-label: 16px;
+  23 |   --font-size-control: 17px;
+  24 |   --font-size-button: 17px;
+  25 |   --font-size-button-small: 15px;
+  26 |   --font-size-table: 16px;
+  27 |   --text: #222222;
+  28 |   --bg: var(--dlrg-rot);
+  29 |   --panel: #ffffff;
+  30 |   --border: #d7dbe0;
+  31 |   --muted: #5a6570;
+  32 |   --focus: rgba(227, 6, 19, 0.25);
+  33 | }
+  34 | 
+  35 | * {
+  36 |   box-sizing: border-box;
+  37 | }
+  38 | 
+  39 | html, body {
+  40 |   height: 100%;
+  41 | }
+  42 | 
+  43 | html {
+  44 |   scrollbar-gutter: stable;
+  45 | }
+  46 | 
+  47 | body {
+  48 |   margin: 0;
+  49 |   font-family: var(--font-family-ui);
+  50 |   font-size: var(--font-size-body);
+  51 |   color: var(--text);
+  52 |   background: var(--bg);
+  53 |   line-height: 1.4;
+  54 | }
+  55 | 
+  56 | button,
+  57 | input,
+  58 | select,
+  59 | summary {
+  60 |   font: inherit;
+  61 |   font-family: var(--font-family-ui);
+  62 | }
+  63 | 
+  64 | button {
+  65 |   text-align: center;
+  66 | }
+  67 | 
+  68 | .page-reg {
+  69 |   background:
+  70 |     radial-gradient(900px 520px at 20% 115%, rgba(5, 105, 180, 0.08), transparent 55%),
+  71 |     radial-gradient(1100px 620px at 50% -220px, rgba(255, 255, 255, 0.16), transparent 60%),
+  72 |     linear-gradient(135deg, #E30613 0%, #C40510 100%);
+  73 | }
+  74 | 
+  75 | .page-reg .container {
+  76 |   animation: reg-enter 220ms ease-out both;
+  77 | }
+  78 | 
+  79 | @keyframes reg-enter {
+  80 |   from { opacity: 0; transform: translateY(10px); }
+  81 |   to { opacity: 1; transform: translateY(0); }
+  82 | }
+  83 | 
+  84 | .page {
+  85 |   padding: clamp(10px, 3vw, 16px);
+  86 | }
+  87 | 
+  88 | .container {
+  89 |   max-width: var(--page-frame-max-width);
+  90 |   width: 100%;
+  91 |   margin: 0 auto;
+  92 |   background: var(--panel);
+  93 |   border: 1px solid var(--border);
+  94 |   border-radius: 10px;
+  95 |   padding: clamp(14px, 3vw, 18px);
+  96 | }
+  97 | 
+  98 | header {
+  99 |   display: flex;
+ 100 |   align-items: center;
+ 101 |   justify-content: space-between;
+ 102 |   gap: var(--spacing-base);
+ 103 |   flex-wrap: wrap;
+ 104 |   margin-bottom: var(--spacing-base);
+ 105 | }
+ 106 | 
+ 107 | .reg-header {
+ 108 |   display: block;
+ 109 |   text-align: center;
+ 110 |   border-bottom: 1px solid var(--border);
+ 111 |   padding: 6px 10px 14px 10px;
+ 112 |   margin-bottom: 18px;
+ 113 | }
+ 114 | 
+ 115 | /* @doc-section view-mode-switch */
+ 116 | /* @doc-purpose Manuelle Umschaltung zwischen Automatik-, erzwungener Desktop- und erzwungener Mobilansicht. */
+ 117 | /* @doc-ui-flow view-mode-switch */
+ 118 | /* @doc-ui-step 1 Der Nutzer waehlt im Kopfbereich Auto, Desktop oder Mobil; die Wahl wird im Browser gespeichert. */
+ 119 | /* @doc-ui-result Die Ansicht folgt der Geraetebreite oder dauerhaft der manuellen Vorgabe. */
+ 120 | .view-mode-switch {
+ 121 |   display: inline-flex;
+ 122 |   align-items: center;
+ 123 |   gap: 4px;
+ 124 |   margin-top: 0.75rem;
+ 125 |   padding: 4px;
+ 126 |   border: 1px solid var(--border);
+ 127 |   border-radius: 999px;
+ 128 |   background: rgba(34, 34, 34, 0.04);
+ 129 | }
+ 130 | 
+ 131 | .view-mode-switch-label {
+ 132 |   padding: 0 10px;
+ 133 |   font-size: 13px;
+ 134 |   font-weight: 600;
+ 135 |   letter-spacing: 0.02em;
+ 136 |   color: var(--muted);
+ 137 | }
+ 138 | 
+ 139 | .view-mode-btn {
+ 140 |   border: 1px solid transparent;
+ 141 |   border-radius: 999px;
+ 142 |   padding: 6px 16px;
+ 143 |   background: transparent;
+ 144 |   color: var(--text);
+ 145 |   font-size: 14px;
+ 146 |   font-weight: 600;
+ 147 |   cursor: pointer;
+ 148 |   transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+ 149 | }
+ 150 | 
+ 151 | .view-mode-btn:hover {
+ 152 |   background: rgba(227, 6, 19, 0.1);
+ 153 | }
+ 154 | 
+ 155 | .view-mode-btn:focus-visible {
+ 156 |   outline: 2px solid var(--dlrg-blau);
+ 157 |   outline-offset: 2px;
+ 158 | }
+ 159 | 
+ 160 | .view-mode-btn[aria-pressed="true"] {
+ 161 |   background: var(--dlrg-rot);
+ 162 |   border-color: var(--dlrg-rot);
+ 163 |   color: #ffffff;
+ 164 | }
+ 165 | 
+ 166 | html[data-theme="dark"] .view-mode-switch {
+ 167 |   background: rgba(255, 255, 255, 0.07);
+ 168 | }
+ 169 | 
+ 170 | html[data-theme="dark"] .view-mode-btn:hover {
+ 171 |   background: rgba(227, 6, 19, 0.28);
+ 172 | }
+ 173 | 
+ 174 | /* @doc-note Nur die manuell erzwungene Desktopansicht uebersteuert die Mobil-Regeln schmaler Viewports;
+ 175 |  * die Automatik bleibt unveraendert. Die Admin-Shell steuert ihre Spalten selbst und ist ausgenommen. */
+ 176 | html[data-view-mode="desktop"] .page-shell:not(.page-shell-standalone):not(.admin-page-shell) {
+ 177 |   grid-template-columns: minmax(250px, 290px) minmax(0, 1fr);
+ 178 | }
+ 179 | 
+ 180 | html[data-view-mode="desktop"] .page-sidebar:not(.admin-page-sidebar) {
+ 181 |   position: sticky;
+ 182 |   top: 12px;
+ 183 | }
+ 184 | 
+ 185 | /* @doc-note Logo der veranstaltenden DLRG-Ortsgruppe im Kopfbereich des Anmeldescreens. Eigene Klasse, damit es unabhaengig vom Software-Logo skaliert werden kann; aspect-ratio verhindert Layout-Spruenge (CLS). */
+ 186 | .reg-logo-org {
+ 187 |   width: 100%;
+ 188 |   max-width: 20rem;
+ 189 |   height: auto;
+ 190 |   aspect-ratio: 1714 / 332;
+ 191 |   object-fit: contain;
+ 192 |   display: block;
+ 193 |   margin: 0 auto 10px auto;
+ 194 | }
+ 195 | 
+ 196 | /* @doc-note Eigenstaendiger Sticky-Container ausschliesslich fuer das Anwendungslogo, DOM-vor allen Frames positioniert. Haelt das Logo dauerhaft im sichtbaren Viewport. */
+ 197 | .app-logo-bar {
+ 198 |   position: sticky;
+ 199 |   top: 0;
+ 200 |   z-index: 50;
+ 201 |   display: flex;
+ 202 |   justify-content: center;
+ 203 |   align-items: center;
+ 204 |   padding: 0.625rem 0.75rem;
+ 205 |   margin-bottom: 0.75rem;
+ 206 |   background: var(--panel);
+ 207 |   border-bottom: 1px solid var(--border);
+ 208 | }
+ 209 | 
+ 210 | /* @doc-note Logos werden responsiv auf Basis von rem skaliert. aspect-ratio verhindert Cumulative Layout Shift (CLS). Mobile-Minimum 120px (7.5rem) ab 360px, Desktop-Maximum 240px (15rem). */
+ 211 | .reg-logo {
+ 212 |   width: 100%;
+ 213 |   max-width: 15rem;
+ 214 |   height: auto;
+ 215 |   aspect-ratio: 1600 / 893;
+ 216 |   object-fit: contain;
+ 217 |   margin: 0 auto;
+ 218 |   display: block;
+ 219 | }
+ 220 | 
+ 221 | @media (min-width: 360px) {
+ 222 |   .reg-logo {
+ 223 |     min-width: 7.5rem;
+ 224 |   }
+ 225 | }
+ 226 | 
+ 227 | /* @doc-note Kleines Logo am Kopf der Admin-Seitenleiste (Hauptnavigation). */
+ 228 | .admin-side-brand {
+ 229 |   display: flex;
+ 230 |   justify-content: center;
+ 231 |   padding: 8px 4px 14px 4px;
+ 232 |   border-bottom: 1px solid var(--border);
+ 233 |   margin-bottom: 14px;
+ 234 | }
+ 235 | 
+ 236 | .admin-side-brand-logo {
+ 237 |   width: 100%;
+ 238 |   max-width: 10rem;
+ 239 |   height: auto;
+ 240 |   aspect-ratio: 1600 / 893;
+ 241 |   object-fit: contain;
+ 242 |   display: block;
+ 243 | }
+ 244 | 
+ 245 | @media (min-width: 360px) {
+ 246 |   .admin-side-brand-logo {
+ 247 |     min-width: 6.875rem;
+ 248 |   }
+ 249 | }
+ 250 | 
+ 251 | /* @doc-note Gemeinsamer Footer mit Logo auf den Hauptseiten. */
+ 252 | .site-footer {
+ 253 |   margin-top: var(--spacing-lg);
+ 254 |   padding: 18px 12px 6px 12px;
+ 255 |   border-top: 1px solid var(--border);
+ 256 |   text-align: center;
+ 257 |   color: var(--muted);
+ 258 |   font-size: 14px;
+ 259 | }
+ 260 | 
+ 261 | .site-footer-logo {
+ 262 |   width: 100%;
+ 263 |   max-width: 12.5rem;
+ 264 |   height: auto;
+ 265 |   aspect-ratio: 1600 / 893;
+ 266 |   object-fit: contain;
+ 267 |   display: block;
+ 268 |   margin: 0 auto 10px auto;
+ 269 |   opacity: 0.92;
+ 270 | }
+ 271 | 
+ 272 | @media (min-width: 360px) {
+ 273 |   .site-footer-logo {
+ 274 |     min-width: 7.5rem;
+ 275 |   }
+ 276 | }
+ 277 | 
+ 278 | /* @doc-note Im Dunkelmodus wird die dunkle Logo-Variante als WebP eingeblendet, damit das Branding auf dunklem Hintergrund lesbar bleibt. */
+ 279 | html[data-theme="dark"] .reg-logo,
+ 280 | html[data-theme="dark"] .admin-side-brand-logo,
+ 281 | html[data-theme="dark"] .site-footer-logo {
+ 282 |   content: url('check_deck_logo_dark.webp');
+ 283 | }
+ 284 | 
+ 285 | .site-footer p {
+ 286 |   margin: 4px 0;
+ 287 | }
+ 288 | 
+ 289 | .reg-title {
+ 290 |   margin: 0;
+ 291 |   line-height: 1.15;
+ 292 | }
+ 293 | 
+ 294 | .reg-title span {
+ 295 |   display: block;
+ 296 | }
+ 297 | 
+ 298 | .reg-title span:nth-child(1) {
+ 299 |   font-size: clamp(14px, 3.5vw, 16px);
+ 300 |   color: var(--muted);
+ 301 |   font-weight: 800;
+ 302 | }
+ 303 | 
+ 304 | .reg-title span:nth-child(2) {
+ 305 |   font-size: clamp(22px, 6.5vw, 28px);
+ 306 |   font-weight: 900;
+ 307 |   letter-spacing: 0.2px;
+ 308 |   color: var(--dlrg-rot);
+ 309 | }
+ 310 | 
+ 311 | .reg-title span:nth-child(3) {
+ 312 |   margin-top: 6px;
+ 313 |   font-size: clamp(12px, 3vw, 14px);
+ 314 |   color: var(--muted);
+ 315 |   font-weight: 800;
+ 316 | }
+ 317 | 
+ 318 | .reg-form > .field + .field {
+ 319 |   margin-top: var(--spacing-base);
+ 320 | }
+ 321 | 
+ 322 | .brand {
+ 323 |   display: flex;
+ 324 |   align-items: baseline;
+ 325 |   gap: 10px;
+ 326 |   flex-wrap: wrap;
+ 327 | }
+ 328 | 
+ 329 | .brand h1 {
+ 330 |   margin: 0;
+ 331 |   font-size: 22px;
+ 332 |   letter-spacing: 0.2px;
+ 333 | }
+ 334 | 
+ 335 | .badge {
+ 336 |   display: inline-block;
+ 337 |   padding: 6px 10px;
+ 338 |   border-radius: 999px;
+ 339 |   background: var(--dlrg-gelb);
+ 340 |   color: #000;
+ 341 |   font-weight: 700;
+ 342 |   font-size: 12px;
+ 343 | }
+ 344 | 
+ 345 | .badge-green {
+ 346 |   background: #28a745;
+ 347 |   color: #fff;
+ 348 | }
+ 349 | 
+ 350 | .badge-red {
+ 351 |   background: #dc3545;
+ 352 |   color: #fff;
+ 353 | }
+ 354 | 
+ 355 | .badge-yellow {
+ 356 |   background: var(--dlrg-gelb);
+ 357 |   color: #000;
+ 358 | }
+ 359 | 
+ 360 | .grid-4 {
+ 361 |   grid-template-columns: 1fr 1fr 1fr 1fr;
+ 362 | }
+ 363 | 
+ 364 | @media (max-width: 1024px) {
+ 365 |   .grid-4 {
+ 366 |     grid-template-columns: 1fr 1fr;
+ 367 |   }
+ 368 | }
+ 369 | 
+ 370 | @media (max-width: 720px) {
+ 371 |   .grid-4 {
+ 372 |     grid-template-columns: 1fr;
+ 373 |   }
+ 374 | }
+ 375 | 
+ 376 | .muted {
+ 377 |   color: var(--muted);
+ 378 |   font-size: 13px;
+ 379 | }
+ 380 | 
+ 381 | .muted--spaced {
+ 382 |   margin-top: 10px;
+ 383 | }
+ 384 | 
+ 385 | .grid {
+ 386 |   display: grid;
+ 387 |   grid-template-columns: 1fr 1fr;
+ 388 |   gap: var(--spacing-lg);
+ 389 | }
+ 390 | 
+ 391 | @media (max-width: 720px) {
+ 392 |   .grid {
+ 393 |     grid-template-columns: 1fr;
+ 394 |   }
+ 395 | }
+ 396 | 
+ 397 | .field {
+ 398 |   display: flex;
+ 399 |   flex-direction: column;
+ 400 |   gap: var(--spacing-base);
+ 401 | }
+ 402 | 
+ 403 | label,
+ 404 | .field-label {
+ 405 |   font-family: inherit;
+ 406 |   font-size: var(--font-size-label);
+ 407 |   font-weight: 700;
+ 408 |   line-height: 1.35;
+ 409 |   transition: color 140ms ease;
+ 410 | }
+ 411 | 
+ 412 | .field:focus-within > label,
+ 413 | .field:focus-within > .field-label {
+ 414 |   color: var(--dlrg-rot);
+ 415 | }
+ 416 | 
+ 417 | input[type="text"],
+ 418 | input[type="password"],
+ 419 | input[type="number"],
+ 420 | input[type="date"],
+ 421 | input[type="time"],
+ 422 | input[type="datetime-local"],
+ 423 | input[type="email"],
+ 424 | select {
+ 425 |   width: 100%;
+ 426 |   padding: 13px 14px;
+ 427 |   border: 1px solid var(--border);
+ 428 |   border-radius: 8px;
+ 429 |   font-family: inherit;
+ 430 |   font-size: var(--font-size-control);
+ 431 |   line-height: 1.2;
+ 432 |   min-height: 50px;
+ 433 |   height: 50px;
+ 434 |   background: #fff;
+ 435 |   outline: none;
+ 436 |   transition: border-color 140ms ease, box-shadow 140ms ease;
+ 437 | }
+ 438 | 
+ 439 | input[type="date"],
+ 440 | input[type="time"],
+ 441 | input[type="datetime-local"] {
+ 442 |   padding-right: 44px;
+ 443 |   color-scheme: light;
+ 444 |   background-repeat: no-repeat;
+ 445 |   background-position: right 12px center;
+ 446 |   background-size: 18px 18px;
+ 447 | }
+ 448 | 
+ 449 | input[type="date"] {
+ 450 |   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24'%3E%3Cpath fill='%235a6570' d='M7 2h2v2h6V2h2v2h3a2 2 0 0 1 2 2v13a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3V6a2 2 0 0 1 2-2h3V2Zm13 8H4v9a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-9ZM5 6a1 1 0 0 0-1 1v1h16V7a1 1 0 0 0-1-1H5Z'/%3E%3C/svg%3E");
+ 451 | }
+ 452 | 
+ 453 | input[type="time"] {
+ 454 |   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24'%3E%3Cpath fill='%235a6570' d='M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20Zm0 2a8 8 0 1 0 0 16 8 8 0 0 0 0-16Zm1 3v4.59l3.3 3.3-1.42 1.41L11 12.41V7h2Z'/%3E%3C/svg%3E");
+ 455 | }
+ 456 | 
+ 457 | input[type="date"]::-webkit-calendar-picker-indicator,
+ 458 | input[type="time"]::-webkit-calendar-picker-indicator {
+ 459 |   opacity: 0;
+ 460 |   cursor: pointer;
+ 461 |   width: 18px;
+ 462 |   height: 18px;
+ 463 | }
+ 464 | 
+ 465 | input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+ 466 |   opacity: 0.72;
+ 467 |   cursor: pointer;
+ 468 |   width: 18px;
+ 469 |   height: 18px;
+ 470 | }
+ 471 | 
+ 472 | html[data-theme="dark"] input[type="date"],
+ 473 | html[data-theme="dark"] input[type="time"],
+ 474 | html[data-theme="dark"] input[type="datetime-local"] {
+ 475 |   color-scheme: dark;
+ 476 | }
+ 477 | 
+ 478 | html[data-theme="dark"] input[type="date"] {
+ 479 |   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24'%3E%3Cpath fill='%23cbd5e1' d='M7 2h2v2h6V2h2v2h3a2 2 0 0 1 2 2v13a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3V6a2 2 0 0 1 2-2h3V2Zm13 8H4v9a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-9ZM5 6a1 1 0 0 0-1 1v1h16V7a1 1 0 0 0-1-1H5Z'/%3E%3C/svg%3E");
+ 480 | }
+ 481 | 
+ 482 | html[data-theme="dark"] input[type="time"] {
+ 483 |   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24'%3E%3Cpath fill='%23cbd5e1' d='M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20Zm0 2a8 8 0 1 0 0 16 8 8 0 0 0 0-16Zm1 3v4.59l3.3 3.3-1.42 1.41L11 12.41V7h2Z'/%3E%3C/svg%3E");
+ 484 | }
+ 485 | 
+ 486 | html[data-theme="dark"] input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+ 487 |   filter: invert(0.9);
+ 488 |   opacity: 0.92;
+ 489 | }
+ 490 | 
+ 491 | select {
+ 492 |   appearance: none;
+ 493 |   -webkit-appearance: none;
+ 494 |   -moz-appearance: none;
+ 495 |   padding-right: 40px;
+ 496 |   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%235a6570' d='M6 8 0 2.06 1.41.65 6 5.23 10.59.65 12 2.06z'/%3E%3C/svg%3E");
+ 497 |   background-repeat: no-repeat;
+ 498 |   background-position: right 12px center;
+ 499 |   background-size: 12px 8px;
+ 500 | }
+ 501 | 
+ 502 | .pw-wrap {
+ 503 |   position: relative;
+ 504 |   display: flex;
+ 505 |   align-items: center;
+ 506 | }
+ 507 | 
+ 508 | .pw-wrap input[type="password"],
+ 509 | .pw-wrap input[type="text"] {
+ 510 |   padding-right: 44px;
+ 511 | }
+ 512 | 
+ 513 | .pw-toggle {
+ 514 |   position: absolute;
+ 515 |   right: 8px;
+ 516 |   top: 50%;
+ 517 |   transform: translateY(-50%);
+ 518 |   appearance: none;
+ 519 |   border: 0;
+ 520 |   background: transparent;
+ 521 |   padding: 6px;
+ 522 |   cursor: pointer;
+ 523 |   color: var(--muted);
+ 524 |   border-radius: 8px;
+ 525 |   font-family: var(--font-family-ui);
+ 526 |   text-align: center;
+ 527 | }
+ 528 | 
+ 529 | .pw-toggle:focus {
+ 530 |   outline: none;
+ 531 |   box-shadow: 0 0 0 4px var(--focus);
+ 532 | }
+ 533 | 
+ 534 | .pw-toggle svg {
+ 535 |   width: 20px;
+ 536 |   height: 20px;
+ 537 |   display: block;
+ 538 | }
+ 539 | 
+ 540 | input[type="text"]:focus,
+ 541 | input[type="password"]:focus,
+ 542 | input[type="number"]:focus,
+ 543 | input[type="date"]:focus,
+ 544 | input[type="time"]:focus,
+ 545 | input[type="datetime-local"]:focus,
+ 546 | input[type="email"]:focus,
+ 547 | select:focus {
+ 548 |   box-shadow: 0 0 0 4px var(--focus);
+ 549 |   border-color: var(--dlrg-rot);
+ 550 | }
+ 551 | 
+ 552 | .radio-row,
+ 553 | .check-row {
+ 554 |   display: flex;
+ 555 |   gap: 12px;
+ 556 |   align-items: flex-start;
+ 557 |   padding: 12px 14px;
+ 558 |   border: 1px solid var(--border);
+ 559 |   border-radius: 10px;
+ 560 |   min-height: 50px;
+ 561 |   background: #fff;
+ 562 |   transition: border-color 140ms ease, box-shadow 140ms ease;
+ 563 | }
+ 564 | 
+ 565 | .radio-row:focus-within,
+ 566 | .check-row:focus-within {
+ 567 |   box-shadow: 0 0 0 4px var(--focus);
+ 568 |   border-color: var(--dlrg-rot);
+ 569 | }
+ 570 | 
+ 571 | .consent-field {
+ 572 |   border: 0;
+ 573 |   border-radius: 0;
+ 574 |   padding: 0;
+ 575 |   background: transparent;
+ 576 | }
+ 577 | 
+ 578 | .radio-row input,
+ 579 | .check-row input {
+ 580 |   width: 22px;
+ 581 |   height: 22px;
+ 582 |   margin-top: 2px;
+ 583 | }
+ 584 | 
+ 585 | .radio-row label,
+ 586 | .check-row label {
+ 587 |   font-weight: 600;
+ 588 |   cursor: pointer;
+ 589 | }
+ 590 | 
+ 591 | .hint {
+ 592 |   font-size: 13px;
+ 593 |   color: var(--muted);
+ 594 | }
+ 595 | 
+ 596 | .scrollbox {
+ 597 |   max-height: 120px;
+ 598 |   overflow-y: auto;
+ 599 |   border: 1px solid var(--border);
+ 600 |   border-radius: 10px;
+ 601 |   padding: 12px;
+ 602 |   background: var(--panel);
+ 603 |   color: var(--text);
+ 604 |   font-size: 14px;
+ 605 |   line-height: 1.5;
+ 606 | }
+ 607 | 
+ 608 | .actions {
+ 609 |   display: flex;
+ 610 |   gap: var(--spacing-base);
+ 611 |   flex-wrap: wrap;
+ 612 |   margin-top: var(--spacing-base);
+ 613 | }
+ 614 | 
+ 615 | .btn {
+ 616 |   appearance: none;
+ 617 |   border: 1px solid transparent;
+ 618 |   background: var(--dlrg-rot);
+ 619 |   color: #fff;
+ 620 |   padding: 13px 16px;
+ 621 |   border-radius: 10px;
+ 622 |   font-family: var(--font-family-ui);
+ 623 |   font-size: var(--font-size-button);
+ 624 |   font-weight: 800;
+ 625 |   cursor: pointer;
+ 626 |   text-decoration: none;
+ 627 |   display: inline-flex;
+ 628 |   align-items: center;
+ 629 |   justify-content: center;
+ 630 |   gap: 10px;
+ 631 |   min-height: 50px;
+ 632 |   text-align: center;
+ 633 |   transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease, transform 140ms ease, color 140ms ease;
+ 634 | }
+ 635 | 
+ 636 | .btn:hover:not(:disabled) {
+ 637 |   background: #c40510;
+ 638 |   border-color: rgba(0, 0, 0, 0.12);
+ 639 |   box-shadow: 0 0 0 3px rgba(255, 237, 0, 0.28), 0 8px 18px rgba(227, 6, 19, 0.22);
+ 640 |   transform: translateY(-1px);
+ 641 | }
+ 642 | 
+ 643 | .btn:disabled {
+ 644 |   transform: none;
+ 645 |   box-shadow: none;
+ 646 | }
+ 647 | 
+ 648 | .btn-small {
+ 649 |   min-height: 40px;
+ 650 |   padding: 9px 12px;
+ 651 |   font-family: var(--font-family-ui);
+ 652 |   font-size: var(--font-size-button);
+ 653 |   line-height: 1.2;
+ 654 |   font-weight: 800;
+ 655 |   border-radius: 8px;
+ 656 |   text-align: center;
+ 657 |   justify-content: center;
+ 658 | }
+ 659 | 
+ 660 | .btn-flat {
+ 661 |   border-radius: 8px;
+ 662 |   border-color: rgba(0, 0, 0, 0.08);
+ 663 | }
+ 664 | 
+ 665 | .btn:focus {
+ 666 |   outline: none;
+ 667 |   box-shadow: 0 0 0 4px var(--focus);
+ 668 | }
+ 669 | 
+ 670 | .btn-secondary {
+ 671 |   background: var(--dlrg-schwarz);
+ 672 | }
+ 673 | 
+ 674 | .btn-secondary:hover:not(:disabled) {
+ 675 |   background: var(--dlrg-blau);
+ 676 |   border-color: rgba(5, 105, 180, 0.24);
+ 677 |   box-shadow: 0 0 0 3px rgba(255, 237, 0, 0.24), 0 8px 18px rgba(5, 105, 180, 0.22);
+ 678 | }
+ 679 | 
+ 680 | .btn-yellow {
+ 681 |   background: var(--dlrg-gelb);
+ 682 |   color: #000;
+ 683 |   border-color: rgba(0, 0, 0, 0.08);
+ 684 | }
+ 685 | 
+ 686 | .btn-yellow:hover:not(:disabled) {
+ 687 |   background: #ffe24a;
+ 688 |   color: #000;
+ 689 |   border-color: rgba(0, 0, 0, 0.14);
+ 690 |   box-shadow: 0 0 0 3px rgba(5, 105, 180, 0.18), 0 8px 18px rgba(255, 237, 0, 0.26);
+ 691 | }
+ 692 | 
+ 693 | .btn-wide {
+ 694 |   width: 100%;
+ 695 | }
+ 696 | 
+ 697 | .panel {
+ 698 |   border: 1px solid var(--border);
+ 699 |   border-radius: 12px;
+ 700 |   background: #fff;
+ 701 |   padding: var(--spacing-base);
+ 702 | }
+ 703 | 
+ 704 | .page-shell {
+ 705 |   display: grid;
+ 706 |   grid-template-columns: minmax(250px, 290px) minmax(0, 1fr);
+ 707 |   gap: 18px;
+ 708 |   align-items: start;
+ 709 | }
+ 710 | 
+ 711 | .page-shell.page-shell-standalone {
+ 712 |   grid-template-columns: minmax(0, 1fr);
+ 713 | }
+ 714 | 
+ 715 | html[data-display-mode="mobile"] .page-shell {
+ 716 |   grid-template-columns: 1fr;
+ 717 | }
+ 718 | 
+ 719 | html[data-display-mode="mobile"] .page-sidebar {
+ 720 |   position: static;
+ 721 | }
+ 722 | 
+ 723 | html[data-display-mode="mobile"] .sidebar-links .btn {
+ 724 |   justify-content: center;
+ 725 | }
+ 726 | 
+ 727 | html[data-display-mode="mobile"] .layout,
+ 728 | html[data-display-mode="mobile"] .grid,
+ 729 | html[data-display-mode="mobile"] .timeframe-form .schedule-fields,
+ 730 | html[data-display-mode="mobile"] .timeframe-form .meta-grid,
+ 731 | html[data-display-mode="mobile"] .sort-grid {
+ 732 |   grid-template-columns: 1fr;
+ 733 | }
+ 734 | 
+ 735 | html[data-display-mode="mobile"] .numbers-topbar,
+ 736 | html[data-display-mode="mobile"] .numbers-topbar-left,
+ 737 | html[data-display-mode="mobile"] .numbers-topbar-actions,
+ 738 | html[data-display-mode="mobile"] .reserve-form-row,
+ 739 | html[data-display-mode="mobile"] .admin-session-actions,
+ 740 | html[data-display-mode="mobile"] .admin-links-grid,
+ 741 | html[data-display-mode="mobile"] .page-actions,
+ 742 | html[data-display-mode="mobile"] .actions {
+ 743 |   flex-direction: column;
+ 744 |   align-items: stretch;
+ 745 | }
+ 746 | 
+ 747 | html[data-display-mode="mobile"] .numbers-topbar .btn,
+ 748 | html[data-display-mode="mobile"] .numbers-topbar-left .btn,
+ 749 | html[data-display-mode="mobile"] .numbers-topbar-action,
+ 750 | html[data-display-mode="mobile"] .filter-bar > label,
+ 751 | html[data-display-mode="mobile"] #statusFilter,
+ 752 | html[data-display-mode="mobile"] #searchFilter,
+ 753 | html[data-display-mode="mobile"] .tab-btn,
+ 754 | html[data-display-mode="mobile"] #m_actions .btn,
+ 755 | html[data-display-mode="mobile"] .admin-session-actions > .btn,
+ 756 | html[data-display-mode="mobile"] .admin-links-grid > .btn,
+ 757 | html[data-display-mode="mobile"] .actions > .btn,
+ 758 | html[data-display-mode="mobile"] .actions > a,
+ 759 | html[data-display-mode="mobile"] .actions > button,
+ 760 | html[data-display-mode="mobile"] .page-actions > .btn,
+ 761 | html[data-display-mode="mobile"] .page-actions > a {
+ 762 |   width: 100%;
+ 763 | }
+ 764 | 
+ 765 | html[data-display-mode="mobile"] .numbers-topbar-copy {
+ 766 |   max-width: none;
+ 767 | }
+ 768 | 
+ 769 | html[data-display-mode="mobile"] .numbers-topbar-action {
+ 770 |   min-width: 0 !important;
+ 771 | }
+ 772 | 
+ 773 | html[data-display-mode="mobile"] #t_select {
+ 774 |   min-height: 260px;
+ 775 | }
+ 776 | 
+ 777 | html[data-display-mode="mobile"] .table-tools,
+ 778 | html[data-display-mode="mobile"] .table-tool-grow,
+ 779 | html[data-display-mode="mobile"] .table-column-picker {
+ 780 |   width: 100%;
+ 781 | }
+ 782 | 
+ 783 | html[data-display-mode="mobile"] .table-column-picker > summary {
+ 784 |   width: 100%;
+ 785 | }
+ 786 | 
+ 787 | html[data-display-mode="mobile"] .table-column-options {
+ 788 |   left: 0;
+ 789 |   right: 0;
+ 790 |   max-width: none;
+ 791 |   border-radius: 0 0 10px 10px;
+ 792 | }
+ 793 | 
+ 794 | /* @doc-note In der Mobilansicht bleibt die Suchleiste beim Scrollen erreichbar, damit auch lange Kartenlisten schnell gefiltert werden koennen. */
+ 795 | html[data-display-mode="mobile"] .table-tools {
+ 796 |   position: sticky;
+ 797 |   top: 0;
+ 798 |   z-index: 6;
+ 799 |   padding: 8px;
+ 800 |   margin: 0 0 10px 0;
+ 801 |   border-radius: 10px;
+ 802 |   background: var(--panel);
+ 803 |   box-shadow: 0 6px 16px rgba(7, 10, 18, 0.12);
+ 804 | }
+ 805 | 
+ 806 | html[data-display-mode="mobile"] .table-tool-search {
+ 807 |   flex: 1 1 100%;
+ 808 | }
+ 809 | 
+ 810 | html[data-display-mode="mobile"] .table-tool-search .table-search-input {
+ 811 |   min-height: 46px;
+ 812 |   height: 46px;
+ 813 | }
+ 814 | 
+ 815 | html[data-display-mode="mobile"] .table-search-clear {
+ 816 |   width: 46px;
+ 817 |   min-width: 46px;
+ 818 |   height: 46px;
+ 819 | }
+ 820 | 
+ 821 | html[data-display-mode="mobile"][data-theme="dark"] .table-tools {
+ 822 |   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+ 823 | }
+ 824 | 
+ 825 | html[data-display-mode="mobile"] .selected-item {
+ 826 |   flex-direction: column;
+ 827 |   align-items: stretch;
+ 828 | }
+ 829 | 
+ 830 | html[data-display-mode="mobile"] .item-actions {
+ 831 |   justify-content: flex-end;
+ 832 | }
+ 833 | 
+ 834 | .page-sidebar {
+ 835 |   position: sticky;
+ 836 |   top: 12px;
+ 837 |   display: grid;
+ 838 |   gap: 12px;
+ 839 | }
+ 840 | 
+ 841 | .page-main {
+ 842 |   min-width: 0;
+ 843 |   display: grid;
+ 844 |   gap: 12px;
+ 845 | }
+ 846 | 
+ 847 | .sidebar-panel {
+ 848 |   display: grid;
+ 849 |   gap: 12px;
+ 850 | }
+ 851 | 
+ 852 | .sidebar-copy {
+ 853 |   display: grid;
+ 854 |   gap: 6px;
+ 855 | }
+ 856 | 
+ 857 | .sidebar-title {
+ 858 |   margin: 0;
+ 859 |   font-size: 28px;
+ 860 |   line-height: 1.05;
+ 861 |   letter-spacing: -0.02em;
+ 862 | }
+ 863 | 
+ 864 | .sidebar-subtitle {
+ 865 |   margin: 0;
+ 866 |   color: var(--muted);
+ 867 |   font-size: 14px;
+ 868 |   line-height: 1.45;
+ 869 | }
+ 870 | 
+ 871 | .sidebar-links {
+ 872 |   display: grid;
+ 873 |   gap: 10px;
+ 874 | }
+ 875 | 
+ 876 | .sidebar-links .btn {
+ 877 |   width: 100%;
+ 878 |   justify-content: center;
+ 879 | }
+ 880 | 
+ 881 | .page-sidebar .admin-links-grid,
+ 882 | .page-sidebar .admin-nav,
+ 883 | .page-sidebar .admin-session-actions {
+ 884 |   display: grid;
+ 885 |   gap: 10px;
+ 886 | }
+ 887 | 
+ 888 | .page-sidebar .admin-session-actions {
+ 889 |   display: flex;
+ 890 |   flex-direction: row;
+ 891 |   flex-wrap: nowrap;
+ 892 |   gap: 8px;
+ 893 | }
+ 894 | 
+ 895 | .page-sidebar .admin-link-btn,
+ 896 | .page-sidebar .admin-nav-btn,
+ 897 | .page-sidebar .admin-session-actions > .btn,
+ 898 | .page-sidebar .admin-session-actions > a {
+ 899 |   width: 100%;
+ 900 |   justify-content: center;
+ 901 | }
+ 902 | 
+ 903 | .sidebar-label {
+ 904 |   margin: 0;
+ 905 |   color: var(--muted);
+ 906 |   font-size: 13px;
+ 907 |   font-weight: 800;
+ 908 |   letter-spacing: 0.02em;
+ 909 |   text-transform: uppercase;
+ 910 | }
+ 911 | 
+ 912 | .admin-session-info {
+ 913 |   margin: 0;
+ 914 |   display: grid;
+ 915 |   gap: 12px;
+ 916 |   padding: 12px 14px;
+ 917 |   border: 1px solid var(--border);
+ 918 |   border-radius: 12px;
+ 919 |   background: #f7f8fb;
+ 920 |   line-height: 1.35;
+ 921 |   overflow-wrap: anywhere;
+ 922 | }
+ 923 | 
+ 924 | .admin-session-main {
+ 925 |   display: flex;
+ 926 |   align-items: flex-start;
+ 927 |   justify-content: space-between;
+ 928 |   gap: 12px;
+ 929 |   min-width: 0;
+ 930 | }
+ 931 | 
+ 932 | .admin-session-avatar {
+ 933 |   display: inline-flex;
+ 934 |   align-items: center;
+ 935 |   justify-content: center;
+ 936 |   width: 42px;
+ 937 |   height: 42px;
+ 938 |   flex: 0 0 42px;
+ 939 |   border-radius: 12px;
+ 940 |   background: rgba(227, 6, 19, 0.08);
+ 941 |   color: var(--dlrg-rot);
+ 942 |   font-size: 20px;
+ 943 |   line-height: 1;
+ 944 | }
+ 945 | 
+ 946 | .admin-session-meta {
+ 947 |   min-width: 0;
+ 948 |   display: grid;
+ 949 |   gap: 4px;
+ 950 | }
+ 951 | 
+ 952 | .admin-session-kicker {
+ 953 |   color: var(--muted);
+ 954 |   font-size: 12px;
+ 955 |   font-weight: 700;
+ 956 |   letter-spacing: 0.03em;
+ 957 |   text-transform: uppercase;
+ 958 | }
+ 959 | 
+ 960 | .admin-session-title {
+ 961 |   font-size: 16px;
+ 962 |   line-height: 1.3;
+ 963 |   word-break: break-word;
+ 964 | }
+ 965 | 
+ 966 | .admin-session-facts {
+ 967 |   display: grid;
+ 968 |   gap: 8px;
+ 969 | }
+ 970 | 
+ 971 | .admin-session-fact {
+ 972 |   display: grid;
+ 973 |   grid-template-columns: minmax(96px, 120px) minmax(0, 1fr);
+ 974 |   gap: 10px;
+ 975 |   align-items: center;
+ 976 | }
+ 977 | 
+ 978 | .admin-session-fact-label {
+ 979 |   color: var(--muted);
+ 980 |   font-size: 12px;
+ 981 |   font-weight: 700;
+ 982 |   letter-spacing: 0.02em;
+ 983 |   text-transform: uppercase;
+ 984 | }
+ 985 | 
+ 986 | .admin-session-fact-value {
+ 987 |   min-width: 0;
+ 988 |   font-size: 15px;
+ 989 |   font-weight: 700;
+ 990 |   line-height: 1.3;
+ 991 |   word-break: break-word;
+ 992 | }
+ 993 | 
+ 994 | .admin-session-badge {
+ 995 |   display: inline-flex;
+ 996 |   align-items: center;
+ 997 |   gap: 6px;
+ 998 |   min-height: 28px;
+ 999 |   padding: 4px 9px;
+1000 |   border-radius: 999px;
+1001 |   border: 1px solid rgba(227, 6, 19, 0.12);
+1002 |   background: rgba(227, 6, 19, 0.06);
+1003 |   color: var(--text);
+1004 |   font-size: 14px;
+1005 |   font-weight: 600;
+1006 |   white-space: nowrap;
+1007 | }
+1008 | 
+1009 | .admin-session-badge-icon,
+1010 | .admin-session-action-icon {
+1011 |   display: inline-flex;
+1012 |   align-items: center;
+1013 |   justify-content: center;
+1014 |   line-height: 1;
+1015 | }
+1016 | 
+1017 | .admin-session-badge.is-warn {
+1018 |   border-color: rgba(227, 6, 19, 0.2);
+1019 |   background: rgba(255, 237, 0, 0.38);
+1020 | }
+1021 | 
+1022 | .admin-session-note {
+1023 |   display: inline-flex;
+1024 |   align-items: center;
+1025 |   gap: 8px;
+1026 |   padding: 8px 10px;
+1027 |   border-radius: 10px;
+1028 |   font-size: 13px;
+1029 |   font-weight: 700;
+1030 | }
+1031 | 
+1032 | .admin-session-note.is-warn {
+1033 |   background: rgba(255, 237, 0, 0.38);
+1034 |   border: 1px solid rgba(227, 6, 19, 0.18);
+1035 | }
+1036 | 
+1037 | html[data-theme="dark"] .admin-session-info {
+1038 |   background: #141a24;
+1039 |   color: var(--text);
+1040 | }
+1041 | 
+1042 | html[data-theme="dark"] .admin-session-avatar {
+1043 |   background: rgba(255, 255, 255, 0.06);
+1044 |   color: #ffed00;
+1045 | }
+1046 | 
+1047 | html[data-theme="dark"] .admin-session-badge {
+1048 |   background: rgba(255, 255, 255, 0.05);
+1049 |   border-color: rgba(255, 255, 255, 0.08);
+1050 |   color: var(--text);
+1051 | }
+1052 | 
+1053 | html[data-theme="dark"] .admin-session-badge.is-warn {
+1054 |   background: rgba(255, 237, 0, 0.18);
+1055 |   border-color: rgba(255, 237, 0, 0.22);
+1056 | }
+1057 | 
+1058 | html[data-theme="dark"] .admin-session-note.is-warn {
+1059 |   background: rgba(255, 237, 0, 0.16);
+1060 |   border-color: rgba(255, 237, 0, 0.2);
+1061 | }
+1062 | 
+1063 | .alert {
+1064 |   border-radius: 12px;
+1065 |   padding: 12px 14px;
+1066 |   border: 1px solid var(--border);
+1067 |   background: #fff;
+1068 |   margin-bottom: 14px;
+1069 | }
+1070 | 
+1071 | .alert-error {
+1072 |   border-color: rgba(227, 6, 19, 0.35);
+1073 |   background: rgba(227, 6, 19, 0.06);
+1074 | }
+1075 | 
+1076 | .alert-success {
+1077 |   border-color: rgba(0, 0, 0, 0.08);
+1078 |   background: rgba(255, 237, 0, 0.35);
+1079 | }
+1080 | 
+1081 | .success-headline {
+1082 |   margin: 0 0 8px 0;
+1083 |   font-size: 18px;
+1084 |   font-weight: 900;
+1085 |   display: inline-flex;
+1086 |   align-items: center;
+1087 |   gap: 10px;
+1088 | }
+1089 | 
+1090 | .success-mark {
+1091 |   display: inline-flex;
+1092 |   align-items: center;
+1093 |   justify-content: center;
+1094 | }
+1095 | 
+1096 | .success-check {
+1097 |   display: block;
+1098 | }
+1099 | 
+1100 | .success-check-circle,
+1101 | .success-check-path {
+1102 |   stroke: var(--dlrg-rot);
+1103 |   stroke-width: 4;
+1104 |   stroke-linecap: round;
+1105 |   stroke-linejoin: round;
+1106 | }
+1107 | 
+1108 | .success-check-circle {
+1109 |   opacity: 0.25;
+1110 |   stroke-dasharray: 160;
+1111 |   stroke-dashoffset: 160;
+1112 |   animation: success-circle 800ms ease-out forwards;
+1113 | }
+1114 | 
+1115 | .success-check-path {
+1116 |   stroke-dasharray: 60;
+1117 |   stroke-dashoffset: 60;
+1118 |   animation: success-path 520ms 140ms ease-out forwards;
+1119 | }
+1120 | 
+1121 | @keyframes success-circle {
+1122 |   to { stroke-dashoffset: 0; }
+1123 | }
+1124 | 
+1125 | @keyframes success-path {
+1126 |   to { stroke-dashoffset: 0; }
+1127 | }
+1128 | 
+1129 | .qr-box {
+1130 |   position: relative;
+1131 |   border-radius: 12px;
+1132 |   overflow: hidden;
+1133 |   width: 180px;
+1134 |   height: 180px;
+1135 | }
+1136 | 
+1137 | .qr-loading::before {
+1138 |   content: "";
+1139 |   position: absolute;
+1140 |   inset: 0;
+1141 |   background: linear-gradient(90deg, rgba(0, 0, 0, 0.03), rgba(0, 0, 0, 0.08), rgba(0, 0, 0, 0.03));
+1142 |   transform: translateX(-100%);
+1143 |   animation: qr-shimmer 1.2s ease-in-out infinite;
+1144 |   pointer-events: none;
+1145 | }
+1146 | 
+1147 | @keyframes qr-shimmer {
+1148 |   to { transform: translateX(100%); }
+1149 | }
+1150 | 
+1151 | @media (prefers-reduced-motion: reduce) {
+1152 |   .page-reg .container {
+1153 |     animation: none;
+1154 |   }
+1155 | 
+1156 |   input[type="text"],
+1157 |   input[type="password"],
+1158 |   input[type="number"],
+1159 |   input[type="datetime-local"],
+1160 |   input[type="email"],
+1161 |   select,
+1162 |   label,
+1163 |   .radio-row,
+1164 |   .check-row {
+1165 |     transition: none;
+1166 |   }
+1167 | 
+1168 |   .success-check-circle,
+1169 |   .success-check-path {
+1170 |     animation: none;
+1171 |     stroke-dashoffset: 0;
+1172 |   }
+1173 | 
+1174 |   .qr-loading::before {
+1175 |     animation: none;
+1176 |   }
+1177 | }
+1178 | 
+1179 | .success-warning {
+1180 |   margin: 0;
+1181 |   font-weight: 900;
+1182 | }
+1183 | 
+1184 | .success-warning--spaced {
+1185 |   margin-bottom: 2em;
+1186 | }
+1187 | 
+1188 | .success-panel {
+1189 |   margin-top: 12px;
+1190 | }
+1191 | 
+1192 | .success-panel--qr {
+1193 |   margin-top: 12px;
+1194 |   display: flex;
+1195 |   justify-content: center;
+1196 | }
+1197 | 
+1198 | .grid-full {
+1199 |   grid-column: 1 / -1;
+1200 | }
+1201 | 
+1202 | .code-display {
+1203 |   font-size: 18px;
+1204 |   font-weight: 900;
+1205 |   letter-spacing: 0.6px;
+1206 | }
+1207 | 
+1208 | #new_team_wrapper {
+1209 |   display: none;
+1210 |   margin-top: 10px;
+1211 | }
+1212 | 
+1213 | .toolbar {
+1214 |   display: flex;
+1215 |   gap: 10px;
+1216 |   align-items: stretch;
+1217 |   flex-wrap: wrap;
+1218 |   margin: 12px 0;
+1219 | }
+1220 | 
+1221 | .toolbar .search {
+1222 |   flex: 1 1 260px;
+1223 | }
+1224 | 
+1225 | /* @doc-section admin-shell-layout */
+1226 | /* @doc-purpose Strukturiert den oberen Admin-Rahmen in klar getrennte Bereiche fuer Status, Suche und Navigation. */
+1227 | /* @doc-ui-flow admin-shell-layout */
+1228 | /* @doc-ui-step 1 Der obere Admin-Bereich teilt Session-Aktionen, Suchformulare und Schnellnavigation in eigene Layoutzonen. */
+1229 | /* @doc-ui-step 2 Grid- und Flex-Regeln halten Buttonbreiten und Abstaende ueber alle Zeilen hinweg konsistent. */
+1230 | /* @doc-ui-result Die Admin-Kopfsektion wirkt ruhiger und bleibt auch bei kleineren Breiten gut nutzbar. */
+1231 | .admin-shell {
+1232 |   display: flex;
+1233 |   flex-direction: column;
+1234 |   gap: 14px;
+1235 | }
+1236 | 
+1237 | .admin-shell-top {
+1238 |   display: flex;
+1239 |   align-items: flex-start;
+1240 |   justify-content: space-between;
+1241 |   gap: 12px;
+1242 |   flex-wrap: wrap-reverse;
+1243 | }
+1244 | 
+1245 | .admin-session-info {
+1246 |   margin: 0;
+1247 |   flex: 1 1 320px;
+1248 |   padding: 12px 14px;
+1249 |   border: 1px solid var(--border);
+1250 |   border-radius: 12px;
+1251 |   background: #f7f8fb;
+1252 | }
+1253 | 
+1254 | .admin-session-actions {
+1255 |   display: flex;
+1256 |   gap: 10px;
+1257 |   align-items: center;
+1258 |   justify-content: flex-end;
+1259 |   flex-wrap: wrap;
+1260 | }
+1261 | 
+1262 | /* @doc-note Im kompakten Sitzungsblock bleiben beide Aktionen gleich breit und nebeneinander, auch wenn die Sidebar schmaler wird. */
+1263 | .page-sidebar .admin-session-actions > .btn,
+1264 | .page-sidebar .admin-session-actions > a,
+1265 | .page-sidebar .admin-session-actions > form {
+1266 |   flex: 1 1 0;
+1267 |   width: auto;
+1268 |   min-width: 0;
+1269 |   min-height: 38px;
+1270 |   margin: 0;
+1271 | }
+1272 | 
+1273 | .page-sidebar .admin-session-actions > form {
+1274 |   display: flex;
+1275 | }
+1276 | 
+1277 | .page-sidebar .admin-session-actions > form > .btn {
+1278 |   width: 100%;
+1279 |   flex: 1 1 auto;
+1280 |   min-height: 38px;
+1281 |   padding-inline: 10px;
+1282 |   padding-block: 8px;
+1283 |   gap: 6px;
+1284 |   font-family: var(--font-family-ui);
+1285 |   font-size: var(--font-size-button);
+1286 |   line-height: 1.2;
+1287 |   justify-content: center;
+1288 | }
+1289 | 
+1290 | .admin-session-action-label {
+1291 |   min-width: 0;
+1292 |   white-space: nowrap;
+1293 |   overflow: hidden;
+1294 |   text-overflow: ellipsis;
+1295 | }
+1296 | 
+1297 | .page-sidebar .admin-session-action-icon {
+1298 |   font-size: 14px;
+1299 |   flex: 0 0 auto;
+1300 | }
+1301 | 
+1302 | .admin-controls-grid {
+1303 |   display: grid;
+1304 |   grid-template-columns: minmax(0, 1fr) minmax(320px, 1fr);
+1305 |   gap: 12px;
+1306 |   align-items: end;
+1307 | }
+1308 | 
+1309 | .admin-search-form {
+1310 |   margin: 0;
+1311 |   display: flex;
+1312 |   gap: 10px;
+1313 |   width: 100%;
+1314 |   align-items: stretch;
+1315 | }
+1316 | 
+1317 | .admin-search-form input {
+1318 |   flex: 1 1 auto;
+1319 | }
+1320 | 
+1321 | .admin-search-actions {
+1322 |   display: flex;
+1323 |   gap: 10px;
+1324 |   align-items: stretch;
+1325 |   flex: 0 0 auto;
+1326 | }
+1327 | 
+1328 | .admin-links-grid,
+1329 | .admin-nav {
+1330 |   display: grid;
+1331 |   grid-template-columns: repeat(3, minmax(0, 1fr));
+1332 |   gap: 10px;
+1333 | }
+1334 | 
+1335 | .admin-link-btn,
+1336 | .admin-nav-btn {
+1337 |   width: 100%;
+1338 |   min-width: 0;
+1339 | }
+1340 | 
+1341 | .admin-page .btn,
+1342 | .admin-page .table-column-picker > summary {
+1343 |   font-weight: 600;
+1344 |   letter-spacing: 0.01em;
+1345 |   line-height: 1.3;
+1346 | }
+1347 | 
+1348 | .admin-section[hidden] {
+1349 |   display: none !important;
+1350 | }
+1351 | 
+1352 | .users-grid {
+1353 |   grid-template-columns: repeat(3, minmax(0, 1fr));
+1354 |   align-items: end;
+1355 | }
+1356 | 
+1357 | @media (max-width: 1024px) {
+1358 |   .admin-controls-grid,
+1359 |   .admin-links-grid,
+1360 |   .admin-nav,
+1361 |   .users-grid {
+1362 |     grid-template-columns: 1fr 1fr;
+1363 |   }
+1364 | }
+1365 | 
+1366 | @media (max-width: 720px) {
+1367 |   .users-grid {
+1368 |     grid-template-columns: 1fr;
+1369 |   }
+1370 | }
+1371 | 
+1372 | .users-table td {
+1373 |   vertical-align: top;
+1374 | }
+1375 | 
+1376 | .users-table .users-col-id {
+1377 |   width: 72px;
+1378 | }
+1379 | 
+1380 | .users-table .users-col-name {
+1381 |   width: 24%;
+1382 | }
+1383 | 
+1384 | .users-table .users-col-role {
+1385 |   width: 22%;
+1386 | }
+1387 | 
+1388 | .users-table .users-col-password {
+1389 |   width: 34%;
+1390 | }
+1391 | 
+1392 | .users-table .users-col-delete {
+1393 |   width: 120px;
+1394 | }
+1395 | 
+1396 | .users-table th[data-col-key="user_id"],
+1397 | .users-table td[data-col-key="user_id"],
+1398 | .users-table th[data-col-key="user_delete"],
+1399 | .users-table td[data-col-key="user_delete"] {
+1400 |   white-space: nowrap;
+1401 | }
+1402 | 
+1403 | .users-table td[data-col-key="user_delete"] {
+1404 |   text-align: center;
+1405 | }
+1406 | 
+1407 | .users-inline-form {
+1408 |   margin: 0;
+1409 |   display: grid;
+1410 |   grid-template-columns: minmax(0, 1fr) auto;
+1411 |   gap: 10px;
+1412 |   align-items: stretch;
+1413 | }
+1414 | 
+1415 | .users-inline-form select {
+1416 |   width: 100%;
+1417 |   min-width: 170px;
+1418 |   max-width: 100%;
+1419 | }
+1420 | 
+1421 | .users-inline-form .pw-wrap {
+1422 |   flex: 1 1 220px;
+1423 |   min-width: 200px;
+1424 |   max-width: 260px;
+1425 | }
+1426 | 
+1427 | .users-inline-form > input[type="password"],
+1428 | .users-inline-form > input[type="text"] {
+1429 |   width: 100%;
+1430 |   min-width: 200px;
+1431 |   max-width: 100%;
+1432 | }
+1433 | 
+1434 | .users-inline-form button {
+1435 |   white-space: nowrap;
+1436 |   align-self: stretch;
+1437 | }
+1438 | 
+1439 | .users-delete-form {
+1440 |   margin: 0;
+1441 |   display: flex;
+1442 |   align-items: stretch;
+1443 |   justify-content: center;
+1444 | }
+1445 | 
+1446 | @media (max-width: 860px) {
+1447 |   .users-inline-form {
+1448 |     grid-template-columns: 1fr;
+1449 |   }
+1450 | 
+1451 |   .users-inline-form select,
+1452 |   .users-inline-form > input[type="password"],
+1453 |   .users-inline-form > input[type="text"],
+1454 |   .users-inline-form button,
+1455 |   .users-delete-form button {
+1456 |     width: 100%;
+1457 |   }
+1458 | }
+1459 | 
+1460 | .table-wrap {
+1461 |   width: 100%;
+1462 |   overflow-x: auto;
+1463 |   border: 1px solid var(--border);
+1464 |   border-radius: 12px;
+1465 | }
+1466 | 
+1467 | .table-tools {
+1468 |   display: flex;
+1469 |   align-items: flex-end;
+1470 |   gap: 10px;
+1471 |   flex-wrap: wrap;
+1472 |   margin: 10px 0;
+1473 | }
+1474 | 
+1475 | .table-tool-field {
+1476 |   display: flex;
+1477 |   align-items: center;
+1478 |   gap: 8px;
+1479 |   flex-wrap: wrap;
+1480 | }
+1481 | 
+1482 | /* @doc-section table-live-search */
+1483 | /* @doc-purpose Gestaltet das Suchfeld der Listen mit Loeschknopf, Trefferzaehler, Leermeldung und Trefferhervorhebung. */
+1484 | /* @doc-ui-flow table-live-search */
+1485 | /* @doc-ui-step 1 Das Suchfeld sitzt links in der Werkzeugleiste der Tabelle und waechst mit der verfuegbaren Breite. */
+1486 | /* @doc-ui-step 2 Trefferzaehler und Loeschknopf zeigen sofort, wie viele Eintraege zur Eingabe passen. */
+1487 | /* @doc-ui-result Listen bleiben auch bei vielen Eintraegen schnell durchsuchbar; die Rueckmeldung ist jederzeit sichtbar. */
+1488 | .table-tool-search {
+1489 |   flex: 1 1 320px;
+1490 |   min-width: 0;
+1491 |   gap: 8px;
+1492 | }
+1493 | 
+1494 | .table-tool-search .table-search-input {
+1495 |   flex: 1 1 auto;
+1496 |   min-width: 0;
+1497 | }
+1498 | 
+1499 | /* @doc-note Loeschknopf und Zaehler bleiben auch dann kompakt, wenn schmale Viewports Werkzeugfelder auf volle Breite strecken. */
+1500 | .table-tool-search .table-search-clear {
+1501 |   width: 50px;
+1502 |   min-width: 50px;
+1503 | }
+1504 | 
+1505 | .table-tool-search .table-search-count {
+1506 |   width: auto;
+1507 |   max-width: none;
+1508 | }
+1509 | 
+1510 | .table-search-clear {
+1511 |   flex: 0 0 auto;
+1512 |   width: 50px;
+1513 |   height: 50px;
+1514 |   padding: 0;
+1515 |   border: 1px solid var(--border);
+1516 |   border-radius: 8px;
+1517 |   background: #fff;
+1518 |   color: var(--muted);
+1519 |   font-size: 22px;
+1520 |   line-height: 1;
+1521 |   cursor: pointer;
+1522 |   transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+1523 | }
+1524 | 
+1525 | .table-search-clear:hover {
+1526 |   background: rgba(227, 6, 19, 0.08);
+1527 |   border-color: var(--dlrg-rot);
+1528 |   color: var(--dlrg-rot);
+1529 | }
+1530 | 
+1531 | .table-search-clear:focus {
+1532 |   outline: none;
+1533 |   box-shadow: 0 0 0 4px var(--focus);
+1534 | }
+1535 | 
+1536 | .table-search-count {
+1537 |   flex: 0 0 auto;
+1538 |   font-size: 14px;
+1539 |   font-weight: 600;
+1540 |   color: var(--muted);
+1541 |   white-space: nowrap;
+1542 | }
+1543 | 
+1544 | .table-empty-hint {
+1545 |   margin: 10px 0 0 0;
+1546 |   padding: 12px 14px;
+1547 |   border: 1px dashed var(--border);
+1548 |   border-radius: 10px;
+1549 |   background: rgba(34, 34, 34, 0.03);
+1550 |   color: var(--muted);
+1551 |   font-size: 15px;
+1552 | }
+1553 | 
+1554 | mark.table-search-hit {
+1555 |   padding: 0 2px;
+1556 |   border-radius: 4px;
+1557 |   background: var(--dlrg-gelb);
+1558 |   color: #222222;
+1559 | }
+1560 | 
+1561 | html[data-theme="dark"] .table-search-clear {
+1562 |   background: rgba(255, 255, 255, 0.06);
+1563 | }
+1564 | 
+1565 | html[data-theme="dark"] .table-empty-hint {
+1566 |   background: rgba(255, 255, 255, 0.05);
+1567 | }
+1568 | 
+1569 | .table-column-picker {
+1570 |   position: relative;
+1571 | }
+1572 | 
+1573 | .table-column-picker > summary {
+1574 |   list-style: none;
+1575 |   cursor: pointer;
+1576 |   user-select: none;
+1577 |   padding: 13px 16px;
+1578 |   border: 1px solid transparent;
+1579 |   border-radius: 10px;
+1580 |   background: var(--dlrg-schwarz);
+1581 |   color: #fff;
+1582 |   font-family: var(--font-family-ui);
+1583 |   font-size: var(--font-size-button);
+1584 |   font-weight: 800;
+1585 |   line-height: 1.2;
+1586 |   min-height: 50px;
+1587 |   display: inline-flex;
+1588 |   align-items: center;
+1589 |   justify-content: center;
+1590 |   gap: 8px;
+1591 |   text-align: center;
+1592 |   transition: background 140ms ease, box-shadow 140ms ease, border-radius 140ms ease;
+1593 | }
+1594 | 
+1595 | .table-column-picker > summary::after {
+1596 |   content: '\25BE';
+1597 |   font-size: 12px;
+1598 |   opacity: 0.9;
+1599 | }
+1600 | 
+1601 | .table-column-picker > summary:hover {
+1602 |   background: var(--dlrg-rot);
+1603 | }
+1604 | 
+1605 | .table-column-picker > summary:focus {
+1606 |   outline: none;
+1607 |   box-shadow: 0 0 0 4px var(--focus);
+1608 | }
+1609 | 
+1610 | .table-column-picker > summary::-webkit-details-marker {
+1611 |   display: none;
+1612 | }
+1613 | 
+1614 | .table-column-picker[open] > summary {
+1615 |   border-bottom-left-radius: 0;
+1616 |   border-bottom-right-radius: 0;
+1617 |   background: var(--dlrg-rot);
+1618 | }
+1619 | 
+1620 | .table-column-picker[open] > summary::after {
+1621 |   content: '\25B4';
+1622 | }
+1623 | 
+1624 | .table-column-options {
+1625 |   position: absolute;
+1626 |   top: calc(100% - 1px);
+1627 |   left: 0;
+1628 |   z-index: 20;
+1629 |   display: grid;
+1630 |   gap: 8px;
+1631 |   min-width: 220px;
+1632 |   max-width: min(320px, 80vw);
+1633 |   max-height: 320px;
+1634 |   overflow: auto;
+1635 |   padding: 12px;
+1636 |   border: 1px solid rgba(227, 6, 19, 0.18);
+1637 |   border-radius: 0 10px 10px 10px;
+1638 |   background: var(--panel);
+1639 |   color: var(--text);
+1640 |   box-shadow: 0 14px 28px rgba(0, 0, 0, 0.12);
+1641 | }
+1642 | 
+1643 | .table-column-option {
+1644 |   display: flex;
+1645 |   align-items: center;
+1646 |   gap: 8px;
+1647 |   font-size: var(--font-size-label);
+1648 |   padding: 4px 2px;
+1649 |   border-radius: 8px;
+1650 |   color: var(--text);
+1651 | }
+1652 | 
+1653 | .table-column-option:hover {
+1654 |   background: rgba(227, 6, 19, 0.06);
+1655 | }
+1656 | 
+1657 | .table-column-option input[type="checkbox"] {
+1658 |   accent-color: var(--dlrg-rot);
+1659 | }
+1660 | 
+1661 | html[data-theme="dark"] .table-column-options {
+1662 |   border-color: var(--border);
+1663 |   background: #141a24;
+1664 |   color: var(--text);
+1665 | }
+1666 | 
+1667 | html[data-theme="dark"] .table-column-option {
+1668 |   color: var(--text);
+1669 | }
+1670 | 
+1671 | html[data-theme="dark"] .table-column-option:hover {
+1672 |   background: rgba(255, 255, 255, 0.05);
+1673 | }
+1674 | 
+1675 | html[data-theme="dark"] .scrollbox {
+1676 |   background: #0f131a;
+1677 |   color: var(--text);
+1678 |   border-color: var(--border);
+1679 | }
+1680 | 
+1681 | html[data-theme="dark"] .scrollbox .hint,
+1682 | html[data-theme="dark"] .scrollbox .muted {
+1683 |   color: var(--muted);
+1684 | }
+1685 | 
+1686 | /* @doc-note Dunkle Formularfelder halten Eingaben, Platzhalter sowie Radio- und Checkbox-Zeilen in Admin- und Formularansichten lesbar. */
+1687 | html[data-theme="dark"] input[type="text"],
+1688 | html[data-theme="dark"] input[type="password"],
+1689 | html[data-theme="dark"] input[type="number"],
+1690 | html[data-theme="dark"] input[type="datetime-local"],
+1691 | html[data-theme="dark"] input[type="email"],
+1692 | html[data-theme="dark"] textarea,
+1693 | html[data-theme="dark"] select {
+1694 |   background: #0f131a;
+1695 |   color: var(--text);
+1696 |   border-color: var(--border);
+1697 |   caret-color: var(--text);
+1698 | }
+1699 | 
+1700 | html[data-theme="dark"] input[type="text"]::placeholder,
+1701 | html[data-theme="dark"] input[type="password"]::placeholder,
+1702 | html[data-theme="dark"] input[type="number"]::placeholder,
+1703 | html[data-theme="dark"] input[type="datetime-local"]::placeholder,
+1704 | html[data-theme="dark"] input[type="email"]::placeholder,
+1705 | html[data-theme="dark"] textarea::placeholder {
+1706 |   color: var(--muted);
+1707 | }
+1708 | 
+1709 | html[data-theme="dark"] .radio-row,
+1710 | html[data-theme="dark"] .check-row {
+1711 |   background: #141a24;
+1712 |   color: var(--text);
+1713 |   border-color: var(--border);
+1714 | }
+1715 | 
+1716 | html[data-theme="dark"] .radio-row label,
+1717 | html[data-theme="dark"] .check-row label,
+1718 | html[data-theme="dark"] .check-text {
+1719 |   color: var(--text);
+1720 | }
+1721 | 
+1722 | html[data-theme="dark"] .radio-row input,
+1723 | html[data-theme="dark"] .check-row input {
+1724 |   accent-color: var(--dlrg-rot);
+1725 | }
+1726 | 
+1727 | html[data-theme="dark"] select option {
+1728 |   background: #0f131a;
+1729 |   color: var(--text);
+1730 | }
+1731 | 
+1732 | table {
+1733 |   width: 100%;
+1734 |   border-collapse: collapse;
+1735 |   min-width: 720px;
+1736 | }
+1737 | 
+1738 | th, td {
+1739 |   padding: 10px 12px;
+1740 |   text-align: left;
+1741 |   border-bottom: 1px solid var(--border);
+1742 |   vertical-align: top;
+1743 |   font-size: var(--font-size-table);
+1744 | }
+1745 | 
+1746 | th {
+1747 |   background: var(--dlrg-rot);
+1748 |   color: #fff;
+1749 |   white-space: nowrap;
+1750 | }
+1751 | 
+1752 | th.is-resizable {
+1753 |   position: relative;
+1754 |   padding-right: 18px;
+1755 | }
+1756 | 
+1757 | .table-resize-handle {
+1758 |   position: absolute;
+1759 |   top: 0;
+1760 |   right: -4px;
+1761 |   width: 10px;
+1762 |   height: 100%;
+1763 |   cursor: col-resize;
+1764 |   user-select: none;
+1765 |   touch-action: none;
+1766 |   z-index: 2;
+1767 | }
+1768 | 
+1769 | .table-resize-handle::before {
+1770 |   content: '';
+1771 |   position: absolute;
+1772 |   top: 10px;
+1773 |   bottom: 10px;
+1774 |   left: 50%;
+1775 |   width: 2px;
+1776 |   transform: translateX(-50%);
+1777 |   border-radius: 999px;
+1778 |   background: rgba(255, 255, 255, 0.55);
+1779 |   opacity: 0.65;
+1780 |   transition: opacity 140ms ease, background 140ms ease;
+1781 | }
+1782 | 
+1783 | th.is-resizable:hover .table-resize-handle::before,
+1784 | .table-resize-handle.is-active::before {
+1785 |   opacity: 1;
+1786 |   background: #ffed00;
+1787 | }
+1788 | 
+1789 | th.sortable {
+1790 |   cursor: pointer;
+1791 |   user-select: none;
+1792 | }
+1793 | th.sortable:hover {
+1794 |   background: var(--dlrg-blau);
+1795 | }
+1796 | th.sortable::after {
+1797 |   content: '\2195';
+1798 |   margin-left: 6px;
+1799 |   opacity: 0.4;
+1800 | }
+1801 | th.sortable.asc::after {
+1802 |   content: '\2191';
+1803 |   opacity: 1;
+1804 | }
+1805 | th.sortable.desc::after {
+1806 |   content: '\2193';
+1807 |   opacity: 1;
+1808 | }
+1809 | 
+1810 | tr:nth-child(even) td {
+1811 |   background: #fafbfc;
+1812 | }
+1813 | 
+1814 | /* @doc-section participant-table-actions */
+1815 | /* @doc-purpose Gestaltet die Sticky-Aktionsspalte der Teilnehmer-Tabelle passend zum restlichen Karten- und Tabellenstil. */
+1816 | /* @doc-ui-flow participant-table-actions */
+1817 | /* @doc-ui-step 1 Nutzer scrollt horizontal durch die Teilnehmerliste. */
+1818 | /* @doc-ui-result Die Aktionsspalte bleibt sichtbar und hebt sich sauber, aber dezent vom Tabelleninhalt ab. */
+1819 | .participant-paid-cell,
+1820 | .participant-actions-head,
+1821 | .participant-actions-cell {
+1822 |   text-align: center;
+1823 | }
+1824 | 
+1825 | .participant-paid-status,
+1826 | .participant-paid-action {
+1827 |   min-width: 62px;
+1828 | }
+1829 | 
+1830 | .participant-paid-status {
+1831 |   display: inline-flex;
+1832 |   align-items: center;
+1833 |   justify-content: center;
+1834 | }
+1835 | 
+1836 | .participant-paid-action {
+1837 |   justify-content: center;
+1838 | }
+1839 | 
+1840 | #participants_list table.data-table th[data-col-key="participant_id"],
+1841 | #participants_list table.data-table td[data-col-key="participant_id"] {
+1842 |   width: 64px;
+1843 | }
+1844 | 
+1845 | #participants_list table.data-table th[data-col-key="participant_code"],
+1846 | #participants_list table.data-table td[data-col-key="participant_code"] {
+1847 |   width: 116px;
+1848 | }
+1849 | 
+1850 | #participants_list table.data-table th[data-col-key="participant_lastname"],
+1851 | #participants_list table.data-table td[data-col-key="participant_lastname"],
+1852 | #participants_list table.data-table th[data-col-key="participant_firstname"],
+1853 | #participants_list table.data-table td[data-col-key="participant_firstname"] {
+1854 |   width: 132px;
+1855 | }
+1856 | 
+1857 | #participants_list table.data-table th[data-col-key="participant_adult"],
+1858 | #participants_list table.data-table td[data-col-key="participant_adult"] {
+1859 |   width: 96px;
+1860 |   text-align: center;
+1861 | }
+1862 | 
+1863 | #participants_list table.data-table th[data-col-key="participant_gender"],
+1864 | #participants_list table.data-table td[data-col-key="participant_gender"] {
+1865 |   width: 108px;
+1866 | }
+1867 | 
+1868 | #participants_list table.data-table th[data-col-key="participant_team"],
+1869 | #participants_list table.data-table td[data-col-key="participant_team"] {
+1870 |   width: 176px;
+1871 | }
+1872 | 
+1873 | #participants_list table.data-table th[data-col-key="participant_number"],
+1874 | #participants_list table.data-table td[data-col-key="participant_number"] {
+1875 |   width: 82px;
+1876 |   text-align: center;
+1877 | }
+1878 | 
+1879 | #participants_list table.data-table th[data-col-key="participant_registered_at"],
+1880 | #participants_list table.data-table td[data-col-key="participant_registered_at"] {
+1881 |   width: 128px;
+1882 | }
+1883 | 
+1884 | #participants_list table.data-table th[data-col-key="participant_paid"],
+1885 | #participants_list table.data-table td[data-col-key="participant_paid"] {
+1886 |   min-width: 80px;
+1887 |   width: 80px;
+1888 |   max-width: 80px;
+1889 |   padding-left: 6px;
+1890 |   padding-right: 6px;
+1891 |   text-align: center;
+1892 | }
+1893 | 
+1894 | #participants_list table.data-table th[data-col-key="participant_paid"] {
+1895 |   white-space: normal;
+1896 |   line-height: 1.15;
+1897 | }
+1898 | 
+1899 | #participants_list table.data-table td[data-col-key="participant_code"],
+1900 | #participants_list table.data-table td[data-col-key="participant_team"],
+1901 | #participants_list table.data-table td[data-col-key="participant_registered_at"] {
+1902 |   overflow-wrap: anywhere;
+1903 | }
+1904 | 
+1905 | .participant-actions-head,
+1906 | .participant-actions-cell {
+1907 |   position: sticky;
+1908 |   right: 0;
+1909 |   min-width: 204px;
+1910 |   width: 204px;
+1911 |   max-width: 204px;
+1912 |   white-space: nowrap;
+1913 | }
+1914 | 
+1915 | .participant-actions-head {
+1916 |   z-index: 6;
+1917 |   background: linear-gradient(180deg, #f6f9fc 0%, #eef3f8 100%);
+1918 |   color: #24313d;
+1919 |   border-left: 1px solid rgba(6, 67, 108, 0.10);
+1920 |   box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.55), -8px 0 14px rgba(6, 67, 108, 0.08);
+1921 | }
+1922 | 
+1923 | .participant-actions-cell {
+1924 |   z-index: 2;
+1925 |   background: linear-gradient(180deg, #ffffff 0%, #f7f9fc 100%);
+1926 |   border-left: 1px solid rgba(6, 67, 108, 0.08);
+1927 |   box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.7), -8px 0 14px rgba(6, 67, 108, 0.06);
+1928 | }
+1929 | 
+1930 | tr:nth-child(even) .participant-actions-cell {
+1931 |   background: linear-gradient(180deg, #fafcff 0%, #f3f7fb 100%);
+1932 | }
+1933 | 
+1934 | .participant-actions-wrap {
+1935 |   display: flex;
+1936 |   gap: 8px;
+1937 |   flex-wrap: nowrap;
+1938 |   align-items: center;
+1939 |   justify-content: center;
+1940 |   padding: 4px 0;
+1941 | }
+1942 | 
+1943 | .participant-actions-wrap .btn {
+1944 |   flex: 0 0 auto;
+1945 |   min-width: 92px;
+1946 |   justify-content: center;
+1947 |   box-shadow: 0 1px 2px rgba(6, 67, 108, 0.08);
+1948 | }
+1949 | 
+1950 | .participant-actions-wrap .btn.btn-secondary {
+1951 |   background: #eef4fa;
+1952 |   border-color: rgba(6, 67, 108, 0.12);
+1953 |   color: #16476b;
+1954 | }
+1955 | 
+1956 | .participant-actions-wrap .btn.btn-secondary:hover {
+1957 |   background: #e3edf7;
+1958 | }
+1959 | 
+1960 | .participant-actions-wrap .btn.btn-yellow {
+1961 |   box-shadow: 0 1px 2px rgba(140, 107, 0, 0.14);
+1962 | }
+1963 | 
+1964 | @media (max-width: 680px) {
+1965 |   .participant-actions-head,
+1966 |   .participant-actions-cell {
+1967 |     min-width: 144px;
+1968 |     width: 144px;
+1969 |     max-width: 144px;
+1970 |   }
+1971 | 
+1972 |   .participant-actions-wrap {
+1973 |     flex-direction: column;
+1974 |     gap: 6px;
+1975 |   }
+1976 | 
+1977 |   .participant-actions-wrap .btn {
+1978 |     width: 100%;
+1979 |     min-width: 0;
+1980 |   }
+1981 | }
+1982 | 
+1983 | /* @doc-section participant-card-view */
+1984 | /* @doc-purpose Stellt die Teilnehmerliste in der Mobilansicht als Kartenliste dar, damit die breite Tabelle nicht mehr seitlich scrollen muss. */
+1985 | /* @doc-ui-flow participant-card-view */
+1986 | /* @doc-ui-step 1 app.js setzt data-display-mode="mobile" auf dem html-Element, entweder durch Automatik oder durch manuelle Wahl. */
+1987 | /* @doc-ui-step 2 Kopfzeile und colgroup verschwinden; jede Tabellenzeile wird ohne Markup-Duplikat per CSS zu einer Karte. */
+1988 | /* @doc-ui-step 3 Die Zelle mit data-label liefert ihre Beschriftung, Startnummer und Bezahlt-Status stehen prominent. */
+1989 | /* @doc-ui-result Die Liste bleibt komplett ohne seitliches Scrollen bedienbar, Filter, Sortierung und Spaltenauswahl wirken weiter. */
+1990 | html[data-display-mode="mobile"] #participants_list_table {
+1991 |   overflow: visible;
+1992 | }
+1993 | 
+1994 | html[data-display-mode="mobile"] #participants_list table.data-table {
+1995 |   display: block;
+1996 |   width: 100%;
+1997 |   min-width: 0;
+1998 |   border-collapse: separate;
+1999 | }
+2000 | 
+2001 | html[data-display-mode="mobile"] #participants_list table.data-table colgroup,
+2002 | html[data-display-mode="mobile"] #participants_list table.data-table thead {
+2003 |   display: none;
+2004 | }
+2005 | 
+2006 | html[data-display-mode="mobile"] #participants_list table.data-table tbody {
+2007 |   display: grid;
+2008 |   grid-template-columns: minmax(0, 1fr);
+2009 |   gap: 10px;
+2010 | }
+2011 | 
+2012 | html[data-display-mode="mobile"] #participants_list table.data-table tbody tr {
+2013 |   display: flex;
+2014 |   flex-wrap: wrap;
+2015 |   align-items: center;
+2016 |   gap: 6px 10px;
+2017 |   margin: 0;
+2018 |   padding: 12px 14px;
+2019 |   border: 1px solid var(--border);
+2020 |   border-radius: 12px;
+2021 |   background: var(--panel);
+2022 |   box-shadow: 0 1px 2px rgba(7, 10, 18, 0.08);
+2023 | }
+2024 | 
+2025 | html[data-display-mode="mobile"] #participants_list table.data-table tbody td {
+2026 |   display: flex;
+2027 |   flex: 1 1 100%;
+2028 |   align-items: baseline;
+2029 |   justify-content: space-between;
+2030 |   gap: 12px;
+2031 |   width: auto;
+2032 |   min-width: 0;
+2033 |   max-width: none;
+2034 |   padding: 0;
+2035 |   border: 0;
+2036 |   background: transparent;
+2037 |   text-align: left;
+2038 |   overflow-wrap: anywhere;
+2039 | }
+2040 | 
+2041 | html[data-display-mode="mobile"] #participants_list table.data-table tbody td[data-label]::before {
+2042 |   content: attr(data-label);
+2043 |   flex: 0 0 auto;
+2044 |   color: var(--muted);
+2045 |   font-size: 13px;
+2046 |   font-weight: 600;
+2047 |   letter-spacing: 0.02em;
+2048 | }
+2049 | 
+2050 | html[data-display-mode="mobile"] #participants_list table.data-table tbody td[data-col-key="participant_number"] {
+2051 |   order: 1;
+2052 |   flex: 0 0 auto;
+2053 |   justify-content: center;
+2054 |   min-width: 54px;
+2055 |   padding: 3px 10px;
+2056 |   border-radius: 999px;
+2057 |   background: var(--dlrg-rot);
+2058 |   color: #ffffff;
+2059 |   font-size: 15px;
+2060 |   font-weight: 700;
+2061 |   letter-spacing: 0.06em;
+2062 | }
+2063 | 
+2064 | html[data-display-mode="mobile"] #participants_list table.data-table tbody td[data-col-key="participant_firstname"] {
+2065 |   order: 2;
+2066 |   flex: 0 1 auto;
+2067 |   font-size: 17px;
+2068 |   font-weight: 700;
+2069 |   line-height: 1.2;
+2070 | }
+2071 | 
+2072 | html[data-display-mode="mobile"] #participants_list table.data-table tbody td[data-col-key="participant_lastname"] {
+2073 |   order: 3;
+2074 |   flex: 1 1 auto;
+2075 |   font-size: 17px;
+2076 |   font-weight: 700;
+2077 |   line-height: 1.2;
+2078 | }
+2079 | 
+2080 | html[data-display-mode="mobile"] #participants_list table.data-table tbody td[data-col-key="participant_code"] { order: 4; }
+2081 | html[data-display-mode="mobile"] #participants_list table.data-table tbody td[data-col-key="participant_team"] { order: 5; }
+2082 | html[data-display-mode="mobile"] #participants_list table.data-table tbody td[data-col-key="participant_gender"] { order: 6; }
+2083 | html[data-display-mode="mobile"] #participants_list table.data-table tbody td[data-col-key="participant_adult"] { order: 7; }
+2084 | html[data-display-mode="mobile"] #participants_list table.data-table tbody td[data-col-key="participant_registered_at"] { order: 8; }
+2085 | html[data-display-mode="mobile"] #participants_list table.data-table tbody td[data-col-key="participant_id"] { order: 9; }
+2086 | 
+2087 | html[data-display-mode="mobile"] #participants_list table.data-table tbody td.participant-paid-cell {
+2088 |   order: 10;
+2089 |   flex: 1 1 100%;
+2090 |   align-items: center;
+2091 |   margin-top: 2px;
+2092 |   padding-top: 10px;
+2093 |   border-top: 1px solid var(--border);
+2094 | }
+2095 | 
+2096 | html[data-display-mode="mobile"] #participants_list table.data-table tbody td.participant-actions-cell {
+2097 |   order: 11;
+2098 |   position: static;
+2099 |   flex: 1 1 100%;
+2100 |   justify-content: flex-end;
+2101 |   width: auto;
+2102 |   min-width: 0;
+2103 |   max-width: none;
+2104 |   border-left: 0;
+2105 |   background: transparent;
+2106 |   box-shadow: none;
+2107 | }
+2108 | 
+2109 | html[data-display-mode="mobile"] #participants_list table.data-table tbody .participant-actions-wrap {
+2110 |   display: grid;
+2111 |   grid-auto-flow: column;
+2112 |   grid-auto-columns: 52px;
+2113 |   justify-content: end;
+2114 |   gap: 8px;
+2115 |   width: auto;
+2116 |   min-width: 0;
+2117 | }
+2118 | 
+2119 | html[data-display-mode="mobile"] #participants_list table.data-table tbody .participant-actions-wrap .btn {
+2120 |   width: 52px;
+2121 |   min-width: 0;
+2122 |   height: 44px;
+2123 |   padding: 0;
+2124 |   justify-content: center;
+2125 |   align-items: center;
+2126 | }
+2127 | 
+2128 | @supports selector(:has(*)) {
+2129 |   html[data-display-mode="mobile"] #participants_list table.data-table tbody tr:has(.btn-participant-edit) td[data-col-key="participant_firstname"],
+2130 |   html[data-display-mode="mobile"] #participants_list table.data-table tbody tr:has(.btn-participant-edit) td[data-col-key="participant_lastname"] {
+2131 |     color: var(--dlrg-blau);
+2132 |     cursor: pointer;
+2133 |   }
+2134 | }
+2135 | 
+2136 | @media (min-width: 700px) {
+2137 |   html[data-display-mode="mobile"] #participants_list table.data-table tbody {
+2138 |     grid-template-columns: repeat(2, minmax(0, 1fr));
+2139 |   }
+2140 | }
+2141 | 
+2142 | @media (min-width: 1080px) {
+2143 |   html[data-display-mode="mobile"] #participants_list table.data-table tbody {
+2144 |     grid-template-columns: repeat(3, minmax(0, 1fr));
+2145 |   }
+2146 | }
+2147 | 
+2148 | .link-btn {
+2149 |   appearance: none;
+2150 |   background: transparent;
+2151 |   border: 0;
+2152 |   padding: 0;
+2153 |   color: var(--dlrg-blau);
+2154 |   font-family: var(--font-family-ui);
+2155 |   font-size: var(--font-size-button);
+2156 |   font-weight: 800;
+2157 |   cursor: pointer;
+2158 |   text-align: center;
+2159 |   text-decoration: underline;
+2160 |   text-underline-offset: 2px;
+2161 | }
+2162 | 
+2163 | .link-btn:focus {
+2164 |   outline: none;
+2165 |   box-shadow: 0 0 0 4px var(--focus);
+2166 |   border-radius: 6px;
+2167 | }
+2168 | 
+2169 | .caption-link {
+2170 |   align-self: flex-start;
+2171 | }
+2172 | 
+2173 | .check-text {
+2174 |   display: flex;
+2175 |   flex-direction: column;
+2176 |   gap: 6px;
+2177 |   min-width: 0;
+2178 | }
+2179 | 
+2180 | .modal-overlay {
+2181 |   position: fixed;
+2182 |   inset: 0;
+2183 |   display: none;
+2184 |   align-items: center;
+2185 |   justify-content: center;
+2186 |   padding: 16px;
+2187 |   background: rgba(0, 0, 0, 0.55);
+2188 |   z-index: 2000;
+2189 | }
+2190 | 
+2191 | .modal-overlay[aria-hidden="false"] {
+2192 |   display: flex;
+2193 | }
+2194 | 
+2195 | .modal-panel {
+2196 |   width: min(760px, 100%);
+2197 |   max-height: 85vh;
+2198 |   overflow: auto;
+2199 |   background: #fff;
+2200 |   color: var(--dlrg-schwarz);
+2201 |   border-radius: 12px;
+2202 |   border: 1px solid var(--border);
+2203 |   padding: 16px;
+2204 | }
+2205 | 
+2206 | .modal-header {
+2207 |   display: flex;
+2208 |   align-items: flex-start;
+2209 |   justify-content: space-between;
+2210 |   gap: 12px;
+2211 | }
+2212 | 
+2213 | .modal-title {
+2214 |   margin: 0;
+2215 |   font-size: 18px;
+2216 |   font-weight: 900;
+2217 |   line-height: 1.2;
+2218 | }
+2219 | 
+2220 | .modal-close {
+2221 |   appearance: none;
+2222 |   border: 1px solid var(--border);
+2223 |   background: #fff;
+2224 |   color: var(--dlrg-schwarz);
+2225 |   border-radius: 10px;
+2226 |   padding: 10px 12px;
+2227 |   font-family: var(--font-family-ui);
+2228 |   font-size: var(--font-size-button);
+2229 |   font-weight: 900;
+2230 |   cursor: pointer;
+2231 |   text-align: center;
+2232 |   justify-content: center;
+2233 | }
+2234 | 
+2235 | .modal-close:focus {
+2236 |   outline: none;
+2237 |   box-shadow: 0 0 0 4px var(--focus);
+2238 | }
+2239 | 
+2240 | .modal-section-title {
+2241 |   margin: 16px 0 8px 0;
+2242 |   font-size: 16px;
+2243 |   font-weight: 900;
+2244 | }
+2245 | 
+2246 | .audit-json {
+2247 |   white-space: pre-wrap;
+2248 |   word-break: break-word;
+2249 |   background: #0b1020;
+2250 |   color: #e6e9ef;
+2251 |   border: 1px solid rgba(0, 0, 0, 0.08);
+2252 |   border-radius: 12px;
+2253 |   padding: 12px;
+2254 |   font-size: 12px;
+2255 |   line-height: 1.4;
+2256 |   margin: 0;
+2257 | }
+2258 | 
+2259 | .audit-diff-wrap {
+2260 |   min-width: 0;
+2261 | }
+2262 | 
+2263 | .audit-diff {
+2264 |   min-width: 0;
+2265 | }
+2266 | 
+2267 | .audit-diff th {
+2268 |   background: #f1f3f5;
+2269 |   color: #000;
+2270 |   font-size: 12px;
+2271 | }
+2272 | 
+2273 | .audit-diff td {
+2274 |   font-size: 12px;
+2275 |   white-space: normal;
+2276 |   word-break: break-word;
+2277 | }
+2278 | 
+2279 | .audit-diff-key {
+2280 |   width: 160px;
+2281 |   white-space: nowrap;
+2282 | }
+2283 | 
+2284 | .audit-diff-val {
+2285 |   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+2286 | }
+2287 | 
+2288 | .audit-diff-old {
+2289 |   background: rgba(220, 53, 69, 0.06);
+2290 | }
+2291 | 
+2292 | .audit-diff-new {
+2293 |   background: rgba(40, 167, 69, 0.06);
+2294 | }
+2295 | 
+2296 | .audit-diff-changed {
+2297 |   box-shadow: inset 0 0 0 2px rgba(255, 237, 0, 0.55);
+2298 | }
+2299 | 
+2300 | .audit-diff-empty {
+2301 |   color: var(--muted);
+2302 | }
+2303 | 
+2304 | @media (max-width: 720px) {
+2305 |   .page {
+2306 |     padding: 8px;
+2307 |   }
+2308 | 
+2309 |   .container {
+2310 |     border-radius: 8px;
+2311 |     padding: 12px;
+2312 |   }
+2313 | 
+2314 |   .actions > .btn,
+2315 |   .actions > a,
+2316 |   .actions > button {
+2317 |     width: 100%;
+2318 |   }
+2319 | 
+2320 |   .toolbar,
+2321 |   .table-tools,
+2322 |   .table-tool-field {
+2323 |     align-items: stretch;
+2324 |   }
+2325 | 
+2326 |   .page-shell {
+2327 |     grid-template-columns: 1fr;
+2328 |   }
+2329 | 
+2330 |   .page-sidebar {
+2331 |     position: static;
+2332 |   }
+2333 | 
+2334 |   .sidebar-links .btn {
+2335 |     justify-content: center;
+2336 |   }
+2337 | 
+2338 |   .admin-shell-top {
+2339 |     flex-direction: column-reverse;
+2340 |   }
+2341 | 
+2342 |   .admin-controls-grid,
+2343 |   .admin-links-grid,
+2344 |   .admin-nav {
+2345 |     grid-template-columns: 1fr;
+2346 |   }
+2347 | 
+2348 |   .admin-search-form,
+2349 |   .admin-search-actions,
+2350 |   .admin-session-actions {
+2351 |     flex-direction: column;
+2352 |     align-items: stretch;
+2353 |   }
+2354 | 
+2355 |   .page-sidebar .admin-session-actions {
+2356 |     flex-direction: row;
+2357 |     flex-wrap: nowrap;
+2358 |   }
+2359 | 
+2360 |   .toolbar > *,
+2361 |   .table-tools > *,
+2362 |   .table-tool-field > * {
+2363 |     width: 100%;
+2364 |   }
+2365 | 
+2366 |   .admin-links-grid,
+2367 |   .admin-nav {
+2368 |     grid-template-columns: 1fr;
+2369 |   }
+2370 | 
+2371 |   .table-column-picker {
+2372 |     width: 100%;
+2373 |   }
+2374 | 
+2375 |   .table-column-picker > summary {
+2376 |     width: 100%;
+2377 |   }
+2378 | 
+2379 |   .table-column-options {
+2380 |     left: 0;
+2381 |     right: 0;
+2382 |     max-width: none;
+2383 |     border-radius: 0 0 10px 10px;
+2384 |   }
+2385 | 
+2386 |   table {
+2387 |     min-width: 640px;
+2388 |   }
+2389 | 
+2390 |   .modal-overlay {
+2391 |     padding: 10px;
+2392 |   }
+2393 | 
+2394 |   .modal-panel {
+2395 |     max-height: calc(100vh - 20px);
+2396 |     padding: 14px;
+2397 |     border-radius: 10px;
+2398 |   }
+2399 | 
+2400 |   .modal-header {
+2401 |     flex-direction: column;
+2402 |   }
+2403 | 
+2404 |   .modal-close {
+2405 |     width: 100%;
+2406 |   }
+2407 | 
+2408 |   .check-row,
+2409 |   .radio-row {
+2410 |     align-items: center;
+2411 |   }
+2412 | 
+2413 |   #cash_form {
+2414 |     flex-wrap: nowrap;
+2415 |   }
+2416 | 
+2417 |   #cash_form > input,
+2418 |   #cash_form > button {
+2419 |     flex: 1 1 100%;
+2420 |     width: 100%;
+2421 |   }
+2422 | 
+2423 |   #audit_meta {
+2424 |     grid-template-columns: 1fr !important;
+2425 |   }
+2426 | }
+
+================================================================================
+FILE: live_web/assets/theme-init.js (65 Zeilen)
+================================================================================
+   1 | /**
+   2 |  * @doc-file
+   3 |  * @doc-id live_web.assets.theme-init
+   4 |  * @doc-kind frontend-controller
+   5 |  * @doc-purpose Setzt das gespeicherte Farbschema (und die Akzentfarbe) vor dem ersten Rendern, damit die Seite nicht kurz im falschen Theme aufblitzt.
+   6 |  * @doc-entry Wird synchron im <head> jeder Seite per <script src=".../theme-init.js"> geladen.
+   7 |  * @doc-input LocalStorage (admin_theme, admin_accent, event_live_theme), prefers-color-scheme, data-theme-scope am <html>-Element.
+   8 |  * @doc-output Setzt data-theme und optional --dlrg-rot am <html>-Element.
+   9 |  * @doc-side-effects Liest LocalStorage und veraendert das Wurzelelement.
+  10 |  */
+  11 | (function () {
+  12 |   'use strict';
+  13 | 
+  14 |   var ADMIN_THEME_KEY = 'admin_theme';
+  15 |   var EVENT_THEME_KEY = 'event_live_theme';
+  16 |   var root = document.documentElement;
+  17 | 
+  18 |   /**
+  19 |    * @doc-function live_web.assets.theme-init.readStorage
+  20 |    * @doc-purpose Liest einen Wert defensiv aus dem LocalStorage (Datenschutzmodus-tolerant).
+  21 |    * @param {string} key Schluesselname.
+  22 |    * @returns {string} Gespeicherter Wert oder Leerstring.
+  23 |    */
+  24 |   function readStorage(key) {
+  25 |     try {
+  26 |       return String(localStorage.getItem(key) || '');
+  27 |     } catch (e) {
+  28 |       return '';
+  29 |     }
+  30 |   }
+  31 | 
+  32 |   /**
+  33 |    * @doc-function live_web.assets.theme-init.prefersDark
+  34 |    * @doc-purpose Ermittelt die System-Praeferenz fuer ein dunkles Farbschema.
+  35 |    * @returns {boolean} true, wenn das Betriebssystem Dunkelmodus bevorzugt.
+  36 |    */
+  37 |   function prefersDark() {
+  38 |     return typeof window !== 'undefined'
+  39 |       && typeof window.matchMedia === 'function'
+  40 |       && window.matchMedia('(prefers-color-scheme: dark)').matches;
+  41 |   }
+  42 | 
+  43 |   // @doc-note Kiosk/Event-Live nutzt einen eigenen Schluessel und defaultet auf Dunkel.
+  44 |   if (root.getAttribute('data-theme-scope') === 'event') {
+  45 |     var eventTheme = readStorage(EVENT_THEME_KEY);
+  46 |     if (eventTheme !== 'light' && eventTheme !== 'dark') {
+  47 |       eventTheme = 'dark';
+  48 |     }
+  49 |     root.setAttribute('data-theme', eventTheme);
+  50 |     return;
+  51 |   }
+  52 | 
+  53 |   var theme = readStorage(ADMIN_THEME_KEY);
+  54 |   if (theme !== 'dark' && theme !== 'light') {
+  55 |     theme = prefersDark() ? 'dark' : 'light';
+  56 |   }
+  57 |   root.setAttribute('data-theme', theme);
+  58 | 
+  59 |   // @doc-note Akzentfarbe (DLRG Rot/Blau/Gelb) ueberschreibt die CSS-Variable --dlrg-rot.
+  60 |   var accent = readStorage('admin_accent');
+  61 |   var colors = { rot: '#E30613', blau: '#0569b4', gelb: '#FFED00' };
+  62 |   if (accent && colors[accent]) {
+  63 |     root.style.setProperty('--dlrg-rot', colors[accent]);
+  64 |   }
+  65 | })();
+
+================================================================================
+FILE: live_web/assets/theme-toggle.js (61 Zeilen)
+================================================================================
+   1 | /**
+   2 |  * @doc-file
+   3 |  * @doc-id live_web.assets.theme-toggle
+   4 |  * @doc-kind frontend-controller
+   5 |  * @doc-purpose Verdrahtet den gemeinsamen Hell/Dunkel-Umschalter (#theme_toggle) klickbar, ohne Inline-JavaScript
+   6 |  *             (ARCH-07/ARCH-01). Ersetzt die zuvor in mehreren PHP-Seiten duplizierte Theme-Logik.
+   7 |  * @doc-entry Wird am Ende von Seiten mit #theme_toggle per <script src=".../theme-toggle.js"> geladen.
+   8 |  * @doc-input Das vorhandene data-theme am <html>-Element (aus theme-init.js) und der Button #theme_toggle.
+   9 |  * @doc-output Aktualisiert data-theme, aria-pressed und die Button-Beschriftung.
+  10 |  * @doc-side-effects Schreibt die Auswahl unter dem Schluessel admin_theme in den LocalStorage.
+  11 |  */
+  12 | (function () {
+  13 |   'use strict';
+  14 | 
+  15 |   var root = document.documentElement;
+  16 | 
+  17 |   /**
+  18 |    * @doc-function live_web.assets.theme-toggle.applyTheme
+  19 |    * @doc-purpose Setzt das Farbschema und aktualisiert Beschriftung/Zustand des Umschalters.
+  20 |    * @param {string} theme Ziel-Theme ("dark" oder "light").
+  21 |    * @param {boolean} persist Ob die Auswahl persistiert werden soll.
+  22 |    * @returns {void}
+  23 |    */
+  24 |   function applyTheme(theme, persist) {
+  25 |     var next = theme === 'dark' ? 'dark' : 'light';
+  26 |     root.setAttribute('data-theme', next);
+  27 |     if (persist) {
+  28 |       try {
+  29 |         localStorage.setItem('admin_theme', next);
+  30 |       } catch (e) {}
+  31 |     }
+  32 |     var btn = document.getElementById('theme_toggle');
+  33 |     if (btn) {
+  34 |       btn.setAttribute('aria-pressed', next === 'dark' ? 'true' : 'false');
+  35 |       btn.textContent = next === 'dark' ? 'Hellmodus' : 'Dunkelmodus';
+  36 |     }
+  37 |   }
+  38 | 
+  39 |   /**
+  40 |    * @doc-function live_web.assets.theme-toggle.init
+  41 |    * @doc-purpose Setzt die Ausgangsbeschriftung und bindet den Klick-Handler des Umschalters.
+  42 |    * @returns {void}
+  43 |    */
+  44 |   function init() {
+  45 |     var btn = document.getElementById('theme_toggle');
+  46 |     applyTheme(root.getAttribute('data-theme') === 'dark' ? 'dark' : 'light', false);
+  47 |     if (!btn) {
+  48 |       return;
+  49 |     }
+  50 |     btn.addEventListener('click', function () {
+  51 |       var current = root.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+  52 |       applyTheme(current === 'dark' ? 'light' : 'dark', true);
+  53 |     });
+  54 |   }
+  55 | 
+  56 |   if (document.readyState === 'loading') {
+  57 |     document.addEventListener('DOMContentLoaded', init);
+  58 |   } else {
+  59 |     init();
+  60 |   }
+  61 | })();
+
+================================================================================
+FILE: live_web/assets/timeframes.css (457 Zeilen)
+================================================================================
+   1 | /**
+   2 |  * @doc-file
+   3 |  * @doc-id live_web.assets.timeframes
+   4 |  * @doc-kind style
+   5 |  * @doc-purpose Enthaelt die seitenspezifischen Styles der Zeitfensterverwaltung (Formular, Tabelle,
+   6 |  *             Spaltenwerkzeuge, Dark-Theme-Anpassungen).
+   7 |  * @doc-entry Browser laedt das Stylesheet aus live_app/timeframes.php (nach assets/style.css).
+   8 |  * @doc-input HTML-Struktur der Zeitfensterseite und die CSS-Variablen aus style.css.
+   9 |  * @doc-output Gestyltes Layout der Zeitfensterverwaltung.
+  10 |  * @doc-side-effects Beeinflusst ausschliesslich die Darstellung dieser Seite.
+  11 |  */
+  12 | html[data-theme="dark"] {
+  13 |     --text: #e6e9ef;
+  14 |     --bg: #0b0d10;
+  15 |     --panel: #121621;
+  16 |     --border: #283246;
+  17 |     --muted: #a9b3c3;
+  18 |     --focus: rgba(255, 237, 0, 0.18);
+  19 |     --dlrg-schwarz: #2f3845;
+  20 | }
+  21 | html[data-theme="dark"] .panel,
+  22 | html[data-theme="dark"] .alert,
+  23 | html[data-theme="dark"] .modal-panel {
+  24 |     background: #141a24;
+  25 |     color: var(--text);
+  26 | }
+  27 | html[data-theme="dark"] input[type="text"],
+  28 | html[data-theme="dark"] input[type="number"],
+  29 | html[data-theme="dark"] input[type="date"],
+  30 | html[data-theme="dark"] input[type="time"],
+  31 | html[data-theme="dark"] select {
+  32 |     background: #0f131a;
+  33 |     color: var(--text);
+  34 |     border-color: var(--border);
+  35 | }
+  36 | html[data-theme="dark"] tr:nth-child(even) td {
+  37 |     background: rgba(255, 255, 255, 0.03);
+  38 | }
+  39 | html[data-theme="dark"] .schedule-card,
+  40 | html[data-theme="dark"] .admin-session-info,
+  41 | html[data-theme="dark"] .table-summary,
+  42 | html[data-theme="dark"] .table-column-options {
+  43 |     background: #141a24;
+  44 |     color: var(--text);
+  45 | }
+  46 | html[data-theme="dark"] .table-column-options {
+  47 |     border-color: var(--border);
+  48 | }
+  49 | body {
+  50 |     background:
+  51 |         radial-gradient(900px 500px at 20% 10%, rgba(255, 237, 0, 0.24), transparent 60%),
+  52 |         radial-gradient(900px 500px at 80% 10%, rgba(5, 105, 180, 0.14), transparent 62%),
+  53 |         linear-gradient(180deg, #8c0710 0%, #e30613 48%, #e30613 100%);
+  54 | }
+  55 | .admin-page .container {
+  56 |     max-width: none !important;
+  57 |     width: 100%;
+  58 | }
+  59 | .admin-shell {
+  60 |     display: flex;
+  61 |     flex-direction: column;
+  62 |     gap: 12px;
+  63 | }
+  64 | .admin-shell-top {
+  65 |     display: flex;
+  66 |     align-items: flex-start;
+  67 |     justify-content: space-between;
+  68 |     gap: 12px;
+  69 |     flex-wrap: wrap;
+  70 | }
+  71 | .admin-session-info {
+  72 |     margin: 0;
+  73 |     flex: 1 1 320px;
+  74 |     display: inline-flex;
+  75 |     flex-wrap: wrap;
+  76 |     align-items: center;
+  77 |     column-gap: 8px;
+  78 |     row-gap: 4px;
+  79 |     padding: 12px 14px;
+  80 |     border: 1px solid var(--border);
+  81 |     border-radius: 12px;
+  82 |     background: #f7f8fb;
+  83 |     line-height: 1.35;
+  84 |     overflow-wrap: anywhere;
+  85 | }
+  86 | .admin-session-stat {
+  87 |     display: inline-flex;
+  88 |     align-items: center;
+  89 |     gap: 6px;
+  90 |     padding: 4px 9px;
+  91 |     border-radius: 999px;
+  92 |     background: rgba(227, 6, 19, 0.06);
+  93 |     border: 1px solid rgba(227, 6, 19, 0.12);
+  94 |     color: var(--text);
+  95 |     font-size: 14px;
+  96 |     white-space: nowrap;
+  97 | }
+  98 | .admin-session-actions,
+  99 | .admin-links-grid {
+ 100 |     display: flex;
+ 101 |     gap: 10px;
+ 102 |     flex-wrap: wrap;
+ 103 | }
+ 104 | .admin-session-actions {
+ 105 |     justify-content: flex-end;
+ 106 | }
+ 107 | .admin-link-btn {
+ 108 |     flex: 1 1 180px;
+ 109 |     min-width: 0;
+ 110 | }
+ 111 | .content-intro {
+ 112 |     display: flex;
+ 113 |     align-items: flex-start;
+ 114 |     justify-content: space-between;
+ 115 |     gap: 16px;
+ 116 |     flex-wrap: wrap;
+ 117 |     margin-bottom: 12px;
+ 118 | }
+ 119 | .intro-copy {
+ 120 |     max-width: 860px;
+ 121 | }
+ 122 | .page-title {
+ 123 |     margin: 0;
+ 124 |     font-size: 30px;
+ 125 |     line-height: 1.04;
+ 126 |     letter-spacing: -0.02em;
+ 127 | }
+ 128 | .page-subtitle {
+ 129 |     margin: 6px 0 0;
+ 130 |     color: var(--muted);
+ 131 |     font-size: 15px;
+ 132 |     line-height: 1.5;
+ 133 | }
+ 134 | .actions {
+ 135 |     display: flex;
+ 136 |     flex-wrap: wrap;
+ 137 |     gap: 10px;
+ 138 | }
+ 139 | .layout {
+ 140 |     display: grid;
+ 141 |     grid-template-columns: minmax(320px, 400px) minmax(0, 1fr);
+ 142 |     gap: 18px;
+ 143 |     align-items: start;
+ 144 | }
+ 145 | .panel h2 {
+ 146 |     margin: 0 0 10px 0;
+ 147 |     font-size: 20px;
+ 148 |     line-height: 1.15;
+ 149 | }
+ 150 | .panel > form {
+ 151 |     display: grid;
+ 152 |     gap: 12px;
+ 153 | }
+ 154 | .field {
+ 155 |     display: grid;
+ 156 |     gap: 7px;
+ 157 | }
+ 158 | .field label,
+ 159 | .field legend {
+ 160 |     font-weight: 700;
+ 161 | }
+ 162 | .timeframe-form {
+ 163 |     display: grid;
+ 164 |     gap: var(--spacing-base);
+ 165 | }
+ 166 | .timeframe-form .schedule-grid {
+ 167 |     display: grid;
+ 168 |     grid-template-columns: 1fr;
+ 169 |     gap: var(--spacing-base);
+ 170 | }
+ 171 | .timeframe-form .schedule-card {
+ 172 |     border: 1px solid var(--border);
+ 173 |     border-radius: 12px;
+ 174 |     background: #f7f8fb;
+ 175 |     padding: var(--spacing-base);
+ 176 | }
+ 177 | .timeframe-form .schedule-card h3 {
+ 178 |     margin: 0 0 var(--spacing-base) 0;
+ 179 |     font-size: 15px;
+ 180 |     line-height: 1.2;
+ 181 | }
+ 182 | .timeframe-form .schedule-fields {
+ 183 |     display: grid;
+ 184 |     grid-template-columns: repeat(2, minmax(0, 1fr));
+ 185 |     gap: var(--spacing-base);
+ 186 |     align-items: end;
+ 187 | }
+ 188 | .timeframe-form .meta-grid {
+ 189 |     display: grid;
+ 190 |     grid-template-columns: repeat(2, minmax(0, 1fr));
+ 191 |     gap: var(--spacing-base);
+ 192 |     align-items: end;
+ 193 | }
+ 194 | .timeframe-form .field-check {
+ 195 |     align-self: end;
+ 196 |     min-width: 0;
+ 197 | }
+ 198 | .field-caption {
+ 199 |     display: block;
+ 200 |     font-weight: 700;
+ 201 |     line-height: 1.35;
+ 202 | }
+ 203 | .timeframe-form .field-check .check-row {
+ 204 |     min-height: 46px;
+ 205 |     margin: 0;
+ 206 |     padding: 10px 12px;
+ 207 |     align-items: center;
+ 208 | }
+ 209 | .timeframe-form .field-submit {
+ 210 |     display: flex;
+ 211 |     grid-column: 1 / -1;
+ 212 |     align-items: end;
+ 213 |     justify-content: flex-end;
+ 214 | }
+ 215 | .timeframe-form .field-submit .btn {
+ 216 |     width: auto;
+ 217 |     min-width: 132px;
+ 218 | }
+ 219 | .panel-note {
+ 220 |     margin: 0 0 12px 0;
+ 221 |     color: var(--muted);
+ 222 |     font-size: 14px;
+ 223 |     line-height: 1.45;
+ 224 |     max-width: 70ch;
+ 225 | }
+ 226 | .table-panel-head {
+ 227 |     display: flex;
+ 228 |     align-items: flex-start;
+ 229 |     justify-content: space-between;
+ 230 |     gap: 10px;
+ 231 |     flex-wrap: wrap;
+ 232 |     margin-bottom: 12px;
+ 233 | }
+ 234 | .table-summary {
+ 235 |     margin: 0;
+ 236 |     display: inline-flex;
+ 237 |     align-items: center;
+ 238 |     gap: 8px;
+ 239 |     padding: 9px 12px;
+ 240 |     border: 1px solid var(--border);
+ 241 |     border-radius: 12px;
+ 242 |     background: #f7f8fb;
+ 243 |     color: var(--muted);
+ 244 |     font-size: 14px;
+ 245 |     font-weight: 600;
+ 246 | }
+ 247 | .table-tools {
+ 248 |     display: flex;
+ 249 |     align-items: flex-end;
+ 250 |     gap: 10px;
+ 251 |     flex-wrap: wrap;
+ 252 |     margin-bottom: 12px;
+ 253 | }
+ 254 | .table-tool-grow {
+ 255 |     flex: 1 1 280px;
+ 256 | }
+ 257 | .table-column-picker {
+ 258 |     position: relative;
+ 259 | }
+ 260 | .table-column-picker > summary {
+ 261 |     list-style: none;
+ 262 |     cursor: pointer;
+ 263 | }
+ 264 | .table-column-picker > summary::-webkit-details-marker {
+ 265 |     display: none;
+ 266 | }
+ 267 | .table-column-options {
+ 268 |     position: absolute;
+ 269 |     top: calc(100% - 1px);
+ 270 |     right: 0;
+ 271 |     z-index: 20;
+ 272 |     display: grid;
+ 273 |     gap: 8px;
+ 274 |     min-width: 220px;
+ 275 |     padding: 12px;
+ 276 |     border: 1px solid rgba(227, 6, 19, 0.18);
+ 277 |     border-radius: 12px 0 12px 12px;
+ 278 |     background: #fff;
+ 279 |     box-shadow: 0 14px 28px rgba(0, 0, 0, 0.12);
+ 280 | }
+ 281 | .table-column-option {
+ 282 |     display: flex;
+ 283 |     align-items: center;
+ 284 |     gap: 8px;
+ 285 |     font-size: 15px;
+ 286 | }
+ 287 | .table-wrap {
+ 288 |     width: 100%;
+ 289 |     overflow: auto;
+ 290 |     border: 1px solid var(--border);
+ 291 |     border-radius: 12px;
+ 292 | }
+ 293 | table {
+ 294 |     width: 100%;
+ 295 |     border-collapse: collapse;
+ 296 |     min-width: 780px;
+ 297 | }
+ 298 | th,
+ 299 | td {
+ 300 |     padding: 11px 12px;
+ 301 |     border-bottom: 1px solid var(--border);
+ 302 |     text-align: left;
+ 303 |     vertical-align: top;
+ 304 |     font-size: 15px;
+ 305 |     line-height: 1.35;
+ 306 | }
+ 307 | th {
+ 308 |     background: var(--dlrg-rot);
+ 309 |     color: #fff;
+ 310 |     white-space: nowrap;
+ 311 |     position: relative;
+ 312 |     font-size: 14px;
+ 313 |     letter-spacing: 0.01em;
+ 314 | }
+ 315 | .timeframe-table tbody td {
+ 316 |     vertical-align: middle;
+ 317 | }
+ 318 | .timeframe-table tbody tr:hover td {
+ 319 |     background: rgba(227, 6, 19, 0.03);
+ 320 | }
+ 321 | html[data-theme="dark"] .timeframe-table tbody tr:hover td {
+ 322 |     background: rgba(255, 255, 255, 0.05);
+ 323 | }
+ 324 | .timeframe-table th[data-col-key] {
+ 325 |     padding-right: 18px;
+ 326 | }
+ 327 | .timeframe-table td:last-child {
+ 328 |     min-width: 250px;
+ 329 | }
+ 330 | .col-resize-handle {
+ 331 |     position: absolute;
+ 332 |     top: 0;
+ 333 |     right: -4px;
+ 334 |     width: 10px;
+ 335 |     height: 100%;
+ 336 |     cursor: col-resize;
+ 337 |     user-select: none;
+ 338 |     touch-action: none;
+ 339 |     z-index: 2;
+ 340 | }
+ 341 | .col-resize-handle::before {
+ 342 |     content: '';
+ 343 |     position: absolute;
+ 344 |     top: 10px;
+ 345 |     bottom: 10px;
+ 346 |     left: 50%;
+ 347 |     width: 2px;
+ 348 |     transform: translateX(-50%);
+ 349 |     border-radius: 999px;
+ 350 |     background: rgba(255, 255, 255, 0.55);
+ 351 |     opacity: 0.65;
+ 352 |     transition: opacity 140ms ease, background 140ms ease;
+ 353 | }
+ 354 | .col-resize-handle:hover::before,
+ 355 | .col-resize-handle.is-active::before {
+ 356 |     opacity: 1;
+ 357 |     background: #ffed00;
+ 358 | }
+ 359 | .timeframe-actions {
+ 360 |     display: flex;
+ 361 |     gap: 6px;
+ 362 |     flex-wrap: wrap;
+ 363 |     align-items: center;
+ 364 | }
+ 365 | .tag {
+ 366 |     display: inline-flex;
+ 367 |     align-items: center;
+ 368 |     justify-content: center;
+ 369 |     min-height: 28px;
+ 370 |     padding: 4px 10px;
+ 371 |     border-radius: 999px;
+ 372 |     font-size: 12px;
+ 373 |     font-weight: 800;
+ 374 |     letter-spacing: 0.01em;
+ 375 |     border: 1px solid var(--border);
+ 376 |     background: rgba(0, 0, 0, 0.04);
+ 377 | }
+ 378 | .tag-on {
+ 379 |     background: rgba(40, 167, 69, 0.14);
+ 380 |     border-color: rgba(40, 167, 69, 0.25);
+ 381 |     color: #1d6f35;
+ 382 | }
+ 383 | .tag-off {
+ 384 |     background: rgba(87, 87, 86, 0.08);
+ 385 |     border-color: rgba(87, 87, 86, 0.18);
+ 386 |     color: var(--muted);
+ 387 | }
+ 388 | html[data-theme="dark"] .tag {
+ 389 |     background: rgba(255, 255, 255, 0.05);
+ 390 | }
+ 391 | html[data-theme="dark"] .tag-on {
+ 392 |     color: #8ae2a8;
+ 393 | }
+ 394 | html[data-theme="dark"] .tag-off {
+ 395 |     color: #c1cada;
+ 396 | }
+ 397 | .alert-warn {
+ 398 |     border-color: rgba(255, 237, 0, 0.35);
+ 399 |     background: rgba(255, 237, 0, 0.28);
+ 400 | }
+ 401 | html[data-theme="dark"] .alert-warn {
+ 402 |     background: rgba(255, 237, 0, 0.14);
+ 403 | }
+ 404 | .nowrap { white-space: nowrap; }
+ 405 | .empty-state {
+ 406 |     color: var(--muted);
+ 407 |     font-size: 14px;
+ 408 |     line-height: 1.45;
+ 409 | }
+ 410 | @media (max-width: 960px) {
+ 411 |     .layout {
+ 412 |         grid-template-columns: 1fr;
+ 413 |     }
+ 414 |     .timeframe-form .meta-grid {
+ 415 |         grid-template-columns: 1fr;
+ 416 |     }
+ 417 | }
+ 418 | @media (max-width: 720px) {
+ 419 |     .timeframe-form .schedule-fields {
+ 420 |         grid-template-columns: 1fr;
+ 421 |     }
+ 422 |     .page-title {
+ 423 |         font-size: 25px;
+ 424 |     }
+ 425 |     .admin-shell-top,
+ 426 |     .content-intro,
+ 427 |     .admin-session-actions {
+ 428 |         width: 100%;
+ 429 |     }
+ 430 |     .admin-session-actions,
+ 431 |     .admin-links-grid,
+ 432 |     .actions {
+ 433 |         flex-direction: column;
+ 434 |         align-items: stretch;
+ 435 |     }
+ 436 |     .admin-session-actions > .btn,
+ 437 |     .admin-links-grid > .btn,
+ 438 |     .actions > .btn,
+ 439 |     .actions > a,
+ 440 |     .actions > form {
+ 441 |         width: 100%;
+ 442 |     }
+ 443 |     .table-tools,
+ 444 |     .table-tool-grow,
+ 445 |     .table-column-picker {
+ 446 |         width: 100%;
+ 447 |     }
+ 448 |     .table-column-picker > summary,
+ 449 |     .actions > form > .btn {
+ 450 |         width: 100%;
+ 451 |     }
+ 452 |     .table-column-options {
+ 453 |         left: 0;
+ 454 |         right: 0;
+ 455 |         min-width: 0;
+ 456 |     }
+ 457 | }
+
+================================================================================
+FILE: live_web/assets/timeframes.js (224 Zeilen)
+================================================================================
+   1 | /**
+   2 |  * @doc-file
+   3 |  * @doc-id live_web.assets.timeframes
+   4 |  * @doc-kind frontend-controller
+   5 |  * @doc-purpose Steuert die Zeitfenster-Tabelle (Textfilter, Spaltensichtbarkeit, Spaltenbreiten-Resize) ohne
+   6 |  *             Inline-JavaScript, damit eine strikte CSP ohne 'unsafe-inline' greift.
+   7 |  * @doc-entry Wird am Ende von timeframes.php per <script src=".../timeframes.js"> geladen.
+   8 |  * @doc-input Tabellenmarkup mit data-col-key/data-column-toggle/data-resize-col sowie die Felder
+   9 |  *            #timeframes_filter, #timeframes_table, #timeframes_table_empty, #timeframes_visible_count.
+  10 |  * @doc-output Blendet Zeilen/Spalten ein oder aus und aktualisiert den Sichtbarkeitszaehler.
+  11 |  * @doc-side-effects Liest/schreibt die Spaltenkonfiguration im LocalStorage.
+  12 |  */
+  13 | (function () {
+  14 |   'use strict';
+  15 | 
+  16 |   var filterInput = document.getElementById('timeframes_filter');
+  17 |   var table = document.getElementById('timeframes_table');
+  18 |   var emptyState = document.getElementById('timeframes_table_empty');
+  19 |   var visibleCount = document.getElementById('timeframes_visible_count');
+  20 |   var columnToggles = Array.prototype.slice.call(document.querySelectorAll('[data-column-toggle]'));
+  21 |   var resizeHandles = Array.prototype.slice.call(document.querySelectorAll('[data-resize-col]'));
+  22 | 
+  23 |   if (!table) {
+  24 |     return;
+  25 |   }
+  26 | 
+  27 |   var storageKey = 'timeframes_table_columns';
+  28 |   var widthStorageKey = 'timeframes_table_column_widths';
+  29 |   var headerMap = {};
+  30 |   var colMap = {};
+  31 |   var minColumnWidths = {
+  32 |     name: 160,
+  33 |     start: 140,
+  34 |     end: 140,
+  35 |     status: 110,
+  36 |     sort: 90,
+  37 |     actions: 220
+  38 |   };
+  39 |   var resizeState = null;
+  40 |   Array.prototype.forEach.call(table.querySelectorAll('thead th[data-col-key]'), function (th, index) {
+  41 |     headerMap[th.getAttribute('data-col-key')] = index;
+  42 |   });
+  43 |   Array.prototype.forEach.call(table.querySelectorAll('col[data-col-key]'), function (col) {
+  44 |     colMap[col.getAttribute('data-col-key')] = col;
+  45 |   });
+  46 | 
+  47 |   /**
+  48 |    * @doc-function live_web.assets.timeframes.getColumnWidth
+  49 |    * @doc-purpose Ermittelt die aktuelle Breite einer Tabellenspalte in Pixeln.
+  50 |    * @param {string} key Spalten-Schluessel.
+  51 |    * @returns {number} Breite in Pixeln (Fallback: Mindestbreite).
+  52 |    */
+  53 |   function getColumnWidth(key) {
+  54 |     var col = colMap[key];
+  55 |     if (col) {
+  56 |       var colWidth = Math.round(col.getBoundingClientRect().width);
+  57 |       if (colWidth > 0) {
+  58 |         return colWidth;
+  59 |       }
+  60 |     }
+  61 |     var th = table.querySelector('thead th[data-col-key="' + key + '"]');
+  62 |     return th ? Math.round(th.getBoundingClientRect().width) : (minColumnWidths[key] || 120);
+  63 |   }
+  64 | 
+  65 |   /**
+  66 |    * @doc-function live_web.assets.timeframes.setColumnWidth
+  67 |    * @doc-purpose Setzt die Breite einer Spalte unter Beachtung der Mindestbreite.
+  68 |    * @param {string} key Spalten-Schluessel.
+  69 |    * @param {number} width Gewuenschte Breite in Pixeln.
+  70 |    * @returns {void}
+  71 |    */
+  72 |   function setColumnWidth(key, width) {
+  73 |     if (!colMap[key]) {
+  74 |       return;
+  75 |     }
+  76 |     var safeWidth = Math.max(minColumnWidths[key] || 120, Math.round(width));
+  77 |     colMap[key].style.width = safeWidth + 'px';
+  78 |   }
+  79 | 
+  80 |   /**
+  81 |    * @doc-function live_web.assets.timeframes.persistColumnWidths
+  82 |    * @doc-purpose Speichert die aktuellen Spaltenbreiten im LocalStorage.
+  83 |    * @returns {void}
+  84 |    */
+  85 |   function persistColumnWidths() {
+  86 |     var state = {};
+  87 |     Object.keys(colMap).forEach(function (key) {
+  88 |       state[key] = getColumnWidth(key);
+  89 |     });
+  90 |     try {
+  91 |       localStorage.setItem(widthStorageKey, JSON.stringify(state));
+  92 |     } catch (e) {}
+  93 |   }
+  94 | 
+  95 |   /**
+  96 |    * @doc-function live_web.assets.timeframes.updateVisibleCount
+  97 |    * @doc-purpose Aktualisiert den Zaehler sichtbarer Zeilen und den Leerzustand.
+  98 |    * @returns {void}
+  99 |    */
+ 100 |   function updateVisibleCount() {
+ 101 |     if (!visibleCount) {
+ 102 |       return;
+ 103 |     }
+ 104 |     var rows = Array.prototype.slice.call(table.querySelectorAll('tbody tr'));
+ 105 |     var visibleRows = rows.filter(function (row) {
+ 106 |       return !row.hidden;
+ 107 |     }).length;
+ 108 |     visibleCount.textContent = visibleRows + ' / ' + rows.length + ' sichtbar';
+ 109 |     if (emptyState) {
+ 110 |       emptyState.hidden = visibleRows !== 0;
+ 111 |     }
+ 112 |   }
+ 113 | 
+ 114 |   /**
+ 115 |    * @doc-function live_web.assets.timeframes.applyFilter
+ 116 |    * @doc-purpose Filtert die Tabellenzeilen anhand des Suchfelds.
+ 117 |    * @returns {void}
+ 118 |    */
+ 119 |   function applyFilter() {
+ 120 |     var query = filterInput ? String(filterInput.value || '').toLowerCase().trim() : '';
+ 121 |     Array.prototype.forEach.call(table.querySelectorAll('tbody tr'), function (row) {
+ 122 |       var haystack = String(row.textContent || '').toLowerCase();
+ 123 |       row.hidden = query !== '' && haystack.indexOf(query) === -1;
+ 124 |     });
+ 125 |     updateVisibleCount();
+ 126 |   }
+ 127 | 
+ 128 |   /**
+ 129 |    * @doc-function live_web.assets.timeframes.applyColumnVisibility
+ 130 |    * @doc-purpose Blendet Spalten anhand der Umschalter ein/aus und speichert optional den Zustand.
+ 131 |    * @param {boolean} save Ob die Sichtbarkeit im LocalStorage gespeichert werden soll.
+ 132 |    * @returns {void}
+ 133 |    */
+ 134 |   function applyColumnVisibility(save) {
+ 135 |     var state = {};
+ 136 |     columnToggles.forEach(function (toggle) {
+ 137 |       var key = toggle.getAttribute('data-column-toggle');
+ 138 |       var index = headerMap[key];
+ 139 |       var isVisible = !!toggle.checked;
+ 140 |       state[key] = isVisible;
+ 141 |       if (typeof index !== 'number') {
+ 142 |         return;
+ 143 |       }
+ 144 |       if (colMap[key]) {
+ 145 |         colMap[key].hidden = !isVisible;
+ 146 |       }
+ 147 |       Array.prototype.forEach.call(table.querySelectorAll('tr'), function (row) {
+ 148 |         if (row.children[index]) {
+ 149 |           row.children[index].hidden = !isVisible;
+ 150 |         }
+ 151 |       });
+ 152 |     });
+ 153 |     if (save) {
+ 154 |       try {
+ 155 |         localStorage.setItem(storageKey, JSON.stringify(state));
+ 156 |       } catch (e) {}
+ 157 |     }
+ 158 |   }
+ 159 | 
+ 160 |   try {
+ 161 |     var savedState = JSON.parse(localStorage.getItem(storageKey) || '{}');
+ 162 |     columnToggles.forEach(function (toggle) {
+ 163 |       var key = toggle.getAttribute('data-column-toggle');
+ 164 |       if (Object.prototype.hasOwnProperty.call(savedState, key)) {
+ 165 |         toggle.checked = !!savedState[key];
+ 166 |       }
+ 167 |     });
+ 168 |   } catch (e) {}
+ 169 | 
+ 170 |   try {
+ 171 |     var savedWidths = JSON.parse(localStorage.getItem(widthStorageKey) || '{}');
+ 172 |     Object.keys(savedWidths).forEach(function (key) {
+ 173 |       if (Object.prototype.hasOwnProperty.call(colMap, key) && Number(savedWidths[key]) > 0) {
+ 174 |         setColumnWidth(key, Number(savedWidths[key]));
+ 175 |       }
+ 176 |     });
+ 177 |   } catch (e) {}
+ 178 | 
+ 179 |   if (filterInput) {
+ 180 |     filterInput.addEventListener('input', applyFilter);
+ 181 |   }
+ 182 |   columnToggles.forEach(function (toggle) {
+ 183 |     toggle.addEventListener('change', function () {
+ 184 |       applyColumnVisibility(true);
+ 185 |     });
+ 186 |   });
+ 187 |   resizeHandles.forEach(function (handle) {
+ 188 |     handle.addEventListener('pointerdown', function (event) {
+ 189 |       var key = handle.getAttribute('data-resize-col');
+ 190 |       if (!key || !colMap[key] || colMap[key].hidden) {
+ 191 |         return;
+ 192 |       }
+ 193 |       resizeState = {
+ 194 |         key: key,
+ 195 |         startX: event.clientX,
+ 196 |         startWidth: getColumnWidth(key),
+ 197 |         handle: handle
+ 198 |       };
+ 199 |       handle.classList.add('is-active');
+ 200 |       document.body.style.cursor = 'col-resize';
+ 201 |       document.body.style.userSelect = 'none';
+ 202 |       event.preventDefault();
+ 203 |     });
+ 204 |   });
+ 205 |   window.addEventListener('pointermove', function (event) {
+ 206 |     if (!resizeState) {
+ 207 |       return;
+ 208 |     }
+ 209 |     setColumnWidth(resizeState.key, resizeState.startWidth + (event.clientX - resizeState.startX));
+ 210 |   });
+ 211 |   window.addEventListener('pointerup', function () {
+ 212 |     if (!resizeState) {
+ 213 |       return;
+ 214 |     }
+ 215 |     resizeState.handle.classList.remove('is-active');
+ 216 |     resizeState = null;
+ 217 |     document.body.style.cursor = '';
+ 218 |     document.body.style.userSelect = '';
+ 219 |     persistColumnWidths();
+ 220 |   });
+ 221 | 
+ 222 |   applyColumnVisibility(false);
+ 223 |   applyFilter();
+ 224 | })();
+
+================================================================================
+FILE: live_web/bridge.php (16 Zeilen)
+================================================================================
+   1 | <?php
+   2 | /**
+   3 |  * @doc-file
+   4 |  * @doc-id live_web.bridge
+   5 |  * @doc-kind entrypoint-proxy
+   6 |  * @doc-purpose Oeffentliche Route der LaneCounter-Bruecken-Verwaltung, die an die private Implementierung weiterreicht.
+   7 |  * @doc-entry HTTP-Aufruf auf /bridge.php.
+   8 |  * @doc-input Bootstrap-Datei und private Zielroute.
+   9 |  * @doc-output HTML der Startseite.
+  10 |  * @doc-side-effects Laedt Bootstrap und bindet private Zielseite ein.
+  11 |  * @doc-source live_app/bridge.php
+  12 |  */
+  13 | declare(strict_types=1);
+  14 | 
+  15 | require_once __DIR__ . '/_bootstrap.php';
+  16 | app_require_private('bridge.php');
+
+================================================================================
+FILE: live_web/dashboard/.htaccess (14 Zeilen)
+================================================================================
+   1 | # @doc-note Kein Verzeichnislisting und keine MultiViews im Dashboard-Unterordner (SEC-05).
+   2 | Options -Indexes -MultiViews
+   3 | 
+   4 | <FilesMatch "^\.">
+   5 |     <IfModule mod_authz_core.c>
+   6 |         Require all denied
+   7 |     </IfModule>
+   8 |     <IfModule !mod_authz_core.c>
+   9 |         <IfModule mod_access_compat.c>
+  10 |             Order allow,deny
+  11 |             Deny from all
+  12 |         </IfModule>
+  13 |     </IfModule>
+  14 | </FilesMatch>
+
+================================================================================
+FILE: live_web/dashboard/dashboard.php (16 Zeilen)
+================================================================================
+   1 | <?php
+   2 | /**
+   3 |  * @doc-file
+   4 |  * @doc-id live_web.dashboard.dashboard
+   5 |  * @doc-kind entrypoint-proxy
+   6 |  * @doc-purpose Oeffentliche Dashboard-Route fuer die interne Live-Uebersicht mit Delegation in die private Anwendung.
+   7 |  * @doc-entry HTTP-Aufruf auf /dashboard/dashboard.php.
+   8 |  * @doc-input Bootstrap-Datei und private Zielroute.
+   9 |  * @doc-output HTML des Dashboards.
+  10 |  * @doc-side-effects Laedt Bootstrap und bindet private Zielseite ein.
+  11 |  * @doc-source live_app/dashboard/dashboard.php
+  12 |  */
+  13 | declare(strict_types=1);
+  14 | 
+  15 | require_once dirname(__DIR__) . '/_bootstrap.php';
+  16 | app_require_private('dashboard/dashboard.php');
+
+================================================================================
+FILE: live_web/dashboard/eventlifkiosk.php (16 Zeilen)
+================================================================================
+   1 | <?php
+   2 | /**
+   3 |  * @doc-file
+   4 |  * @doc-id live_web.dashboard.eventlifkiosk
+   5 |  * @doc-kind entrypoint-proxy
+   6 |  * @doc-purpose Oeffentliche Dashboard-Kioskroute mit Delegation in die private Anwendung.
+   7 |  * @doc-entry HTTP-Aufruf auf /dashboard/eventlifkiosk.php.
+   8 |  * @doc-input Bootstrap-Datei und private Zielroute.
+   9 |  * @doc-output HTML der Dashboard-Kioskansicht.
+  10 |  * @doc-side-effects Laedt Bootstrap und bindet private Zielseite ein.
+  11 |  * @doc-source live_app/dashboard/eventlifkiosk.php
+  12 |  */
+  13 | declare(strict_types=1);
+  14 | 
+  15 | require_once dirname(__DIR__) . '/_bootstrap.php';
+  16 | app_require_private('dashboard/eventlifkiosk.php');
+
+================================================================================
+FILE: live_web/dashboard/json_live.php (16 Zeilen)
+================================================================================
+   1 | <?php
+   2 | /**
+   3 |  * @doc-file
+   4 |  * @doc-id live_web.dashboard.json_live
+   5 |  * @doc-kind entrypoint-proxy
+   6 |  * @doc-purpose Oeffentliche JSON-Live-Route fuer Dashboarddaten mit Delegation in die private Anwendung.
+   7 |  * @doc-entry HTTP-Aufruf auf /dashboard/json_live.php.
+   8 |  * @doc-input Bootstrap-Datei und private Zielroute.
+   9 |  * @doc-output JSON-Live-Daten fuer Frontends.
+  10 |  * @doc-side-effects Laedt Bootstrap und bindet private Zielseite ein.
+  11 |  * @doc-source live_app/dashboard/json_live.php
+  12 |  */
+  13 | declare(strict_types=1);
+  14 | 
+  15 | require_once dirname(__DIR__) . '/_bootstrap.php';
+  16 | app_require_private('dashboard/json_live.php');
+
+================================================================================
+FILE: live_web/eventlifkiosk.php (18 Zeilen)
+================================================================================
+   1 | <?php
+   2 | /**
+   3 |  * @doc-file
+   4 |  * @doc-id live_web.eventlifkiosk
+   5 |  * @doc-kind entrypoint-proxy
+   6 |  * @doc-purpose Oeffentliche Route fuer die Event-Live-Kioskansicht mit Delegation in die private Anwendung.
+   7 |  * @doc-entry HTTP-Aufruf auf /eventlifkiosk.php.
+   8 |  * @doc-input Bootstrap-Datei und private Zielroute.
+   9 |  * @doc-output HTML der Kioskansicht.
+  10 |  * @doc-side-effects Laedt Bootstrap und bindet private Zielseite ein.
+  11 |  * @doc-source live_app/dashboard/eventlifkiosk.php
+  12 |  * @doc-note Diese Route bleibt als stabile Kiosk-Kurzadresse bestehen und delegiert an die kanonische
+  13 |  *           Dashboard-Kioskseite; eine eigene Wrapper-Datei in live_app entfaellt.
+  14 |  */
+  15 | declare(strict_types=1);
+  16 | 
+  17 | require_once __DIR__ . '/_bootstrap.php';
+  18 | app_require_private('dashboard/eventlifkiosk.php');
+
+================================================================================
+FILE: live_web/export.php (16 Zeilen)
+================================================================================
+   1 | <?php
+   2 | /**
+   3 |  * @doc-file
+   4 |  * @doc-id live_web.export
+   5 |  * @doc-kind entrypoint-proxy
+   6 |  * @doc-purpose Oeffentliche Export-Route, die in die private Exportlogik delegiert.
+   7 |  * @doc-entry HTTP-Aufruf auf /export.php.
+   8 |  * @doc-input Bootstrap-Datei und private Zielroute.
+   9 |  * @doc-output Dateidownload oder Exportansicht.
+  10 |  * @doc-side-effects Laedt Bootstrap und bindet private Zielseite ein.
+  11 |  * @doc-source live_app/export.php
+  12 |  */
+  13 | declare(strict_types=1);
+  14 | 
+  15 | require_once __DIR__ . '/_bootstrap.php';
+  16 | app_require_private('export.php');
+
+================================================================================
+FILE: live_web/impressum.php (16 Zeilen)
+================================================================================
+   1 | <?php
+   2 | /**
+   3 |  * @doc-file
+   4 |  * @doc-id live_web.impressum
+   5 |  * @doc-kind entrypoint-proxy
+   6 |  * @doc-purpose Oeffentliche Impressumsroute, die die private Seitenimplementierung ausliefert.
+   7 |  * @doc-entry HTTP-Aufruf auf /impressum.php.
+   8 |  * @doc-input Bootstrap-Datei und private Zielroute.
+   9 |  * @doc-output HTML-Seite mit rechtlichen Informationen.
+  10 |  * @doc-side-effects Laedt Bootstrap und bindet private Zielseite ein.
+  11 |  * @doc-source live_app/impressum.php
+  12 |  */
+  13 | declare(strict_types=1);
+  14 | 
+  15 | require_once __DIR__ . '/_bootstrap.php';
+  16 | app_require_private('impressum.php');
+
+================================================================================
+FILE: live_web/index.php (16 Zeilen)
+================================================================================
+   1 | <?php
+   2 | /**
+   3 |  * @doc-file
+   4 |  * @doc-id live_web.index
+   5 |  * @doc-kind entrypoint-proxy
+   6 |  * @doc-purpose Oeffentliche Startseiten-Route, die in die private Anwendungsimplementierung delegiert.
+   7 |  * @doc-entry HTTP-Aufruf auf /index.php.
+   8 |  * @doc-input Bootstrap-Datei und private Zielroute.
+   9 |  * @doc-output HTML der Startseite.
+  10 |  * @doc-side-effects Laedt Bootstrap und bindet private Zielseite ein.
+  11 |  * @doc-source live_app/index.php
+  12 |  */
+  13 | declare(strict_types=1);
+  14 | 
+  15 | require_once __DIR__ . '/_bootstrap.php';
+  16 | app_require_private('index.php');
+
+================================================================================
+FILE: live_web/numbers.php (16 Zeilen)
+================================================================================
+   1 | <?php
+   2 | /**
+   3 |  * @doc-file
+   4 |  * @doc-id live_web.numbers
+   5 |  * @doc-kind entrypoint-proxy
+   6 |  * @doc-purpose Oeffentliche Route fuer die Startnummernverwaltung mit Delegation in die private Anwendung.
+   7 |  * @doc-entry HTTP-Aufruf auf /numbers.php.
+   8 |  * @doc-input Bootstrap-Datei und private Zielroute.
+   9 |  * @doc-output HTML oder Aktionsantworten fuer die Startnummernverwaltung.
+  10 |  * @doc-side-effects Laedt Bootstrap und bindet private Zielseite ein.
+  11 |  * @doc-source live_app/numbers.php
+  12 |  */
+  13 | declare(strict_types=1);
+  14 | 
+  15 | require_once __DIR__ . '/_bootstrap.php';
+  16 | app_require_private('numbers.php');
+
+================================================================================
+FILE: live_web/timeframes.php (16 Zeilen)
+================================================================================
+   1 | <?php
+   2 | /**
+   3 |  * @doc-file
+   4 |  * @doc-id live_web.timeframes
+   5 |  * @doc-kind entrypoint-proxy
+   6 |  * @doc-purpose Oeffentliche Route fuer die Pflege von Zeitfenstern mit Delegation in die private Anwendung.
+   7 |  * @doc-entry HTTP-Aufruf auf /timeframes.php.
+   8 |  * @doc-input Bootstrap-Datei und private Zielroute.
+   9 |  * @doc-output HTML oder Aktionsantworten fuer Zeitfenster.
+  10 |  * @doc-side-effects Laedt Bootstrap und bindet private Zielseite ein.
+  11 |  * @doc-source live_app/timeframes.php
+  12 |  */
+  13 | declare(strict_types=1);
+  14 | 
+  15 | require_once __DIR__ . '/_bootstrap.php';
+  16 | app_require_private('timeframes.php');
+

@@ -1,0 +1,3126 @@
+================================================================================
+FILE: live_web/assets/app.js (2515 Zeilen)
+================================================================================
+   1 | /**
+   2 |  * @doc-file
+   3 |  * @doc-id live_web.assets.app
+   4 |  * @doc-kind frontend-controller
+   5 |  * @doc-purpose Initialisiert globale UI-Helfer, Modale, Tabellenwerkzeuge und AJAX-Aktionen der Weboberflaeche.
+   6 |  * @doc-entry Browser laedt die zentrale Frontend-Datei.
+   7 |  * @doc-input DOM, Fetch-Endpunkte, LocalStorage und CSS-Klassen.
+   8 |  * @doc-output Interaktive Bedienlogik fuer Admin- und Dashboard-Seiten.
+   9 |  * @doc-side-effects Veraendert DOM, sendet HTTP-Requests und speichert UI-Zustand im Browser.
+  10 |  */
+  11 | /**
+  12 |  * @doc-function live_web.assets.app.escapeHtml
+  13 |  * @doc-purpose Wandelt einen Wert in HTML-sichere Ausgabe um (Schutz vor XSS bei dynamischem Markup).
+  14 |  * @param {*} str Rohwert.
+  15 |  * @returns {string} HTML-escaped String.
+  16 |  */
+  17 | const escapeHtml = (str) => {
+  18 |   return String(str)
+  19 |     .replace(/&/g, '&amp;')
+  20 |     .replace(/</g, '&lt;')
+  21 |     .replace(/>/g, '&gt;')
+  22 |     .replace(/"/g, '&quot;')
+  23 |     .replace(/'/g, '&#039;');
+  24 | };
+  25 | 
+  26 | /**
+  27 |  * @doc-function live_web.assets.app.appBack
+  28 |  * @doc-purpose Geht einen Schritt in der Browser-Historie zurueck, alternativ per Fallback-URL weiter.
+  29 |  * @param {string} [fallbackUrl] Ziel-URL, falls kein Verlaufseintrag verfuegbar ist.
+  30 |  * @returns {void}
+  31 |  */
+  32 | window.appBack = (fallbackUrl) => {
+  33 |   try {
+  34 |     if (window.history && window.history.length > 1) {
+  35 |       window.history.back();
+  36 |       return;
+  37 |     }
+  38 |   } catch (e) {
+  39 |   }
+  40 |   if (fallbackUrl) {
+  41 |     window.location.href = String(fallbackUrl);
+  42 |   }
+  43 | };
+  44 | 
+  45 | /**
+  46 |  * @doc-function live_web.assets.app.appFetchJson
+  47 |  * @doc-purpose Fuehrt einen JSON-Fetch mit AbortController-Timeout und einheitlicher Rueckgabe aus.
+  48 |  * @doc-param {string} url Ziel-URL des Requests.
+  49 |  * @doc-param {Object} [options] Zusaetzliche Fetch-Optionen (werden zusammengefuehrt).
+  50 |  * @doc-param {number} [timeoutMs=10000] Timeout in Millisekunden, nach dem der Request abgebrochen wird.
+  51 |  * @doc-return {Promise<{ok: boolean, status: number, data: any}>} Ergebnis mit Status und geparster JSON-Nutzlast.
+  52 |  *
+  53 |  * @param {string} url
+  54 |  * @param {Object} [options]
+  55 |  * @param {number} [timeoutMs]
+  56 |  * @returns {Promise<{ok: boolean, status: number, data: any}>}
+  57 |  */
+  58 | window.appFetchJson = async (url, options = {}, timeoutMs = 10000) => {
+  59 |   const controller = new AbortController();
+  60 |   const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  61 |   const externalSignal = options && options.signal ? options.signal : null;
+  62 |   const onExternalAbort = () => controller.abort();
+  63 |   if (externalSignal) {
+  64 |     if (externalSignal.aborted) {
+  65 |       controller.abort();
+  66 |     } else {
+  67 |       externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+  68 |     }
+  69 |   }
+  70 |   try {
+  71 |     const res = await fetch(url, {
+  72 |       credentials: 'same-origin',
+  73 |       ...options,
+  74 |       signal: controller.signal,
+  75 |     });
+  76 |     const data = await res.json().catch(() => null);
+  77 |     return { ok: res.ok, status: res.status, data };
+  78 |   } finally {
+  79 |     window.clearTimeout(timer);
+  80 |     if (externalSignal) {
+  81 |       externalSignal.removeEventListener('abort', onExternalAbort);
+  82 |     }
+  83 |   }
+  84 | };
+  85 | 
+  86 | /**
+  87 |  * @doc-function live_web.assets.app.appSetupResizableTable
+  88 |  * @doc-purpose Macht eine Tabelle per Ziehgriff in der Kopfzeile spaltengenau veraenderbar und merkt
+  89 |  *             sich die Breiten im LocalStorage.
+  90 |  * @doc-param {HTMLTableElement} table Die zu aktivierende Tabelle (benoetigt einen thead).
+  91 |  * @doc-param {Object} [options] Konfiguration mit storageKey und minWidth.
+  92 |  * @doc-return {void}
+  93 |  *
+  94 |  * @param {HTMLTableElement} table
+  95 |  * @param {Object} [options]
+  96 |  * @returns {void}
+  97 |  */
+  98 | window.appSetupResizableTable = (table, options = {}) => {
+  99 |   if (!table || !table.tHead || !table.tHead.rows.length) {
+ 100 |     return;
+ 101 |   }
+ 102 | 
+ 103 |   const storageKey = options.storageKey ? options.storageKey : ('resizable_' + (table.id || 'table'));
+ 104 |   const minWidth = options.minWidth ? options.minWidth : 110;
+ 105 |   const headers = Array.prototype.slice.call(table.tHead.rows[0].cells);
+ 106 |   let colgroup = table.querySelector('colgroup');
+ 107 |   let resizeState = null;
+ 108 | 
+ 109 |   if (!colgroup) {
+ 110 |     colgroup = document.createElement('colgroup');
+ 111 |     headers.forEach(() => {
+ 112 |       colgroup.appendChild(document.createElement('col'));
+ 113 |     });
+ 114 |     table.insertBefore(colgroup, table.firstChild);
+ 115 |   }
+ 116 | 
+ 117 |   const cols = Array.prototype.slice.call(colgroup.children);
+ 118 | 
+ 119 |   // @doc-note ARCH-17: Ein gemeinsames Listener-Paar wird erst bei 'pointerdown' gebunden und nach
+ 120 |   //           'pointerup' entfernt, statt pro Tabelle dauerhaft globale Listener zu registrieren.
+ 121 |   const onPointerMove = (event) => {
+ 122 |     if (!resizeState || !cols[resizeState.index]) return;
+ 123 |     cols[resizeState.index].style.width = Math.max(minWidth, resizeState.startWidth + (event.clientX - resizeState.startX)) + 'px';
+ 124 |   };
+ 125 | 
+ 126 |   const onPointerUp = () => {
+ 127 |     if (!resizeState) return;
+ 128 |     resizeState.handle.classList.remove('is-active');
+ 129 |     document.body.style.cursor = '';
+ 130 |     document.body.style.userSelect = '';
+ 131 |     try {
+ 132 |       const current = JSON.parse(localStorage.getItem(storageKey) || '{}');
+ 133 |       current[resizeState.index] = Math.round(cols[resizeState.index].getBoundingClientRect().width);
+ 134 |       localStorage.setItem(storageKey, JSON.stringify(current));
+ 135 |     } catch (e) {}
+ 136 |     window.removeEventListener('pointermove', onPointerMove);
+ 137 |     window.removeEventListener('pointerup', onPointerUp);
+ 138 |     resizeState = null;
+ 139 |   };
+ 140 | 
+ 141 |   headers.forEach((th, index) => {
+ 142 |     if (!cols[index]) return;
+ 143 |     const defaultWidth = Number(th.dataset.defaultWidth || 0);
+ 144 |     const measuredWidth = Math.round(th.getBoundingClientRect().width);
+ 145 |     cols[index].style.width = Math.max(minWidth, defaultWidth || measuredWidth) + 'px';
+ 146 |     if (th.dataset.noResize === 'true') {
+ 147 |       return;
+ 148 |     }
+ 149 |     th.classList.add('is-resizable');
+ 150 |     if (!th.querySelector('.table-resize-handle')) {
+ 151 |       const handle = document.createElement('span');
+ 152 |       handle.className = 'table-resize-handle';
+ 153 |       handle.setAttribute('aria-hidden', 'true');
+ 154 |       handle.addEventListener('pointerdown', (event) => {
+ 155 |         resizeState = {
+ 156 |           index,
+ 157 |           startX: event.clientX,
+ 158 |           startWidth: Math.max(minWidth, Math.round(cols[index].getBoundingClientRect().width || th.getBoundingClientRect().width)),
+ 159 |           handle,
+ 160 |         };
+ 161 |         handle.classList.add('is-active');
+ 162 |         document.body.style.cursor = 'col-resize';
+ 163 |         document.body.style.userSelect = 'none';
+ 164 |         window.addEventListener('pointermove', onPointerMove);
+ 165 |         window.addEventListener('pointerup', onPointerUp);
+ 166 |         event.preventDefault();
+ 167 |       });
+ 168 |       th.appendChild(handle);
+ 169 |     }
+ 170 |   });
+ 171 | 
+ 172 |   try {
+ 173 |     const savedWidths = JSON.parse(localStorage.getItem(storageKey) || '{}');
+ 174 |     Object.keys(savedWidths).forEach((key) => {
+ 175 |       const index = Number(key);
+ 176 |       if (!cols[index] || !headers[index] || headers[index].dataset.noResize === 'true') {
+ 177 |         return;
+ 178 |       }
+ 179 |       if (Number(savedWidths[key]) > 0) {
+ 180 |         const defaultWidth = Number(headers[index].dataset.defaultWidth || 0);
+ 181 |         cols[index].style.width = Math.max(minWidth, defaultWidth || 0, Number(savedWidths[key])) + 'px';
+ 182 |       }
+ 183 |     });
+ 184 |   } catch (e) {}
+ 185 | };
+ 186 | 
+ 187 | document.addEventListener('DOMContentLoaded', () => {
+ 188 |   // @doc-section scroll-to-top
+ 189 |   // @doc-purpose Setzt beim Laden jeder Seite die Scrollposition auf den oberen Viewport-Rand.
+ 190 |   try {
+ 191 |     window.scrollTo(0, 0);
+ 192 |     document.documentElement.scrollTop = 0;
+ 193 |     document.body.scrollTop = 0;
+ 194 |     const adminScroll = document.getElementById('admin_content_scroll');
+ 195 |     if (adminScroll) {
+ 196 |       adminScroll.scrollTop = 0;
+ 197 |     }
+ 198 |   } catch (e) {}
+ 199 | 
+ 200 |   // @doc-section alerts
+ 201 |   // @doc-purpose Steuert das automatische Ausblenden neuer und bestehender Statusmeldungen.
+ 202 |   // @doc-ui-flow alerts-autohide
+ 203 |   // @doc-ui-step 1 Eine Meldung mit der Klasse .alert erscheint im DOM.
+ 204 |   // @doc-ui-step 2 Das Skript markiert die Meldung als verarbeitet und blendet sie zeitverzoegert aus.
+ 205 |   // @doc-ui-result Kurzlebige Hinweise verschwinden automatisch, waehrend no-autohide-Meldungen stehen bleiben.
+ 206 |   const hideAlert = (alert) => {
+ 207 |     if (alert.classList.contains('no-autohide')) return;
+ 208 |     if (alert.dataset.autohide) return;
+ 209 |     alert.dataset.autohide = 'true';
+ 210 |     setTimeout(() => {
+ 211 |       alert.style.transition = 'opacity 0.5s ease';
+ 212 |       alert.style.opacity = '0';
+ 213 |       setTimeout(() => alert.remove(), 500);
+ 214 |     }, 3000);
+ 215 |   };
+ 216 | 
+ 217 |   document.querySelectorAll('.alert').forEach(hideAlert);
+ 218 | 
+ 219 |   const alertObserver = new MutationObserver((mutations) => {
+ 220 |     mutations.forEach((mutation) => {
+ 221 |       mutation.addedNodes.forEach((node) => {
+ 222 |         if (node.nodeType === 1) {
+ 223 |           if (node.classList.contains('alert')) {
+ 224 |             hideAlert(node);
+ 225 |           } else {
+ 226 |             node.querySelectorAll('.alert').forEach(hideAlert);
+ 227 |           }
+ 228 |         }
+ 229 |       });
+ 230 |     });
+ 231 |   });
+ 232 |   alertObserver.observe(document.body, { childList: true, subtree: true });
+ 233 | 
+ 234 |   // @doc-note ARCH-14: Globaler Double-Submit-Schutz fuer native POST-Formulare. Nach dem ersten
+ 235 |   //           Absenden wird das Formular als "submitting" markiert; weitere Submit-Events werden
+ 236 |   //           verworfen, bis die Seite neu geladen wird.
+ 237 |   document.addEventListener('submit', (event) => {
+ 238 |     if (event.defaultPrevented) return;
+ 239 |     const form = event.target;
+ 240 |     if (!(form instanceof HTMLFormElement)) return;
+ 241 |     const method = String(form.getAttribute('method') || '').toLowerCase();
+ 242 |     if (method !== 'post') return;
+ 243 |     if (form.dataset.submitting === 'true') {
+ 244 |       event.preventDefault();
+ 245 |       return;
+ 246 |     }
+ 247 |     form.dataset.submitting = 'true';
+ 248 |   });
+ 249 | 
+ 250 |   // @doc-note ARCH-01/SEC-08: Globale Bestaetigungs-Delegation ersetzt Inline-onclick="return confirm(...)".
+ 251 |   //           Elemente mit data-confirm werden vor ihrer Standardaktion (Submit/Link) abgesichert.
+ 252 |   // @doc-ui-flow confirm-delegation
+ 253 |   // @doc-ui-step 1 Der Nutzer klickt ein Element mit data-confirm.
+ 254 |   // @doc-ui-step 2 Bei Abbruch wird die Standardaktion unterdrueckt, sonst laeuft sie unveraendert weiter.
+ 255 |   // @doc-ui-result CSP-konforme Bestaetigungen ohne Inline-JavaScript.
+ 256 |   document.addEventListener('click', (event) => {
+ 257 |     const target = event.target;
+ 258 |     if (!(target instanceof Element)) return;
+ 259 |     const trigger = target.closest('[data-confirm]');
+ 260 |     if (!trigger) return;
+ 261 |     const message = trigger.getAttribute('data-confirm') || 'Wirklich fortsetzen?';
+ 262 |     if (!window.confirm(message)) {
+ 263 |       event.preventDefault();
+ 264 |       event.stopPropagation();
+ 265 |     }
+ 266 |   });
+ 267 | 
+ 268 |   // @doc-note ARCH-01: Globale Schritt-Delegation ersetzt Inline-onclick fuer Zahleneingaben (+/-).
+ 269 |   //           Schaltflaechen mit data-num-step veraendern das Feld data-num-target unter Beachtung von min/max.
+ 270 |   // @doc-ui-flow number-step-delegation
+ 271 |   // @doc-ui-step 1 Der Nutzer klickt eine Schaltflaeche mit data-num-step.
+ 272 |   // @doc-ui-step 2 Der Wert im Zielfeld wird um den Schritt erhoeht bzw. verringert und auf min/max begrenzt.
+ 273 |   // @doc-ui-result CSP-konforme Zahlenschritte ohne Inline-JavaScript.
+ 274 |   document.addEventListener('click', (event) => {
+ 275 |     const el = event.target;
+ 276 |     if (!(el instanceof Element)) return;
+ 277 |     const trigger = el.closest('[data-num-step]');
+ 278 |     if (!trigger) return;
+ 279 |     const input = document.getElementById(trigger.getAttribute('data-num-target') || '');
+ 280 |     if (!(input instanceof HTMLInputElement)) return;
+ 281 |     event.preventDefault();
+ 282 |     const step = parseInt(trigger.getAttribute('data-num-step') || '0', 10) || 0;
+ 283 |     const min = input.min !== '' ? parseInt(input.min, 10) : -Infinity;
+ 284 |     const max = input.max !== '' ? parseInt(input.max, 10) : Infinity;
+ 285 |     let value = parseInt(input.value, 10) || 0;
+ 286 |     value = Math.min(max, Math.max(min, value + step));
+ 287 |     input.value = String(value);
+ 288 |   });
+ 289 | 
+ 290 |   const pwIcon = (visible) => {
+ 291 |     if (visible) {
+ 292 |       return `
+ 293 |         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+ 294 |           <path fill="currentColor" d="M12 5c-7 0-10 7-10 7s3 7 10 7 10-7 10-7-3-7-10-7Zm0 12a5 5 0 1 1 0-10 5 5 0 0 1 0 10Zm0-8a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z"/>
+ 295 |         </svg>
+ 296 |       `;
+ 297 |     }
+ 298 |     return `
+ 299 |       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+ 300 |         <path fill="currentColor" d="M2.1 3.5 3.5 2.1 21.9 20.5 20.5 21.9l-3.2-3.2c-1.6.9-3.4 1.3-5.3 1.3-7 0-10-7-10-7 1.1-2.1 2.7-3.9 4.7-5.2L2.1 3.5Zm7.2 7.2a3 3 0 0 0 4.2 4.2l-4.2-4.2Zm2.7-5.7c7 0 10 7 10 7-.9 1.7-2.1 3.2-3.6 4.3l-2-2A5 5 0 0 0 9.4 7.6L7.9 6.1c1.3-.7 2.7-1.1 4.1-1.1Z"/>
+ 301 |       </svg>
+ 302 |     `;
+ 303 |   };
+ 304 | 
+ 305 |   const initPasswordToggles = () => {
+ 306 |     const inputs = Array.from(document.querySelectorAll('input[type="password"]'));
+ 307 |     inputs.forEach((input) => {
+ 308 |       if (input.closest('.pw-wrap')) return;
+ 309 |       const wrap = document.createElement('div');
+ 310 |       wrap.className = 'pw-wrap';
+ 311 |       const parent = input.parentNode;
+ 312 |       if (!parent) return;
+ 313 |       parent.insertBefore(wrap, input);
+ 314 |       wrap.appendChild(input);
+ 315 | 
+ 316 |       const btn = document.createElement('button');
+ 317 |       btn.type = 'button';
+ 318 |       btn.className = 'pw-toggle';
+ 319 |       btn.setAttribute('aria-label', 'Passwort anzeigen');
+ 320 |       btn.setAttribute('aria-pressed', 'false');
+ 321 |       btn.innerHTML = pwIcon(false);
+ 322 |       btn.addEventListener('click', () => {
+ 323 |         const isVisible = input.type === 'text';
+ 324 |         input.type = isVisible ? 'password' : 'text';
+ 325 |         btn.setAttribute('aria-pressed', isVisible ? 'false' : 'true');
+ 326 |         btn.setAttribute('aria-label', isVisible ? 'Passwort anzeigen' : 'Passwort verbergen');
+ 327 |         btn.innerHTML = pwIcon(!isVisible);
+ 328 |         input.focus();
+ 329 |       });
+ 330 |       wrap.appendChild(btn);
+ 331 |     });
+ 332 |   };
+ 333 | 
+ 334 |   initPasswordToggles();
+ 335 | 
+ 336 |   // @doc-section display-mode
+ 337 |   // @doc-purpose Erkennt die verfuegbare Anzeigebreite, erlaubt eine jederzeitige manuelle Umschaltung und markiert die Seite explizit als Mobil- oder Desktopmodus.
+ 338 |   // @doc-ui-flow view-mode
+ 339 |   // @doc-ui-step 1 Standard ist die Automatik, die die Anzeigebreite auswertet (bis 720px gilt als mobil).
+ 340 |   // @doc-ui-step 2 Ueber die Umschaltung an Kopf der Seite waehlt der Nutzer dauerhaft Automatik, Desktop oder Mobil.
+ 341 |   // @doc-ui-step 3 Die Auswahl liegt im Browser-Speicher und wird bei jedem Aufruf erneut angewandt.
+ 342 |   // @doc-ui-result Die Oberflaeche passt sich automatisch an und bleibt zugleich manuell steuerbar.
+ 343 |   const VIEW_MODE_KEY = 'app_view_mode';
+ 344 |   const VIEW_MODE_VALUES = ['auto', 'desktop', 'mobile'];
+ 345 |   const VIEW_MODE_MOBILE_MAX = 720;
+ 346 | 
+ 347 |   /**
+ 348 |    * @doc-function appReadViewModePreference
+ 349 |    * @doc-purpose Liest die gespeicherte Anzeigewahl aus dem Browser-Speicher und faellt bei unbekannten Werten auf die Automatik zurueck.
+ 350 |    * @doc-return string Einer der Werte auto, desktop oder mobile.
+ 351 |    */
+ 352 |   const readViewModePreference = () => {
+ 353 |     try {
+ 354 |       const stored = String(window.localStorage.getItem(VIEW_MODE_KEY) || 'auto');
+ 355 |       return VIEW_MODE_VALUES.indexOf(stored) !== -1 ? stored : 'auto';
+ 356 |     } catch (e) {
+ 357 |       return 'auto';
+ 358 |     }
+ 359 |   };
+ 360 | 
+ 361 |   /**
+ 362 |    * @doc-function appWriteViewModePreference
+ 363 |    * @doc-purpose Speichert die manuell gewaehlte Anzeige dauerhaft im Browser.
+ 364 |    * @doc-param string mode Einer der Werte auto, desktop oder mobile.
+ 365 |    * @doc-return void
+ 366 |    */
+ 367 |   const writeViewModePreference = (mode) => {
+ 368 |     try {
+ 369 |       window.localStorage.setItem(VIEW_MODE_KEY, mode);
+ 370 |     } catch (e) {}
+ 371 |   };
+ 372 | 
+ 373 |   /**
+ 374 |    * @doc-function appIsEmbeddedFrameContext
+ 375 |    * @doc-purpose Erkennt, ob die Seite als eingebetteter Admin-Frame laeuft und deshalb die Ansicht des Rahmens uebernehmen muss.
+ 376 |    * @doc-return boolean Wahr, wenn die Seite innerhalb des Admin-Rahmens geladen wurde.
+ 377 |    */
+ 378 |   const isEmbeddedFrameContext = () => {
+ 379 |     try {
+ 380 |       const params = new URLSearchParams(window.location.search);
+ 381 |       return params.get('embedded_frame') === 'admin'
+ 382 |         || document.documentElement.getAttribute('data-admin-embedded-frame') === 'true';
+ 383 |     } catch (e) {
+ 384 |       return false;
+ 385 |     }
+ 386 |   };
+ 387 | 
+ 388 |   // @doc-section view-mode-switch
+ 389 |   // @doc-purpose Baut die sichtbare Umschaltung zwischen Automatik-, Desktop- und Mobilansicht im Kopfbereich der Seite auf.
+ 390 |   const ensureViewModeSwitch = () => {
+ 391 |     /* @doc-note Eingebettete Frames erben die Ansicht des Rahmens; eine eigene Umschaltung dort waere doppelt. */
+ 392 |     if (isEmbeddedFrameContext()) {
+ 393 |       return null;
+ 394 |     }
+ 395 |     /* @doc-note Seiten mit eigener Umschaltung (z.B. das Admin-Einstellungsmenue) koennen die Kopfzeilen-Umschaltung per data-view-mode-switch="off" abschalten. */
+ 396 |     if (document.documentElement.getAttribute('data-view-mode-switch') === 'off') {
+ 397 |       return null;
+ 398 |     }
+ 399 |     const existing = document.getElementById('view_mode_switch');
+ 400 |     if (existing) {
+ 401 |       return existing;
+ 402 |     }
+ 403 |     const host = document.querySelector('.reg-header') || document.querySelector('.container') || document.body;
+ 404 |     if (!host) {
+ 405 |       return null;
+ 406 |     }
+ 407 |     const wrap = document.createElement('div');
+ 408 |     wrap.className = 'view-mode-switch';
+ 409 |     wrap.id = 'view_mode_switch';
+ 410 |     wrap.setAttribute('role', 'group');
+ 411 |     wrap.setAttribute('aria-label', 'Ansicht umschalten');
+ 412 |     wrap.innerHTML = [
+ 413 |       '<span class="view-mode-switch-label">Ansicht</span>',
+ 414 |       '<button type="button" class="view-mode-btn" data-view-mode-set="auto" aria-pressed="false" title="Passt die Ansicht automatisch an das Geraet an">Auto</button>',
+ 415 |       '<button type="button" class="view-mode-btn" data-view-mode-set="desktop" aria-pressed="false" title="Erzwingt die Desktop-Ansicht">Desktop</button>',
+ 416 |       '<button type="button" class="view-mode-btn" data-view-mode-set="mobile" aria-pressed="false" title="Erzwingt die Mobil-Ansicht">Mobil</button>'
+ 417 |     ].join('');
+ 418 |     wrap.addEventListener('click', (event) => {
+ 419 |       const target = event.target && event.target.closest ? event.target.closest('[data-view-mode-set]') : null;
+ 420 |       if (!target || typeof window.appSetViewMode !== 'function') {
+ 421 |         return;
+ 422 |       }
+ 423 |       window.appSetViewMode(target.getAttribute('data-view-mode-set'));
+ 424 |     });
+ 425 |     host.appendChild(wrap);
+ 426 |     return wrap;
+ 427 |   };
+ 428 | 
+ 429 |   const syncViewModeSwitch = () => {
+ 430 |     const wrap = ensureViewModeSwitch();
+ 431 |     if (!wrap) {
+ 432 |       return;
+ 433 |     }
+ 434 |     const active = window.appViewMode || 'auto';
+ 435 |     wrap.querySelectorAll('[data-view-mode-set]').forEach((btn) => {
+ 436 |       const isActive = btn.getAttribute('data-view-mode-set') === active;
+ 437 |       btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+ 438 |       btn.classList.toggle('is-active', isActive);
+ 439 |     });
+ 440 |   };
+ 441 | 
+ 442 |   const initDisplayMode = () => {
+ 443 |     const root = document.documentElement;
+ 444 |     const body = document.body;
+ 445 |     const mobileQuery = window.matchMedia ? window.matchMedia(`(max-width: ${VIEW_MODE_MOBILE_MAX}px)`) : null;
+ 446 |     let preference = readViewModePreference();
+ 447 | 
+ 448 |     const resolveMode = () => {
+ 449 |       if (preference === 'desktop' || preference === 'mobile') {
+ 450 |         return preference;
+ 451 |       }
+ 452 |       const viewportWidth = window.visualViewport && window.visualViewport.width
+ 453 |         ? Math.round(window.visualViewport.width)
+ 454 |         : window.innerWidth;
+ 455 |       return (mobileQuery && mobileQuery.matches) || viewportWidth <= VIEW_MODE_MOBILE_MAX ? 'mobile' : 'desktop';
+ 456 |     };
+ 457 | 
+ 458 |     const applyMode = () => {
+ 459 |       const mode = resolveMode();
+ 460 |       const previousMode = root.getAttribute('data-display-mode') || '';
+ 461 | 
+ 462 |       root.setAttribute('data-view-mode', preference);
+ 463 |       root.setAttribute('data-display-mode', mode);
+ 464 |       body.setAttribute('data-display-mode', mode);
+ 465 |       body.classList.toggle('is-mobile-mode', mode === 'mobile');
+ 466 |       body.classList.toggle('is-desktop-mode', mode === 'desktop');
+ 467 |       window.appDisplayMode = mode;
+ 468 |       window.appViewMode = preference;
+ 469 | 
+ 470 |       syncViewModeSwitch();
+ 471 | 
+ 472 |       if (previousMode !== mode) {
+ 473 |         window.dispatchEvent(new CustomEvent('app:display-mode-change', {
+ 474 |           detail: { mode, preference }
+ 475 |         }));
+ 476 |       }
+ 477 |     };
+ 478 | 
+ 479 |     /**
+ 480 |      * @doc-function appSetViewMode
+ 481 |      * @doc-purpose Setzt die Anzeige manuell, speichert die Wahl und informiert alle Hoerer der Oberflaeche.
+ 482 |      * @doc-param string next Gewuenschter Modus: auto, desktop oder mobile.
+ 483 |      * @doc-return void
+ 484 |      */
+ 485 |     window.appSetViewMode = (next) => {
+ 486 |       const candidate = String(next);
+ 487 |       preference = VIEW_MODE_VALUES.indexOf(candidate) !== -1 ? candidate : 'auto';
+ 488 |       writeViewModePreference(preference);
+ 489 |       applyMode();
+ 490 |       window.dispatchEvent(new CustomEvent('app:view-mode-change', {
+ 491 |         detail: { preference, mode: window.appDisplayMode }
+ 492 |       }));
+ 493 |     };
+ 494 | 
+ 495 |     /**
+ 496 |      * @doc-function appGetViewMode
+ 497 |      * @doc-purpose Liefert die aktuell gewaehlte Anzeigeeinstellung.
+ 498 |      * @doc-return string Einer der Werte auto, desktop oder mobile.
+ 499 |      */
+ 500 |     window.appGetViewMode = () => preference;
+ 501 | 
+ 502 |     applyMode();
+ 503 |     window.addEventListener('resize', applyMode, { passive: true });
+ 504 |     window.addEventListener('orientationchange', applyMode);
+ 505 |     if (window.visualViewport) {
+ 506 |       window.visualViewport.addEventListener('resize', applyMode);
+ 507 |     }
+ 508 |     if (mobileQuery) {
+ 509 |       if (typeof mobileQuery.addEventListener === 'function') {
+ 510 |         mobileQuery.addEventListener('change', applyMode);
+ 511 |       } else if (typeof mobileQuery.addListener === 'function') {
+ 512 |         mobileQuery.addListener(applyMode);
+ 513 |       }
+ 514 |     }
+ 515 |   };
+ 516 | 
+ 517 |   initDisplayMode();
+ 518 | 
+ 519 |   // @doc-section registration-autoscroll
+ 520 |   // @doc-purpose Scrollt nach dem Laden sanft bis knapp unter das DLRG-Logo, falls der eigentliche Seiteninhalt sonst noch verdeckt waere.
+ 521 |   const initHeaderAutoScroll = () => {
+ 522 |     if (window.location.hash) return;
+ 523 |     if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+ 524 | 
+ 525 |     const header = document.querySelector('.reg-header');
+ 526 |     const logo = header ? header.querySelector('.reg-logo') : null;
+ 527 |     if (!header || !logo) return;
+ 528 | 
+ 529 |     const container = header.closest('.container');
+ 530 |     const contentStart = (() => {
+ 531 |       if (!container) return null;
+ 532 |       const children = Array.from(container.children).filter((el) => el !== header && !el.hidden);
+ 533 |       return children.find((el) => {
+ 534 |         if (!(el instanceof HTMLElement)) return false;
+ 535 |         const rect = el.getBoundingClientRect();
+ 536 |         return rect.height > 0 || el.querySelector('*');
+ 537 |       }) || null;
+ 538 |     })();
+ 539 |     if (!contentStart) return;
+ 540 | 
+ 541 |     const cancelEvents = ['pointerdown', 'touchstart', 'wheel', 'keydown'];
+ 542 |     let rafId = 0;
+ 543 |     let cancelled = false;
+ 544 | 
+ 545 |     const cleanup = () => {
+ 546 |       if (rafId) {
+ 547 |         window.cancelAnimationFrame(rafId);
+ 548 |         rafId = 0;
+ 549 |       }
+ 550 |       cancelEvents.forEach((eventName) => {
+ 551 |         window.removeEventListener(eventName, cancelScroll, { capture: true });
+ 552 |       });
+ 553 |       try {
+ 554 |         if ('scrollRestoration' in window.history) {
+ 555 |           window.history.scrollRestoration = 'auto';
+ 556 |         }
+ 557 |       } catch {
+ 558 |       }
+ 559 |     };
+ 560 | 
+ 561 |     const cancelScroll = () => {
+ 562 |       cancelled = true;
+ 563 |       cleanup();
+ 564 |     };
+ 565 | 
+ 566 |     const run = () => {
+ 567 |       if (cancelled) return;
+ 568 |       if (window.scrollY > 4) return;
+ 569 | 
+ 570 |       const contentRect = contentStart.getBoundingClientRect();
+ 571 |       if (contentRect.top <= window.innerHeight - 24) return;
+ 572 | 
+ 573 |       const documentHeight = Math.max(
+ 574 |         document.body.scrollHeight,
+ 575 |         document.documentElement.scrollHeight
+ 576 |       );
+ 577 |       const maxScrollTop = Math.max(0, documentHeight - window.innerHeight);
+ 578 |       if (maxScrollTop <= 0) return;
+ 579 | 
+ 580 |       const logoRect = logo.getBoundingClientRect();
+ 581 |       const headerStyle = window.getComputedStyle(header);
+ 582 |       const extraOffset = Math.max(12, Math.round(parseFloat(headerStyle.paddingBottom || '0') / 2) || 0);
+ 583 |       const targetTop = Math.min(
+ 584 |         maxScrollTop,
+ 585 |         Math.max(0, Math.round(window.scrollY + logoRect.bottom + extraOffset))
+ 586 |       );
+ 587 |       if (targetTop <= 24) return;
+ 588 | 
+ 589 |       const startTop = window.scrollY;
+ 590 |       const distance = targetTop - startTop;
+ 591 |       if (distance <= 0) return;
+ 592 | 
+ 593 |       try {
+ 594 |         if ('scrollRestoration' in window.history) {
+ 595 |           window.history.scrollRestoration = 'manual';
+ 596 |         }
+ 597 |       } catch {
+ 598 |       }
+ 599 | 
+ 600 |       cancelEvents.forEach((eventName) => {
+ 601 |         window.addEventListener(eventName, cancelScroll, { passive: true, capture: true });
+ 602 |       });
+ 603 | 
+ 604 |       const duration = Math.min(1400, Math.max(650, distance * 1.5));
+ 605 |       const easeInOut = (progress) => (progress < 0.5
+ 606 |         ? 4 * progress * progress * progress
+ 607 |         : 1 - Math.pow(-2 * progress + 2, 3) / 2);
+ 608 |       let startTime = null;
+ 609 | 
+ 610 |       const step = (timestamp) => {
+ 611 |         if (cancelled) return;
+ 612 |         if (startTime === null) startTime = timestamp;
+ 613 |         const elapsed = timestamp - startTime;
+ 614 |         const progress = Math.min(1, elapsed / duration);
+ 615 |         const nextTop = startTop + distance * easeInOut(progress);
+ 616 |         window.scrollTo(0, nextTop);
+ 617 |         if (progress < 1) {
+ 618 |           rafId = window.requestAnimationFrame(step);
+ 619 |           return;
+ 620 |         }
+ 621 |         cleanup();
+ 622 |       };
+ 623 | 
+ 624 |       rafId = window.requestAnimationFrame(step);
+ 625 |     };
+ 626 | 
+ 627 |     window.addEventListener('load', () => {
+ 628 |       window.setTimeout(run, 180);
+ 629 |     }, { once: true });
+ 630 |   };
+ 631 | 
+ 632 |   initHeaderAutoScroll();
+ 633 | 
+ 634 |   // @doc-section team-selection
+ 635 |   // @doc-purpose Steuert die Umschaltung zwischen bestehender Teamauswahl und Eingabe eines neuen Teams.
+ 636 |   // @doc-ui-flow team-create-inline
+ 637 |   // @doc-ui-step 1 Nutzer waehlt im Team-Dropdown den Sonderwert fuer ein neues Team.
+ 638 |   // @doc-ui-step 2 Das Eingabefeld fuer den neuen Teamnamen wird sichtbar und verpflichtend.
+ 639 |   // @doc-ui-result Neue Teams koennen direkt im Formular angelegt werden.
+ 640 |   const teamSelect = document.getElementById('team_select');
+ 641 |   const newTeamWrapper = document.getElementById('new_team_wrapper');
+ 642 |   const newTeamInput = document.getElementById('new_team_input');
+ 643 | 
+ 644 |   const syncTeamUi = () => {
+ 645 |     if (!teamSelect || !newTeamWrapper || !newTeamInput) return;
+ 646 |     if (teamSelect.value === '__NEW__') {
+ 647 |       newTeamWrapper.style.display = 'block';
+ 648 |       newTeamInput.required = true;
+ 649 |       newTeamInput.setAttribute('aria-required', 'true');
+ 650 |       newTeamInput.focus();
+ 651 |     } else {
+ 652 |       newTeamWrapper.style.display = 'none';
+ 653 |       newTeamInput.required = false;
+ 654 |       newTeamInput.removeAttribute('aria-required');
+ 655 |       newTeamInput.value = '';
+ 656 |     }
+ 657 |   };
+ 658 | 
+ 659 |   if (teamSelect) {
+ 660 |     teamSelect.addEventListener('change', syncTeamUi);
+ 661 |     syncTeamUi();
+ 662 |   }
+ 663 | 
+ 664 | 
+ 665 |   // @doc-section modal-base
+ 666 |   // @doc-purpose Kapselt das generische Oeffnen und Schliessen von Modalen inklusive Fokusfuehrung.
+ 667 |   const modalOverlays = Array.from(document.querySelectorAll('.modal-overlay'));
+ 668 |   let activeModal = null;
+ 669 |   let lastFocusEl = null;
+ 670 | 
+ 671 |   const closeModal = (overlay) => {
+ 672 |     if (!overlay) return;
+ 673 |     overlay.setAttribute('aria-hidden', 'true');
+ 674 |     document.body.style.overflow = '';
+ 675 |     activeModal = null;
+ 676 |     const el = lastFocusEl;
+ 677 |     lastFocusEl = null;
+ 678 |     if (el && typeof el.focus === 'function') el.focus();
+ 679 |   };
+ 680 | 
+ 681 |   const openModal = (overlay) => {
+ 682 |     if (!overlay) return;
+ 683 |     lastFocusEl = document.activeElement;
+ 684 |     modalOverlays.forEach((o) => o.setAttribute('aria-hidden', 'true'));
+ 685 |     overlay.setAttribute('aria-hidden', 'false');
+ 686 |     document.body.style.overflow = 'hidden';
+ 687 |     activeModal = overlay;
+ 688 |     const panel = overlay.querySelector('.modal-panel');
+ 689 |     if (panel && typeof panel.focus === 'function') panel.focus();
+ 690 |   };
+ 691 | 
+ 692 |   if (modalOverlays.length) {
+ 693 |     document.querySelectorAll('[data-modal-open]').forEach((btn) => {
+ 694 |       const targetId = btn.getAttribute('data-modal-open');
+ 695 |       if (!targetId) return;
+ 696 |       const overlay = document.getElementById(targetId);
+ 697 |       if (!overlay) return;
+ 698 |       btn.addEventListener('click', () => openModal(overlay));
+ 699 |     });
+ 700 | 
+ 701 |     modalOverlays.forEach((overlay) => {
+ 702 |       overlay.querySelectorAll('[data-modal-close]').forEach((btn) => {
+ 703 |         btn.addEventListener('click', () => closeModal(overlay));
+ 704 |       });
+ 705 |       overlay.addEventListener('click', (e) => {
+ 706 |         if (e.target === overlay) closeModal(overlay);
+ 707 |       });
+ 708 |     });
+ 709 | 
+ 710 |     document.addEventListener('keydown', (e) => {
+ 711 |       if (e.key === 'Escape' && activeModal) closeModal(activeModal);
+ 712 |     });
+ 713 |   }
+ 714 | 
+ 715 |   // @doc-section participant-lane-windows
+ 716 |   // @doc-purpose Rendert die Bahnen je Zeitfenster (Urkundengrundlage) in einen beliebigen Container.
+ 717 |   // @doc-note Wird von der schreibgeschuetzten Detailansicht und vom Bearbeiten-Dialog gemeinsam genutzt.
+ 718 |   const formatLaneWindowRange = (startAt, endAt) => {
+ 719 |     const toText = (value) => {
+ 720 |       const m = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/);
+ 721 |       return m ? `${m[3]}.${m[2]}. ${m[4]}:${m[5]}` : String(value || '');
+ 722 |     };
+ 723 |     return `${toText(startAt)} – ${toText(endAt)}`;
+ 724 |   };
+ 725 |   const renderLaneWindowsInto = (container, data) => {
+ 726 |     if (!container) return;
+ 727 |     container.textContent = '';
+ 728 |     if (!data || !Array.isArray(data.windows)) return;
+ 729 | 
+ 730 |     const title = document.createElement('div');
+ 731 |     title.className = 'hint';
+ 732 |     title.style.marginBottom = '6px';
+ 733 |     title.textContent = 'Bahnen je Zeitfenster (Grundlage für die Urkunde)';
+ 734 |     container.appendChild(title);
+ 735 | 
+ 736 |     const table = document.createElement('table');
+ 737 |     table.className = 'data-table';
+ 738 |     const thead = document.createElement('thead');
+ 739 |     const headRow = document.createElement('tr');
+ 740 |     ['Zeitfenster', 'Zeitraum', 'Bahnen'].forEach((label) => {
+ 741 |       const th = document.createElement('th');
+ 742 |       th.textContent = label;
+ 743 |       headRow.appendChild(th);
+ 744 |     });
+ 745 |     thead.appendChild(headRow);
+ 746 |     table.appendChild(thead);
+ 747 | 
+ 748 |     const tbody = document.createElement('tbody');
+ 749 |     data.windows.forEach((w) => {
+ 750 |       const tr = document.createElement('tr');
+ 751 |       const nameCell = document.createElement('td');
+ 752 |       nameCell.textContent = String(w.name || '');
+ 753 |       const rangeCell = document.createElement('td');
+ 754 |       rangeCell.textContent = formatLaneWindowRange(w.start_at, w.end_at);
+ 755 |       const lapCell = document.createElement('td');
+ 756 |       lapCell.textContent = String(parseInt(w.bahnen, 10) || 0);
+ 757 |       tr.appendChild(nameCell);
+ 758 |       tr.appendChild(rangeCell);
+ 759 |       tr.appendChild(lapCell);
+ 760 |       tbody.appendChild(tr);
+ 761 |     });
+ 762 | 
+ 763 |     const outside = parseInt(data.outside, 10) || 0;
+ 764 |     if (outside !== 0) {
+ 765 |       const tr = document.createElement('tr');
+ 766 |       const nameCell = document.createElement('td');
+ 767 |       nameCell.textContent = 'Außerhalb der Fenster';
+ 768 |       const rangeCell = document.createElement('td');
+ 769 |       rangeCell.textContent = '';
+ 770 |       const lapCell = document.createElement('td');
+ 771 |       lapCell.textContent = String(outside);
+ 772 |       tr.appendChild(nameCell);
+ 773 |       tr.appendChild(rangeCell);
+ 774 |       tr.appendChild(lapCell);
+ 775 |       tbody.appendChild(tr);
+ 776 |     }
+ 777 |     table.appendChild(tbody);
+ 778 |     container.appendChild(table);
+ 779 | 
+ 780 |     const sum = document.createElement('div');
+ 781 |     sum.className = 'hint';
+ 782 |     sum.style.marginTop = '6px';
+ 783 |     sum.textContent = `Gesamt gespiegelt: ${parseInt(data.event_total, 10) || 0} Bahnen`;
+ 784 |     container.appendChild(sum);
+ 785 |   };
+ 786 |   const loadLaneWindowsInto = async (container, id) => {
+ 787 |     if (!container) return;
+ 788 |     container.textContent = '';
+ 789 |     const loading = document.createElement('div');
+ 790 |     loading.className = 'hint';
+ 791 |     loading.textContent = 'Lade Bahnen je Zeitfenster …';
+ 792 |     container.appendChild(loading);
+ 793 |     try {
+ 794 |       const { ok, data } = await appFetchJson(`admin.php?ajax_action=participant_lane_windows&id=${encodeURIComponent(id)}`);
+ 795 |       if (!ok || !data || !data.success) {
+ 796 |         throw new Error(data && data.error ? String(data.error) : 'Laden fehlgeschlagen.');
+ 797 |       }
+ 798 |       renderLaneWindowsInto(container, data.data || {});
+ 799 |     } catch (err) {
+ 800 |       container.textContent = '';
+ 801 |       const box = document.createElement('div');
+ 802 |       box.className = 'hint';
+ 803 |       box.textContent = err && err.message ? String(err.message) : 'Laden fehlgeschlagen.';
+ 804 |       container.appendChild(box);
+ 805 |     }
+ 806 |   };
+ 807 | 
+ 808 |   const participantEditOverlay = document.getElementById('modal_participant_edit');
+ 809 |   if (participantEditOverlay) {
+ 810 |     // @doc-section participant-edit
+ 811 |     // @doc-purpose Oeffnet die Bearbeitung eines Teilnehmers, befuellt das Formular und uebernimmt Aenderungen per AJAX.
+ 812 |     // @doc-ui-flow participant-edit
+ 813 |     // @doc-ui-step 1 Nutzer klickt in der Teilnehmerliste auf Bearbeiten.
+ 814 |     // @doc-ui-step 2 Das Modal wird mit den Datensaetzen des geklickten Teilnehmers vorbefuellt.
+ 815 |     // @doc-ui-step 3 Nach dem Speichern aktualisiert das Skript die sichtbare Tabellenzeile ohne Seitenreload.
+ 816 |     // @doc-ui-result Teilnehmerdaten bleiben direkt in der Liste synchron.
+ 817 |     const form = document.getElementById('participant_edit_form');
+ 818 |     const msg = document.getElementById('participant_edit_msg');
+ 819 |     const idInput = document.getElementById('participant_edit_id');
+ 820 |     const vornameInput = document.getElementById('participant_edit_vorname');
+ 821 |     const nachnameInput = document.getElementById('participant_edit_nachname');
+ 822 |     const volljaehrigSelect = document.getElementById('participant_edit_volljaehrig');
+ 823 |     const geschlechtSelect = document.getElementById('participant_edit_geschlecht');
+ 824 |     const teamSelect = document.getElementById('participant_edit_team_select');
+ 825 | 
+ 826 |     // @doc-note SEC-08: Ausgabe ueber DOM-API statt innerHTML, damit keine ungefilterten Werte als Markup landen.
+ 827 |     const setMsg = (text) => {
+ 828 |       if (!msg) return;
+ 829 |       msg.replaceChildren();
+ 830 |       const message = (text == null ? '' : String(text)).trim();
+ 831 |       if (message === '') return;
+ 832 |       const box = document.createElement('div');
+ 833 |       box.className = 'alert alert-error';
+ 834 |       const label = document.createElement('strong');
+ 835 |       label.textContent = 'Fehler:';
+ 836 |       box.appendChild(label);
+ 837 |       box.appendChild(document.createTextNode(' ' + message));
+ 838 |       msg.appendChild(box);
+ 839 |     };
+ 840 | 
+ 841 |     // @doc-note Bahnen je Zeitfenster (Urkundengrundlage): wird beim Oeffnen des Dialogs nachgeladen.
+ 842 |     const laneWindowsBox = document.getElementById('participant_edit_lane_windows');
+ 843 | 
+ 844 |     document.addEventListener('click', (e) => {
+ 845 |       const btn = e.target.closest('.btn-participant-edit');
+ 846 |       if (!btn) return;
+ 847 |       const id = btn.getAttribute('data-id') || '';
+ 848 |       if (!idInput || !vornameInput || !nachnameInput || !volljaehrigSelect || !geschlechtSelect || !teamSelect) return;
+ 849 |       idInput.value = id;
+ 850 |       vornameInput.value = btn.getAttribute('data-vorname') || '';
+ 851 |       nachnameInput.value = btn.getAttribute('data-nachname') || '';
+ 852 |       volljaehrigSelect.value = btn.getAttribute('data-volljaehrig') || '';
+ 853 |       geschlechtSelect.value = btn.getAttribute('data-geschlecht') || '';
+ 854 |       const teamIdRaw = btn.getAttribute('data-team-id') || '';
+ 855 |       const teamId = parseInt(teamIdRaw, 10);
+ 856 |       if (!Number.isNaN(teamId) && teamId > 0) {
+ 857 |         teamSelect.value = String(teamId);
+ 858 |       } else {
+ 859 |         teamSelect.value = '';
+ 860 |         const teamname = (btn.getAttribute('data-teamname') || '').trim();
+ 861 |         if (teamname !== '') {
+ 862 |           const opt = Array.from(teamSelect.options).find((o) => (o.textContent || '').trim().toLowerCase() === teamname.toLowerCase());
+ 863 |           if (opt) teamSelect.value = opt.value;
+ 864 |         }
+ 865 |       }
+ 866 |       setMsg('');
+ 867 |       openModal(participantEditOverlay);
+ 868 |       loadLaneWindowsInto(laneWindowsBox, id);
+ 869 |       vornameInput.focus();
+ 870 |     });
+ 871 | 
+ 872 |     if (form) {
+ 873 |       form.addEventListener('submit', async (e) => {
+ 874 |         e.preventDefault();
+ 875 |         const submitBtn = form.querySelector('button[type="submit"]');
+ 876 |         if (submitBtn) submitBtn.disabled = true;
+ 877 |         setMsg('');
+ 878 |         try {
+ 879 |           const body = new URLSearchParams(new FormData(form));
+ 880 |           const { ok, data } = await appFetchJson('admin.php', {
+ 881 |             method: 'POST',
+ 882 |             headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+ 883 |             body: body.toString(),
+ 884 |           });
+ 885 |           if (!ok || !data || !data.success) {
+ 886 |             const err = data && data.error ? String(data.error) : 'Speichern fehlgeschlagen.';
+ 887 |             setMsg(err);
+ 888 |             return;
+ 889 |           }
+ 890 | 
+ 891 |           const updated = data.data || {};
+ 892 |           const id = String(updated.id ?? '');
+ 893 |           // @doc-note SEC-08: CSS.escape verhindert, dass Sonderzeichen im id-Wert den Selektor aufbrechen.
+ 894 |           const row = id ? document.querySelector(`tr[data-participant-id="${CSS.escape(id)}"]`) : null;
+ 895 |           if (row) {
+ 896 |             const lastnameCell = getCellByColKey(row, 'participant_lastname');
+ 897 |             const firstnameCell = getCellByColKey(row, 'participant_firstname');
+ 898 |             const adultCell = getCellByColKey(row, 'participant_adult');
+ 899 |             const genderCell = getCellByColKey(row, 'participant_gender');
+ 900 |             const teamCell = getCellByColKey(row, 'participant_team');
+ 901 | 
+ 902 |             if (lastnameCell) lastnameCell.textContent = String(updated.nachname ?? '');
+ 903 |             if (firstnameCell) firstnameCell.textContent = String(updated.vorname ?? '');
+ 904 |             if (adultCell) adultCell.textContent = parseInt(updated.volljaehrig, 10) === 1 ? 'Ja' : 'Nein';
+ 905 |             if (genderCell) genderCell.textContent = String(updated.geschlecht ?? '');
+ 906 |             if (teamCell) {
+ 907 |               const team = updated.teamname ? String(updated.teamname) : '';
+ 908 |               teamCell.textContent = team;
+ 909 |             }
+ 910 | 
+ 911 |             const editBtn = row.querySelector('.btn-participant-edit');
+ 912 |             if (editBtn) {
+ 913 |               editBtn.setAttribute('data-vorname', String(updated.vorname ?? ''));
+ 914 |               editBtn.setAttribute('data-nachname', String(updated.nachname ?? ''));
+ 915 |               editBtn.setAttribute('data-volljaehrig', String(updated.volljaehrig ?? ''));
+ 916 |               editBtn.setAttribute('data-geschlecht', String(updated.geschlecht ?? ''));
+ 917 |               editBtn.setAttribute('data-team-id', String(updated.team_id ?? '0'));
+ 918 |               editBtn.setAttribute('data-teamname', String(updated.teamname ?? ''));
+ 919 |             }
+ 920 |           }
+ 921 | 
+ 922 |           closeModal(participantEditOverlay);
+ 923 |         } catch {
+ 924 |           setMsg('Netzwerkfehler.');
+ 925 |         } finally {
+ 926 |           if (submitBtn) submitBtn.disabled = false;
+ 927 |         }
+ 928 |       });
+ 929 |     }
+ 930 |   }
+ 931 | 
+ 932 |   // @doc-section participant-lanes-view
+ 933 |   // @doc-purpose Oeffnet die schreibgeschuetzte Detailansicht der gespiegelten Bahnen je Zeitfenster (Urkundengrundlage).
+ 934 |   // @doc-note Bewusst ausserhalb der Bearbeiten-Pruefung, damit auch Rollen ohne participants.edit (z. B. viewer) die Ansicht oeffnen koennen.
+ 935 |   const participantLanesOverlay = document.getElementById('modal_participant_lanes');
+ 936 |   if (participantLanesOverlay) {
+ 937 |     document.addEventListener('click', (e) => {
+ 938 |       const btn = e.target.closest('.btn-participant-lanes');
+ 939 |       if (!btn) return;
+ 940 |       const id = btn.getAttribute('data-id') || '';
+ 941 |       if (!id) return;
+ 942 |       const name = (btn.getAttribute('data-name') || '').trim();
+ 943 |       const subtitle = document.getElementById('participant_lanes_subtitle');
+ 944 |       if (subtitle) subtitle.textContent = name !== '' ? `Teilnehmer: ${name}` : '';
+ 945 |       openModal(participantLanesOverlay);
+ 946 |       loadLaneWindowsInto(document.getElementById('participant_lanes_body'), id);
+ 947 |     });
+ 948 |   }
+ 949 | 
+ 950 |   document.addEventListener('click', async (e) => {
+ 951 |     // @doc-section participant-delete
+ 952 |     // @doc-purpose Loescht einen Teilnehmer nach Rueckfrage und aktualisiert die Liste direkt im Browser.
+ 953 |     const btn = e.target.closest('.btn-participant-delete');
+ 954 |     if (!btn) return;
+ 955 | 
+ 956 |     const id = btn.getAttribute('data-id') || '';
+ 957 |     const name = btn.getAttribute('data-name') || '';
+ 958 |     if (!id) return;
+ 959 | 
+ 960 |     const label = name ? `${name} (ID ${id})` : `ID ${id}`;
+ 961 |     if (!confirm(`Teilnehmer ${label} wirklich löschen? Das kann nicht rückgängig gemacht werden.`)) return;
+ 962 | 
+ 963 |     const showMsg = (type, text) => {
+ 964 |       const panel = document.getElementById('participants_list');
+ 965 |       if (!panel) {
+ 966 |         alert(text);
+ 967 |         return;
+ 968 |       }
+ 969 |       const box = document.createElement('div');
+ 970 |       box.className = `alert ${type === 'success' ? 'alert-success' : 'alert-error'}`;
+ 971 |       const strong = document.createElement('strong');
+ 972 |       strong.textContent = type === 'success' ? 'Erfolg:' : 'Fehler:';
+ 973 |       box.appendChild(strong);
+ 974 |       box.appendChild(document.createTextNode(` ${text}`));
+ 975 |       const h2 = panel.querySelector('h2');
+ 976 |       if (h2) {
+ 977 |         h2.insertAdjacentElement('afterend', box);
+ 978 |       } else {
+ 979 |         panel.insertBefore(box, panel.firstChild);
+ 980 |       }
+ 981 |     };
+ 982 | 
+ 983 |     btn.disabled = true;
+ 984 |     try {
+ 985 |       const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+ 986 |       const body = new URLSearchParams();
+ 987 |       body.set('ajax_action', 'delete_participant');
+ 988 |       body.set('id', String(id));
+ 989 |       body.set('csrf_token', csrfToken);
+ 990 | 
+ 991 |       const { ok, data } = await appFetchJson('admin.php', {
+ 992 |         method: 'POST',
+ 993 |         headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+ 994 |         body: body.toString(),
+ 995 |       });
+ 996 | 
+ 997 |       if (!ok || !data || !data.success) {
+ 998 |         const err = data && data.error ? String(data.error) : 'Teilnehmer konnte nicht gelöscht werden.';
+ 999 |         showMsg('error', err);
+1000 |         return;
+1001 |       }
+1002 | 
+1003 |       const row = btn.closest('tr[data-participant-id]');
+1004 |       if (row) row.remove();
+1005 |       showMsg('success', `Teilnehmer ${label} wurde gelöscht.`);
+1006 |     } catch {
+1007 |       showMsg('error', 'Netzwerkfehler.');
+1008 |     } finally {
+1009 |       btn.disabled = false;
+1010 |     }
+1011 |   });
+1012 | 
+1013 |   const globalTableSearchInput = document.getElementById('table_search');
+1014 |   const tables = Array.from(document.querySelectorAll('table.data-table, table.dash2-table'))
+1015 |     .filter((table) => table.dataset.tableManaged !== 'external');
+1016 | 
+1017 |   const safeParseJson = (raw) => {
+1018 |     if (!raw) return null;
+1019 |     try {
+1020 |       return JSON.parse(raw);
+1021 |     } catch {
+1022 |       return null;
+1023 |     }
+1024 |   };
+1025 | 
+1026 |   // @doc-section table-state-storage
+1027 |   // @doc-purpose Verwaltet den gespeicherten Tabellenzustand fuer Sichtbarkeit und stabile Identifikation pro Tabelle.
+1028 |   // @doc-ui-flow table-state-storage
+1029 |   // @doc-ui-step 1 Fuer jede Tabelle wird aus Pfad, ID und Versionskennung ein eindeutiger Storage-Key erzeugt.
+1030 |   // @doc-ui-step 2 Im Browser wird nur noch gespeichert, welche Spalten ausgeblendet sind; Breitenanpassungen werden nicht mehr persistiert.
+1031 |   // @doc-ui-result Tabellen bleiben zwischen Seitenaufrufen konsistent, ohne veraltete Resizing-Daten zu uebernehmen.
+1032 |   const getTableStorageKey = (table, tableIndex) => {
+1033 |     const idPart = table && table.id ? String(table.id) : `idx-${tableIndex}`;
+1034 |     const pathPart = window.location && window.location.pathname ? String(window.location.pathname) : '';
+1035 |     const versionPart = table && table.dataset && table.dataset.tableVersion ? String(table.dataset.tableVersion) : 'v1';
+1036 |     return `table_state:${pathPart}:${idPart}:${versionPart}`;
+1037 |   };
+1038 | 
+1039 |   const loadTableState = (storageKey) => {
+1040 |     try {
+1041 |       const raw = window.localStorage ? window.localStorage.getItem(storageKey) : null;
+1042 |       const parsed = safeParseJson(raw);
+1043 |       const hiddenColumns = parsed && typeof parsed === 'object' && parsed.hiddenColumns && typeof parsed.hiddenColumns === 'object' ? parsed.hiddenColumns : {};
+1044 |       return { hiddenColumns };
+1045 |     } catch {
+1046 |       return { hiddenColumns: {} };
+1047 |     }
+1048 |   };
+1049 | 
+1050 |   const saveTableState = (storageKey, state) => {
+1051 |     try {
+1052 |       if (!window.localStorage) return;
+1053 |       const hiddenColumns = state && typeof state === 'object' && state.hiddenColumns && typeof state.hiddenColumns === 'object' ? state.hiddenColumns : {};
+1054 |       window.localStorage.setItem(storageKey, JSON.stringify({ hiddenColumns }));
+1055 |     } catch {
+1056 |     }
+1057 |   };
+1058 | 
+1059 |   const slugify = (text) => {
+1060 |     return String(text || '')
+1061 |       .trim()
+1062 |       .toLowerCase()
+1063 |       .replace(/\s+/g, '-')
+1064 |       .replace(/[^a-z0-9_-]/g, '');
+1065 |   };
+1066 | 
+1067 |   const ensureColgroup = (table, count) => {
+1068 |     if (!table) return null;
+1069 |     const existing = table.querySelector(':scope > colgroup');
+1070 |     const colgroup = existing || document.createElement('colgroup');
+1071 |     if (!existing) {
+1072 |       table.insertBefore(colgroup, table.firstChild);
+1073 |     }
+1074 |     while (colgroup.children.length < count) {
+1075 |       colgroup.appendChild(document.createElement('col'));
+1076 |     }
+1077 |     while (colgroup.children.length > count) {
+1078 |       colgroup.removeChild(colgroup.lastElementChild);
+1079 |     }
+1080 |     return colgroup;
+1081 |   };
+1082 | 
+1083 |   const parseSortValue = (text) => {
+1084 |     const raw = String(text || '').trim();
+1085 |     const dateMatch = /^(\d{2})\.(\d{2})\.(\d{4})(?:\s+(\d{2}):(\d{2}))?$/.exec(raw);
+1086 |     if (dateMatch) {
+1087 |       const [, d, m, y, h, min] = dateMatch;
+1088 |       return new Date(y, m - 1, d, h || 0, min || 0).getTime();
+1089 |     }
+1090 |     if (/^-?\d+(?:[.,]\d+)?$/.test(raw)) {
+1091 |       return parseFloat(raw.replace(',', '.'));
+1092 |     }
+1093 |     return raw.toLowerCase();
+1094 |   };
+1095 | 
+1096 |   // @doc-section table-search-toolkit
+1097 |   // @doc-purpose Stellt die Bausteine der Live-Suche fuer Tabellen bereit: Normalisierung, unscharfer Wortvergleich und Trefferhervorhebung.
+1098 |   // @doc-note Hervorgehoben werden nur zusammenhaengende Treffer; unscharfe Treffer werden gefiltert, aber nicht markiert.
+1099 |   const SEARCH_HIT_CLASS = 'table-search-hit';
+1100 |   const SEARCH_SKIP_SELECTOR = 'button, .btn, input, select, textarea, summary, svg, img';
+1101 | 
+1102 |   // @doc-function normalizeSearchText
+1103 |   // @doc-purpose Vereinheitlicht Suchtexte fuer den Vergleich (Kleinschreibung, einfache Leerzeichen).
+1104 |   // @doc-param value Beliebiger Text.
+1105 |   // @doc-return Normalisierter Text.
+1106 |   const normalizeSearchText = (value) => String(value || '').toLowerCase().replace(/\s+/g, ' ').trim();
+1107 | 
+1108 |   const isSubsequenceMatch = (needle, haystack) => {
+1109 |     if (!needle || !haystack || needle.length > haystack.length) return false;
+1110 |     let cursor = 0;
+1111 |     for (let i = 0; i < haystack.length && cursor < needle.length; i += 1) {
+1112 |       if (haystack.charAt(i) === needle.charAt(cursor)) cursor += 1;
+1113 |     }
+1114 |     return cursor === needle.length;
+1115 |   };
+1116 | 
+1117 |   const isWithinEditDistance = (word, needle, maxDistance) => {
+1118 |     if (!word || !needle) return false;
+1119 |     if (Math.abs(word.length - needle.length) > maxDistance) return false;
+1120 |     let previous = [];
+1121 |     for (let j = 0; j <= needle.length; j += 1) previous.push(j);
+1122 |     for (let i = 1; i <= word.length; i += 1) {
+1123 |       const current = [i];
+1124 |       let rowMinimum = i;
+1125 |       for (let j = 1; j <= needle.length; j += 1) {
+1126 |         const cost = word.charAt(i - 1) === needle.charAt(j - 1) ? 0 : 1;
+1127 |         const candidate = Math.min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + cost);
+1128 |         current.push(candidate);
+1129 |         if (candidate < rowMinimum) rowMinimum = candidate;
+1130 |       }
+1131 |       if (rowMinimum > maxDistance) return false;
+1132 |       previous = current;
+1133 |     }
+1134 |     return previous[needle.length] <= maxDistance;
+1135 |   };
+1136 | 
+1137 |   // @doc-function wordMatchesTerm
+1138 |   // @doc-purpose Prueft ein einzelnes Wort auf Teilstring-, unscharfen oder tippfehlertoleranten Treffer.
+1139 |   // @doc-param word Normalisiertes Wort aus der Zelle.
+1140 |   // @doc-param term Normalisierter Suchbegriff.
+1141 |   // @doc-return true, wenn das Wort als Treffer gilt.
+1142 |   const wordMatchesTerm = (word, term) => {
+1143 |     if (!word || !term) return false;
+1144 |     if (word.indexOf(term) !== -1) return true;
+1145 |     if (term.length >= 3 && isSubsequenceMatch(term, word)) return true;
+1146 |     if (term.length >= 4 && isWithinEditDistance(word, term, 1)) return true;
+1147 |     return false;
+1148 |   };
+1149 | 
+1150 |   const textMatchesTerm = (haystack, term) => {
+1151 |     if (!term) return true;
+1152 |     if (!haystack) return false;
+1153 |     if (haystack.indexOf(term) !== -1) return true;
+1154 |     return haystack.split(' ').some((word) => wordMatchesTerm(word, term));
+1155 |   };
+1156 | 
+1157 |   const collectSearchText = (cell) => {
+1158 |     const parts = [];
+1159 |     const walk = (node) => {
+1160 |       if (node.nodeType === 3) {
+1161 |         if (node.nodeValue) parts.push(node.nodeValue);
+1162 |         return;
+1163 |       }
+1164 |       if (node.nodeType !== 1) return;
+1165 |       if (node.matches(SEARCH_SKIP_SELECTOR)) return;
+1166 |       Array.from(node.childNodes).forEach(walk);
+1167 |     };
+1168 |     Array.from(cell.childNodes).forEach(walk);
+1169 |     return normalizeSearchText(parts.join(' '));
+1170 |   };
+1171 | 
+1172 |   const clearSearchHighlights = (root) => {
+1173 |     const marks = Array.from(root.querySelectorAll(`mark.${SEARCH_HIT_CLASS}`));
+1174 |     if (!marks.length) return;
+1175 |     marks.forEach((mark) => {
+1176 |       const parent = mark.parentNode;
+1177 |       if (!parent) return;
+1178 |       parent.replaceChild(document.createTextNode(mark.textContent || ''), mark);
+1179 |       parent.normalize();
+1180 |     });
+1181 |   };
+1182 | 
+1183 |   const highlightCellTerms = (cell, terms) => {
+1184 |     if (!terms.length) return;
+1185 |     const nodes = [];
+1186 |     const walk = (node) => {
+1187 |       if (node.nodeType === 3) {
+1188 |         if (node.nodeValue && node.nodeValue.trim()) nodes.push(node);
+1189 |         return;
+1190 |       }
+1191 |       if (node.nodeType !== 1 || node.tagName === 'MARK') return;
+1192 |       if (node.matches(SEARCH_SKIP_SELECTOR)) return;
+1193 |       Array.from(node.childNodes).forEach(walk);
+1194 |     };
+1195 |     Array.from(cell.childNodes).forEach(walk);
+1196 | 
+1197 |     nodes.forEach((node) => {
+1198 |       const text = node.nodeValue || '';
+1199 |       const lower = text.toLowerCase();
+1200 |       const ranges = [];
+1201 |       terms.forEach((term) => {
+1202 |         let from = 0;
+1203 |         while (from < lower.length) {
+1204 |           const index = lower.indexOf(term, from);
+1205 |           if (index === -1) break;
+1206 |           ranges.push([index, index + term.length]);
+1207 |           from = index + term.length;
+1208 |         }
+1209 |       });
+1210 |       if (!ranges.length) return;
+1211 |       ranges.sort((a, b) => a[0] - b[0]);
+1212 | 
+1213 |       const merged = [];
+1214 |       ranges.forEach((range) => {
+1215 |         const last = merged[merged.length - 1];
+1216 |         if (last && range[0] <= last[1]) {
+1217 |           last[1] = Math.max(last[1], range[1]);
+1218 |           return;
+1219 |         }
+1220 |         merged.push([range[0], range[1]]);
+1221 |       });
+1222 | 
+1223 |       const fragment = document.createDocumentFragment();
+1224 |       let cursor = 0;
+1225 |       merged.forEach((range) => {
+1226 |         if (range[0] > cursor) fragment.appendChild(document.createTextNode(text.slice(cursor, range[0])));
+1227 |         const mark = document.createElement('mark');
+1228 |         mark.className = SEARCH_HIT_CLASS;
+1229 |         mark.textContent = text.slice(range[0], range[1]);
+1230 |         fragment.appendChild(mark);
+1231 |         cursor = range[1];
+1232 |       });
+1233 |       if (cursor < text.length) fragment.appendChild(document.createTextNode(text.slice(cursor)));
+1234 |       if (node.parentNode) node.parentNode.replaceChild(fragment, node);
+1235 |     });
+1236 |   };
+1237 | 
+1238 |   // @doc-function parseSearchQuery
+1239 |   // @doc-purpose Zerlegt die Eingabe in Suchbegriffe und erkennt Spaltenpraefixe wie team: oder name:.
+1240 |   // @doc-param raw Rohe Eingabe aus dem Suchfeld.
+1241 |   // @doc-return Liste aus Begriffen mit optionalem Spaltenalias.
+1242 |   const parseSearchQuery = (raw) => {
+1243 |     return normalizeSearchText(raw).split(' ').filter(Boolean).map((token) => {
+1244 |       const prefix = /^([a-zäöüß][a-zäöüß0-9_-]*):(.+)$/.exec(token);
+1245 |       if (prefix) return { alias: prefix[1], value: prefix[2] };
+1246 |       return { alias: '', value: token };
+1247 |     });
+1248 |   };
+1249 | 
+1250 |   const getColumnIndexByKey = (table, colKey) => {
+1251 |     if (!table || !colKey || !table.tHead || !table.tHead.rows || !table.tHead.rows.length) return -1;
+1252 |     const headerRow = table.tHead.rows[0];
+1253 |     return Array.from(headerRow.children).findIndex((cell) => cell && cell.dataset && cell.dataset.colKey === colKey);
+1254 |   };
+1255 | 
+1256 |   const getCellByColKey = (row, colKey) => {
+1257 |     if (!row || !colKey) return null;
+1258 |     const table = row.closest('table');
+1259 |     if (!table) return null;
+1260 |     const index = getColumnIndexByKey(table, colKey);
+1261 |     return index >= 0 && row.children[index] ? row.children[index] : null;
+1262 |   };
+1263 | 
+1264 |   const lockedTableColumnKeys = new Set(['participant_actions']);
+1265 | 
+1266 |   const isLockedTableColumn = (key) => lockedTableColumnKeys.has(String(key || ''));
+1267 | 
+1268 |   const enhanceTable = (table, tableIndex) => {
+1269 |     // @doc-section data-table-enhancement
+1270 |     // @doc-purpose Erweitert Tabellen um Filter, Sortierung, Spaltenauswahl und Drag-and-drop.
+1271 |     // @doc-side-effects Liest und schreibt Tabellenzustand in LocalStorage und veraendert DOM-Struktur.
+1272 |     const thead = table.tHead;
+1273 |     const tbody = table.tBodies && table.tBodies.length ? table.tBodies[0] : null;
+1274 |     if (!thead || !tbody) return;
+1275 | 
+1276 |     const headerRow = thead.rows && thead.rows.length ? thead.rows[0] : null;
+1277 |     if (!headerRow) return;
+1278 | 
+1279 |     const headers = Array.from(headerRow.querySelectorAll('th'));
+1280 |     if (!headers.length) return;
+1281 | 
+1282 |     const getCurrentColIndex = (headerEl) => Array.from(headerRow.children).indexOf(headerEl);
+1283 |     const storageKey = getTableStorageKey(table, tableIndex);
+1284 |     const state = loadTableState(storageKey);
+1285 | 
+1286 |     const colgroup = ensureColgroup(table, headers.length);
+1287 | 
+1288 |     headers.forEach((th, i) => {
+1289 |       const key = th.dataset.colKey || `t${tableIndex}_${i}_${slugify(th.textContent) || 'col'}`;
+1290 |       th.dataset.colKey = key;
+1291 |       if (!th.dataset.colLabel) {
+1292 |         th.dataset.colLabel = String(th.textContent || '').trim();
+1293 |       }
+1294 |       if (colgroup && colgroup.children[i]) colgroup.children[i].dataset.colKey = key;
+1295 |       if (isLockedTableColumn(key)) {
+1296 |         if (state.hiddenColumns && Object.prototype.hasOwnProperty.call(state.hiddenColumns, key)) {
+1297 |           delete state.hiddenColumns[key];
+1298 |         }
+1299 |       }
+1300 |     });
+1301 | 
+1302 |     // @doc-section table-live-search
+1303 |     // @doc-purpose Ermoeglicht das schnelle Finden von Eintraegen in langen Listen ueber eine sofort filternde Suche direkt an der Tabelle.
+1304 |     // @doc-ui-flow table-live-search
+1305 |     // @doc-ui-step 1 Jede Tabelle erhaelt in ihrer Werkzeugleiste ein Suchfeld mit Trefferzaehler und Loeschknopf.
+1306 |     // @doc-ui-step 2 Suchbegriffe werden an Leerzeichen getrennt und muessen alle vorkommen; Praefixe wie team: oder name: grenzen die Spalte ein.
+1307 |     // @doc-ui-step 3 Treffer werden in der Zeile hervorgehoben, unscharfe Treffer und eine Leermeldung ergaenzen die Rueckmeldung.
+1308 |     // @doc-ui-result Lange Listen lassen sich ohne Serveraufruf auf wenige Zeilen reduzieren.
+1309 |     const columnAliases = new Map();
+1310 |     const registerColumnAlias = (alias, index) => {
+1311 |       const normalized = normalizeSearchText(alias);
+1312 |       if (!normalized) return;
+1313 |       if (!columnAliases.has(normalized)) columnAliases.set(normalized, new Set());
+1314 |       columnAliases.get(normalized).add(index);
+1315 |     };
+1316 | 
+1317 |     headers.forEach((th, index) => {
+1318 |       const key = normalizeSearchText(th.dataset.colKey || '');
+1319 |       const label = normalizeSearchText(th.dataset.colLabel || th.textContent || '');
+1320 |       registerColumnAlias(key, index);
+1321 |       registerColumnAlias(label, index);
+1322 |       registerColumnAlias(slugify(label), index);
+1323 |       const separator = key.indexOf('_');
+1324 |       if (separator > -1) registerColumnAlias(key.slice(separator + 1), index);
+1325 |     });
+1326 | 
+1327 |     // @doc-note Deutsche Kurzformen ergaenzen die Spaltennamen, damit Praefixe wie team: oder name: ohne Nachschlagen funktionieren.
+1328 |     const aliasShortcuts = {
+1329 |       name: ['participant_firstname', 'participant_lastname'],
+1330 |       vorname: ['participant_firstname'],
+1331 |       nachname: ['participant_lastname'],
+1332 |       team: ['participant_team'],
+1333 |       token: ['participant_code'],
+1334 |       code: ['participant_code'],
+1335 |       startnummer: ['participant_number'],
+1336 |       startnr: ['participant_number'],
+1337 |       nummer: ['participant_number'],
+1338 |       geschlecht: ['participant_gender'],
+1339 |       bezahlt: ['participant_paid'],
+1340 |       volljaehrig: ['participant_adult'],
+1341 |       anmeldung: ['participant_registered_at'],
+1342 |     };
+1343 |     Object.keys(aliasShortcuts).forEach((alias) => {
+1344 |       aliasShortcuts[alias].forEach((key) => {
+1345 |         const index = headers.findIndex((th) => th.dataset.colKey === key);
+1346 |         if (index > -1) registerColumnAlias(alias, index);
+1347 |       });
+1348 |     });
+1349 | 
+1350 |     const buildSearchTokens = (raw) => {
+1351 |       return parseSearchQuery(raw).map((token) => {
+1352 |         if (!token.alias) return token;
+1353 |         const indexes = columnAliases.get(token.alias);
+1354 |         if (!indexes || !indexes.size) {
+1355 |           return { alias: '', value: `${token.alias}:${token.value}` };
+1356 |         }
+1357 |         return { alias: token.alias, value: token.value, indexes: Array.from(indexes) };
+1358 |       });
+1359 |     };
+1360 | 
+1361 |     const isSearchableColumn = (index) => {
+1362 |       const header = headers[index];
+1363 |       if (!header || header.style.display === 'none') return false;
+1364 |       const key = header.dataset.colKey || '';
+1365 |       return !(key && isLockedTableColumn(key));
+1366 |     };
+1367 | 
+1368 |     const rowMatchesSearch = (row, tokens) => {
+1369 |       if (!tokens.length) return true;
+1370 |       const texts = headers.map((header, index) => {
+1371 |         if (!isSearchableColumn(index)) return '';
+1372 |         const cell = row.children[index];
+1373 |         return cell ? collectSearchText(cell) : '';
+1374 |       });
+1375 |       return tokens.every((token) => {
+1376 |         if (token.indexes) {
+1377 |           return token.indexes.some((index) => textMatchesTerm(texts[index] || '', token.value));
+1378 |         }
+1379 |         return texts.some((text) => textMatchesTerm(text, token.value));
+1380 |       });
+1381 |     };
+1382 | 
+1383 |     const highlightRowMatches = (row, tokens) => {
+1384 |       const terms = tokens.filter((token) => token.value);
+1385 |       if (!terms.length) return;
+1386 |       headers.forEach((header, index) => {
+1387 |         if (!isSearchableColumn(index)) return;
+1388 |         const applicable = terms
+1389 |           .filter((token) => !token.indexes || token.indexes.indexOf(index) !== -1)
+1390 |           .map((token) => token.value);
+1391 |         if (!applicable.length) return;
+1392 |         const cell = row.children[index];
+1393 |         if (cell) highlightCellTerms(cell, applicable);
+1394 |       });
+1395 |     };
+1396 | 
+1397 |     let filterInput = null;
+1398 |     let searchCountEl = null;
+1399 |     let searchEmptyEl = null;
+1400 |     let searchTimer = null;
+1401 |     const tableWrap = table.closest('.table-wrap');
+1402 |     const tableToolsParent = tableWrap ? tableWrap.parentElement : null;
+1403 |     let tools = null;
+1404 |     if (tableToolsParent) {
+1405 |       tools = tableToolsParent.querySelector(`.table-tools[data-table-tools="${tableIndex}"]`);
+1406 |       if (!tools) {
+1407 |         tools = document.createElement('div');
+1408 |         tools.className = 'table-tools';
+1409 |         tools.setAttribute('data-table-tools', String(tableIndex));
+1410 |         tableToolsParent.insertBefore(tools, tableWrap);
+1411 |       }
+1412 |     }
+1413 | 
+1414 |     // @doc-note Sehr kurze Tabellen erhalten kein eigenes Suchfeld, weil dort nichts zu finden waere.
+1415 |     if (tools && tbody.rows.length >= 4) {
+1416 |       const searchField = document.createElement('div');
+1417 |       searchField.className = 'table-tool-field table-tool-search';
+1418 |       searchField.setAttribute('data-table-search-wrap', String(tableIndex));
+1419 | 
+1420 |       filterInput = document.createElement('input');
+1421 |       filterInput.type = 'text';
+1422 |       filterInput.className = 'table-search-input';
+1423 |       filterInput.inputMode = 'search';
+1424 |       filterInput.placeholder = 'Suchen… z. B. name:max team:t1';
+1425 |       filterInput.setAttribute('data-table-search', String(tableIndex));
+1426 |       filterInput.setAttribute('autocomplete', 'off');
+1427 |       filterInput.setAttribute('aria-label', 'Liste durchsuchen');
+1428 | 
+1429 |       const clearButton = document.createElement('button');
+1430 |       clearButton.type = 'button';
+1431 |       clearButton.className = 'table-search-clear';
+1432 |       clearButton.textContent = '×';
+1433 |       clearButton.setAttribute('aria-label', 'Suche zurücksetzen');
+1434 |       clearButton.hidden = true;
+1435 | 
+1436 |       searchCountEl = document.createElement('span');
+1437 |       searchCountEl.className = 'table-search-count';
+1438 |       searchCountEl.setAttribute('aria-live', 'polite');
+1439 | 
+1440 |       searchField.appendChild(filterInput);
+1441 |       searchField.appendChild(clearButton);
+1442 |       searchField.appendChild(searchCountEl);
+1443 |       tools.insertBefore(searchField, tools.firstChild);
+1444 | 
+1445 |       const syncClearButton = () => {
+1446 |         clearButton.hidden = !filterInput.value;
+1447 |       };
+1448 | 
+1449 |       filterInput.addEventListener('input', () => {
+1450 |         syncClearButton();
+1451 |         if (searchTimer) window.clearTimeout(searchTimer);
+1452 |         searchTimer = window.setTimeout(() => {
+1453 |           searchTimer = null;
+1454 |           applyFilter();
+1455 |         }, 140);
+1456 |       });
+1457 |       filterInput.addEventListener('keydown', (event) => {
+1458 |         if (event.key !== 'Escape' || !filterInput.value) return;
+1459 |         filterInput.value = '';
+1460 |         syncClearButton();
+1461 |         applyFilter();
+1462 |       });
+1463 |       clearButton.addEventListener('click', () => {
+1464 |         filterInput.value = '';
+1465 |         syncClearButton();
+1466 |         applyFilter();
+1467 |         filterInput.focus();
+1468 |       });
+1469 |     }
+1470 | 
+1471 |     if (tableToolsParent) {
+1472 |       searchEmptyEl = document.createElement('p');
+1473 |       searchEmptyEl.className = 'table-empty-hint';
+1474 |       searchEmptyEl.setAttribute('data-table-empty-hint', String(tableIndex));
+1475 |       searchEmptyEl.hidden = true;
+1476 |       if (tableWrap && tableWrap.parentNode) {
+1477 |         tableWrap.parentNode.insertBefore(searchEmptyEl, tableWrap.nextSibling);
+1478 |       } else {
+1479 |         tableToolsParent.appendChild(searchEmptyEl);
+1480 |       }
+1481 |     }
+1482 | 
+1483 |     if (globalTableSearchInput) {
+1484 |       globalTableSearchInput.addEventListener('input', () => {
+1485 |         const section = table.closest('.admin-section');
+1486 |         if (section && section.hidden) return;
+1487 |         applyFilter();
+1488 |       });
+1489 |     }
+1490 | 
+1491 |     headers.forEach((header) => {
+1492 |       header.classList.add('sortable');
+1493 |       header.addEventListener('click', () => {
+1494 |         const isAscending = header.classList.contains('asc');
+1495 |         const direction = isAscending ? -1 : 1;
+1496 |         headers.forEach((th) => th.classList.remove('asc', 'desc'));
+1497 |         header.classList.add(isAscending ? 'desc' : 'asc');
+1498 | 
+1499 |         const rowsArray = Array.from(tbody.querySelectorAll('tr'));
+1500 |         rowsArray.sort((a, b) => {
+1501 |           const currentIndex = getCurrentColIndex(header);
+1502 |           const aText = a.children[currentIndex] ? a.children[currentIndex].textContent : '';
+1503 |           const bText = b.children[currentIndex] ? b.children[currentIndex].textContent : '';
+1504 |           const aVal = parseSortValue(aText);
+1505 |           const bVal = parseSortValue(bText);
+1506 | 
+1507 |           if (typeof aVal === 'string' && typeof bVal === 'string') {
+1508 |             return aVal.localeCompare(bVal, 'de', { numeric: true }) * direction;
+1509 |           }
+1510 |           if (aVal < bVal) return -1 * direction;
+1511 |           if (aVal > bVal) return 1 * direction;
+1512 |           return 0;
+1513 |         });
+1514 |         rowsArray.forEach((row) => tbody.appendChild(row));
+1515 |         applyFilter();
+1516 |       });
+1517 |     });
+1518 | 
+1519 |     // @doc-function applyFilter
+1520 |     // @doc-purpose Blendet Zeilen aus und ein, die zu lokaler und globaler Suche passen, und pflegt Trefferzaehler sowie Leermeldung.
+1521 |     // @doc-side-effects Setzt display der Tabellenzeilen, schreibt Hervorhebungen und aktualisiert die Rueckmeldung.
+1522 |     const applyFilter = () => {
+1523 |       const localQuery = filterInput ? filterInput.value : '';
+1524 |       const globalQuery = globalTableSearchInput ? globalTableSearchInput.value : '';
+1525 |       const query = `${localQuery} ${globalQuery}`.trim();
+1526 |       const tokens = [...buildSearchTokens(localQuery), ...buildSearchTokens(globalQuery)];
+1527 |       const rows = Array.from(tbody.querySelectorAll('tr'));
+1528 |       let visibleCount = 0;
+1529 | 
+1530 |       rows.forEach((row) => {
+1531 |         if (rowMatchesSearch(row, tokens)) {
+1532 |           row.style.display = '';
+1533 |           visibleCount += 1;
+1534 |           if (tokens.length) {
+1535 |             highlightRowMatches(row, tokens);
+1536 |           } else {
+1537 |             clearSearchHighlights(row);
+1538 |           }
+1539 |           return;
+1540 |         }
+1541 |         row.style.display = 'none';
+1542 |         clearSearchHighlights(row);
+1543 |       });
+1544 | 
+1545 |       if (searchCountEl) {
+1546 |         searchCountEl.textContent = query ? `${visibleCount} von ${rows.length}` : '';
+1547 |       }
+1548 |       if (searchEmptyEl) {
+1549 |         const isEmpty = Boolean(query) && visibleCount === 0;
+1550 |         searchEmptyEl.hidden = !isEmpty;
+1551 |         if (isEmpty) searchEmptyEl.textContent = `Keine Treffer für „${query}“.`;
+1552 |       }
+1553 |     };
+1554 | 
+1555 |     const applyColumnVisibility = () => {
+1556 |       headers.forEach((header) => {
+1557 |         const key = header.dataset.colKey || '';
+1558 |         const hidden = isLockedTableColumn(key) ? false : Boolean(key && state.hiddenColumns && state.hiddenColumns[key]);
+1559 |         const currentIndex = getCurrentColIndex(header);
+1560 |         const colEl = colgroup && currentIndex >= 0 ? colgroup.children[currentIndex] : null;
+1561 | 
+1562 |         header.style.display = hidden ? 'none' : '';
+1563 |         if (colEl) colEl.style.display = hidden ? 'none' : '';
+1564 | 
+1565 |         Array.from(tbody.querySelectorAll('tr')).forEach((row) => {
+1566 |           if (currentIndex >= 0 && row.children[currentIndex]) {
+1567 |             row.children[currentIndex].style.display = hidden ? 'none' : '';
+1568 |           }
+1569 |         });
+1570 |       });
+1571 |       applyFilter();
+1572 |     };
+1573 | 
+1574 |     if (tools && !tools.querySelector(`details[data-table-column-picker="${tableIndex}"]`)) {
+1575 |       const picker = document.createElement('details');
+1576 |       picker.className = 'table-column-picker';
+1577 |       picker.setAttribute('data-table-column-picker', String(tableIndex));
+1578 | 
+1579 |       const summary = document.createElement('summary');
+1580 |       summary.textContent = 'Spalten';
+1581 |       picker.appendChild(summary);
+1582 | 
+1583 |       const options = document.createElement('div');
+1584 |       options.className = 'table-column-options';
+1585 | 
+1586 |       headers.forEach((header) => {
+1587 |         const key = header.dataset.colKey || '';
+1588 |         if (isLockedTableColumn(key)) return;
+1589 |         const optionLabel = document.createElement('label');
+1590 |         optionLabel.className = 'table-column-option';
+1591 | 
+1592 |         const checkbox = document.createElement('input');
+1593 |         checkbox.type = 'checkbox';
+1594 |         checkbox.checked = !(key && state.hiddenColumns && state.hiddenColumns[key]);
+1595 |         checkbox.setAttribute('data-col-toggle', key);
+1596 | 
+1597 |         checkbox.addEventListener('change', () => {
+1598 |           if (!key) return;
+1599 |           state.hiddenColumns = state.hiddenColumns || {};
+1600 |           if (checkbox.checked) {
+1601 |             delete state.hiddenColumns[key];
+1602 |           } else {
+1603 |             state.hiddenColumns[key] = true;
+1604 |           }
+1605 |           saveTableState(storageKey, state);
+1606 |           applyColumnVisibility();
+1607 |         });
+1608 | 
+1609 |         const optionText = document.createElement('span');
+1610 |         optionText.textContent = header.dataset.colLabel || String(header.textContent || '').trim() || 'Spalte';
+1611 | 
+1612 |         optionLabel.appendChild(checkbox);
+1613 |         optionLabel.appendChild(optionText);
+1614 |         options.appendChild(optionLabel);
+1615 |       });
+1616 | 
+1617 |       picker.appendChild(options);
+1618 |       tools.appendChild(picker);
+1619 |     }
+1620 | 
+1621 |     let draggedIndex = -1;
+1622 |     headers.forEach((th) => {
+1623 |       th.setAttribute('draggable', 'true');
+1624 |       th.addEventListener('dragstart', (e) => {
+1625 |         draggedIndex = getCurrentColIndex(th);
+1626 |         e.dataTransfer.effectAllowed = 'move';
+1627 |         e.dataTransfer.setData('text/plain', '');
+1628 |       });
+1629 |       th.addEventListener('dragover', (e) => {
+1630 |         e.preventDefault();
+1631 |         e.dataTransfer.dropEffect = 'move';
+1632 |       });
+1633 |       th.addEventListener('drop', (e) => {
+1634 |         e.preventDefault();
+1635 |         const targetIndex = getCurrentColIndex(th);
+1636 |         if (draggedIndex === -1 || draggedIndex === targetIndex) return;
+1637 | 
+1638 |         const sourceIndex = draggedIndex;
+1639 |         const sourceHeader = headerRow.children[sourceIndex];
+1640 |         if (!sourceHeader) return;
+1641 | 
+1642 |         if (sourceIndex < targetIndex) {
+1643 |           th.after(sourceHeader);
+1644 |         } else {
+1645 |           th.before(sourceHeader);
+1646 |         }
+1647 | 
+1648 |         if (colgroup) {
+1649 |           const sourceCol = colgroup.children[sourceIndex];
+1650 |           const targetCol = colgroup.children[targetIndex];
+1651 |           if (sourceCol && targetCol) {
+1652 |             if (sourceIndex < targetIndex) {
+1653 |               targetCol.after(sourceCol);
+1654 |             } else {
+1655 |               targetCol.before(sourceCol);
+1656 |             }
+1657 |           }
+1658 |         }
+1659 | 
+1660 |         const rows = Array.from(tbody.querySelectorAll('tr'));
+1661 |         rows.forEach((row) => {
+1662 |           const sourceCell = row.children[sourceIndex];
+1663 |           const targetCell = row.children[targetIndex];
+1664 |           if (!sourceCell || !targetCell) return;
+1665 |           if (sourceIndex < targetIndex) {
+1666 |             targetCell.after(sourceCell);
+1667 |           } else {
+1668 |             targetCell.before(sourceCell);
+1669 |           }
+1670 |         });
+1671 |       });
+1672 |     });
+1673 | 
+1674 |     applyColumnVisibility();
+1675 |     applyFilter();
+1676 |   };
+1677 | 
+1678 |   tables.forEach((t, i) => enhanceTable(t, i));
+1679 | 
+1680 |   // @doc-note ARCH-04: Die Admin-Navigation wird zentral in admin.php verdrahtet
+1681 |   //           (adminSections/adminNavButtons/hashchange). Ein zweiter Handler hier
+1682 |   //           haette jeden Klick doppelt ausgeloest und wurde daher entfernt.
+1683 | 
+1684 |   const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+1685 |   const teamManageOverlay = document.getElementById('modal_team_manage');
+1686 |   const teamManageNameEl = document.getElementById('team_manage_name');
+1687 |   const teamManageMsg = document.getElementById('team_manage_msg');
+1688 |   const teamMembersList = document.getElementById('team_members_list');
+1689 |   const teamUnassignedSelect = document.getElementById('team_unassigned_select');
+1690 |   const teamUnassignedAddBtn = document.getElementById('team_unassigned_add');
+1691 |   const teamSearchInput = document.getElementById('team_member_search');
+1692 |   const teamSearchList = document.getElementById('team_search_list');
+1693 |   const teamManageRenameBtn = document.getElementById('team_manage_rename');
+1694 |   const teamManageDeleteBtn = document.getElementById('team_manage_delete');
+1695 | 
+1696 |   if (
+1697 |     teamManageOverlay &&
+1698 |     teamManageNameEl &&
+1699 |     teamMembersList &&
+1700 |     teamSearchInput &&
+1701 |     teamSearchList &&
+1702 |     teamUnassignedSelect &&
+1703 |     teamUnassignedAddBtn &&
+1704 |     teamManageRenameBtn &&
+1705 |     teamManageDeleteBtn
+1706 |   ) {
+1707 |     // @doc-section team-management
+1708 |     // @doc-purpose Verwaltet Teammitglieder in einem Modal und verbindet Suche, Zuordnung und Entfernen per AJAX.
+1709 |     // @doc-ui-flow team-management
+1710 |     // @doc-ui-step 1 Nutzer oeffnet Team verwalten an einer Team-Zeile.
+1711 |     // @doc-ui-step 2 Das Modal laedt aktuelle Mitglieder und unzugeordnete Teilnehmer.
+1712 |     // @doc-ui-step 3 Suche und Buttons aendern die Teamzuordnung ohne Vollreload.
+1713 |     // @doc-ui-result Teamlisten bleiben waehrend der Bearbeitung aktuell sichtbar.
+1714 |     let activeTeam = '';
+1715 |     let searchTimer = null;
+1716 |     let lastSearch = '';
+1717 | 
+1718 |     // @doc-note SEC-08: Ausgabe ueber DOM-API statt innerHTML, damit keine ungefilterten Werte als Markup landen.
+1719 |     const setMsg = (text) => {
+1720 |       if (!teamManageMsg) return;
+1721 |       teamManageMsg.replaceChildren();
+1722 |       const message = (text == null ? '' : String(text)).trim();
+1723 |       if (message === '') return;
+1724 |       const box = document.createElement('div');
+1725 |       box.className = 'alert alert-error';
+1726 |       const label = document.createElement('strong');
+1727 |       label.textContent = 'Fehler:';
+1728 |       box.appendChild(label);
+1729 |       box.appendChild(document.createTextNode(' ' + message));
+1730 |       teamManageMsg.appendChild(box);
+1731 |     };
+1732 | 
+1733 |     const setUnassignedLoading = () => {
+1734 |       teamUnassignedSelect.disabled = true;
+1735 |       teamUnassignedSelect.innerHTML = '<option value="" selected>— Laden… —</option>';
+1736 |       teamUnassignedAddBtn.disabled = true;
+1737 |     };
+1738 | 
+1739 |     const renderUnassigned = (participants) => {
+1740 |       if (!Array.isArray(participants) || participants.length === 0) {
+1741 |         teamUnassignedSelect.disabled = true;
+1742 |         teamUnassignedSelect.innerHTML = '<option value="" selected>— Keine Teilnehmer ohne Team —</option>';
+1743 |         teamUnassignedAddBtn.disabled = true;
+1744 |         return;
+1745 |       }
+1746 | 
+1747 |       const options = [
+1748 |         `<option value="" selected disabled hidden>— auswählen (${participants.length}) —</option>`,
+1749 |       ];
+1750 |       participants.forEach((p) => {
+1751 |         const name = `${p.nachname || ''} ${p.vorname || ''}`.trim();
+1752 |         const code = p.code ? ` (${p.code})` : '';
+1753 |         options.push(`<option value="${escapeHtml(p.id)}">${escapeHtml(name || '—')}${escapeHtml(code)}</option>`);
+1754 |       });
+1755 |       teamUnassignedSelect.innerHTML = options.join('');
+1756 |       teamUnassignedSelect.disabled = false;
+1757 |       teamUnassignedAddBtn.disabled = true;
+1758 |     };
+1759 | 
+1760 |     const renderMembers = (members) => {
+1761 |       if (!Array.isArray(members) || members.length === 0) {
+1762 |         teamMembersList.innerHTML = '—';
+1763 |         return;
+1764 |       }
+1765 |       teamMembersList.innerHTML = members
+1766 |         .map((m) => {
+1767 |           const name = `${m.nachname || ''} ${m.vorname || ''}`.trim();
+1768 |           const code = m.code ? `(${m.code})` : '';
+1769 |           return `
+1770 |             <div style="display:flex;gap:10px;align-items:center;justify-content:space-between;margin-bottom:8px;">
+1771 |               <div style="min-width:0;">
+1772 |                 <div style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(name || '—')}</div>
+1773 |                 <div class="hint" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(code)}</div>
+1774 |               </div>
+1775 |               <button type="button" class="btn btn-secondary team-member-remove" data-id="${escapeHtml(m.id)}" style="white-space:nowrap;">Entfernen</button>
+1776 |             </div>
+1777 |           `;
+1778 |         })
+1779 |         .join('');
+1780 |     };
+1781 | 
+1782 |     const renderSearchResults = (results) => {
+1783 |       if (!Array.isArray(results) || results.length === 0) {
+1784 |         teamSearchList.innerHTML = '—';
+1785 |         return;
+1786 |       }
+1787 |       teamSearchList.innerHTML = results
+1788 |         .map((p) => {
+1789 |           const name = `${p.nachname || ''} ${p.vorname || ''}`.trim();
+1790 |           const team = p.teamname ? String(p.teamname) : '';
+1791 |           const disabled = team === activeTeam ? 'disabled' : '';
+1792 |           const badge = team === '' ? '' : `<span class="badge badge-yellow" style="margin-left:8px;">${escapeHtml(team)}</span>`;
+1793 |           return `
+1794 |             <div style="display:flex;gap:10px;align-items:center;justify-content:space-between;margin-bottom:8px;">
+1795 |               <div style="min-width:0;">
+1796 |                 <div style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(name || '—')}${badge}</div>
+1797 |                 <div class="hint" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(p.code || '')}</div>
+1798 |               </div>
+1799 |               <button type="button" class="btn btn-primary team-member-add" data-id="${escapeHtml(p.id)}" ${disabled} style="white-space:nowrap;">Hinzufügen</button>
+1800 |             </div>
+1801 |           `;
+1802 |         })
+1803 |         .join('');
+1804 |     };
+1805 | 
+1806 |     const loadMembers = async () => {
+1807 |       if (!activeTeam) return;
+1808 |       setMsg('');
+1809 |       try {
+1810 |         const { ok, data } = await appFetchJson(`admin.php?ajax_action=team_members&team=${encodeURIComponent(activeTeam)}`);
+1811 |         if (!ok || !data || !data.success) {
+1812 |           setMsg(data?.error || 'Teammitglieder konnten nicht geladen werden.');
+1813 |           return;
+1814 |         }
+1815 |         renderMembers(data.data || []);
+1816 |       } catch {
+1817 |         setMsg('Teammitglieder konnten nicht geladen werden.');
+1818 |       }
+1819 |     };
+1820 | 
+1821 |     const loadUnassigned = async () => {
+1822 |       setUnassignedLoading();
+1823 |       try {
+1824 |         const { ok, data } = await appFetchJson('admin.php?ajax_action=unassigned_participants');
+1825 |         if (!ok || !data || !data.success) {
+1826 |           renderUnassigned([]);
+1827 |           setMsg(data?.error || 'Teilnehmer ohne Team konnten nicht geladen werden.');
+1828 |           return;
+1829 |         }
+1830 |         renderUnassigned(data.data || []);
+1831 |       } catch {
+1832 |         renderUnassigned([]);
+1833 |         setMsg('Teilnehmer ohne Team konnten nicht geladen werden.');
+1834 |       }
+1835 |     };
+1836 | 
+1837 |     const doSearch = async (q) => {
+1838 |       const trimmed = String(q || '').trim();
+1839 |       if (trimmed === '') {
+1840 |         teamSearchList.innerHTML = '—';
+1841 |         return;
+1842 |       }
+1843 |       lastSearch = trimmed;
+1844 |       try {
+1845 |         const { ok, data } = await appFetchJson(`admin.php?ajax_action=participant_search&q=${encodeURIComponent(trimmed)}`);
+1846 |         if (!ok || !data || !data.success) {
+1847 |           renderSearchResults([]);
+1848 |           return;
+1849 |         }
+1850 |         if (lastSearch !== trimmed) return;
+1851 |         renderSearchResults(data.data || []);
+1852 |       } catch {
+1853 |         renderSearchResults([]);
+1854 |       }
+1855 |     };
+1856 | 
+1857 |     const setMemberTeam = async (participantId, teamname) => {
+1858 |       setMsg('');
+1859 |       const body = new URLSearchParams();
+1860 |       body.set('ajax_action', 'team_set_member');
+1861 |       body.set('csrf_token', csrfToken);
+1862 |       body.set('participant_id', String(participantId));
+1863 |       body.set('teamname', teamname || '');
+1864 |       try {
+1865 |         const { ok, data } = await appFetchJson('admin.php', {
+1866 |           method: 'POST',
+1867 |           headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+1868 |           body: body.toString(),
+1869 |         });
+1870 |         if (!ok || !data || !data.success) {
+1871 |           setMsg(data?.error || 'Änderung konnte nicht gespeichert werden.');
+1872 |           return;
+1873 |         }
+1874 |         await loadMembers();
+1875 |         await loadUnassigned();
+1876 |         await doSearch(teamSearchInput.value);
+1877 |       } catch {
+1878 |         setMsg('Änderung konnte nicht gespeichert werden.');
+1879 |       }
+1880 |     };
+1881 | 
+1882 |     const renameTeam = async (oldTeam) => {
+1883 |       if (!oldTeam) return;
+1884 |       const next = prompt('Neuer Teamname:', oldTeam);
+1885 |       if (next === null) return;
+1886 |       const newTeam = String(next).trim();
+1887 |       if (newTeam === '' || newTeam === oldTeam) return;
+1888 |       const body = new URLSearchParams();
+1889 |       body.set('ajax_action', 'team_rename');
+1890 |       body.set('csrf_token', csrfToken);
+1891 |       body.set('old_teamname', oldTeam);
+1892 |       body.set('new_teamname', newTeam);
+1893 |       try {
+1894 |         const { ok, data } = await appFetchJson('admin.php', {
+1895 |           method: 'POST',
+1896 |           headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+1897 |           body: body.toString(),
+1898 |         });
+1899 |         if (!ok || !data || !data.success) {
+1900 |           alert(data?.error || 'Team konnte nicht umbenannt werden.');
+1901 |           return;
+1902 |         }
+1903 |         location.reload();
+1904 |       } catch {
+1905 |         alert('Team konnte nicht umbenannt werden.');
+1906 |       }
+1907 |     };
+1908 | 
+1909 |     const deleteTeam = async (team) => {
+1910 |       if (!team) return;
+1911 |       const ok = confirm(`Team "${team}" wirklich löschen?\n\nAlle Mitglieder werden aus dem Team entfernt.`);
+1912 |       if (!ok) return;
+1913 |       const body = new URLSearchParams();
+1914 |       body.set('ajax_action', 'team_delete');
+1915 |       body.set('csrf_token', csrfToken);
+1916 |       body.set('teamname', team);
+1917 |       try {
+1918 |         const { ok, data } = await appFetchJson('admin.php', {
+1919 |           method: 'POST',
+1920 |           headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+1921 |           body: body.toString(),
+1922 |         });
+1923 |         if (!ok || !data || !data.success) {
+1924 |           alert(data?.error || 'Team konnte nicht gelöscht werden.');
+1925 |           return;
+1926 |         }
+1927 |         location.reload();
+1928 |       } catch {
+1929 |         alert('Team konnte nicht gelöscht werden.');
+1930 |       }
+1931 |     };
+1932 | 
+1933 |     document.addEventListener('click', (e) => {
+1934 |       const btn = e.target.closest('.btn-team-manage');
+1935 |       if (!btn) return;
+1936 |       const team = btn.getAttribute('data-team') || '';
+1937 |       if (!team) return;
+1938 |       activeTeam = team;
+1939 |       teamManageNameEl.textContent = team;
+1940 |       setUnassignedLoading();
+1941 |       teamSearchInput.value = '';
+1942 |       teamSearchList.innerHTML = '—';
+1943 |       teamMembersList.innerHTML = '—';
+1944 |       setMsg('');
+1945 |       openModal(teamManageOverlay);
+1946 |       teamSearchInput.focus();
+1947 |       loadMembers();
+1948 |       loadUnassigned();
+1949 |     });
+1950 | 
+1951 |     teamManageRenameBtn.addEventListener('click', async () => {
+1952 |       await renameTeam(activeTeam);
+1953 |     });
+1954 | 
+1955 |     teamManageDeleteBtn.addEventListener('click', async () => {
+1956 |       await deleteTeam(activeTeam);
+1957 |     });
+1958 | 
+1959 |     teamMembersList.addEventListener('click', (e) => {
+1960 |       const btn = e.target.closest('.team-member-remove');
+1961 |       if (!btn) return;
+1962 |       const id = parseInt(btn.getAttribute('data-id') || '0', 10);
+1963 |       if (!id) return;
+1964 |       setMemberTeam(id, '');
+1965 |     });
+1966 | 
+1967 |     teamUnassignedSelect.addEventListener('change', () => {
+1968 |       const id = parseInt(teamUnassignedSelect.value || '0', 10);
+1969 |       teamUnassignedAddBtn.disabled = !id;
+1970 |     });
+1971 | 
+1972 |     teamUnassignedAddBtn.addEventListener('click', () => {
+1973 |       const id = parseInt(teamUnassignedSelect.value || '0', 10);
+1974 |       if (!id) return;
+1975 |       setMemberTeam(id, activeTeam);
+1976 |     });
+1977 | 
+1978 |     teamSearchList.addEventListener('click', (e) => {
+1979 |       const btn = e.target.closest('.team-member-add');
+1980 |       if (!btn) return;
+1981 |       const id = parseInt(btn.getAttribute('data-id') || '0', 10);
+1982 |       if (!id) return;
+1983 |       setMemberTeam(id, activeTeam);
+1984 |     });
+1985 | 
+1986 |     teamSearchInput.addEventListener('input', () => {
+1987 |       if (searchTimer) clearTimeout(searchTimer);
+1988 |       searchTimer = setTimeout(() => doSearch(teamSearchInput.value), 250);
+1989 |     });
+1990 |   }
+1991 | 
+1992 |   const auditTbody = document.getElementById('audit_tbody');
+1993 |   const auditReloadBtn = document.getElementById('audit_reload');
+1994 |   const auditMoreBtn = document.getElementById('audit_more');
+1995 |   const auditClearTableBtn = document.getElementById('audit_clear_table');
+1996 |   const auditClearAllBtn = document.getElementById('audit_clear_all');
+1997 |   const auditStatus = document.getElementById('audit_status');
+1998 |   const auditTableSel = document.getElementById('audit_table');
+1999 |   const auditActionSel = document.getElementById('audit_action');
+2000 |   const auditUserInput = document.getElementById('audit_user');
+2001 |   const auditQInput = document.getElementById('audit_q');
+2002 |   const auditFromInput = document.getElementById('audit_from');
+2003 |   const auditToInput = document.getElementById('audit_to');
+2004 |   const auditAuto = document.getElementById('audit_auto');
+2005 | 
+2006 |   const auditModalTitle = document.getElementById('modal_audit_title');
+2007 |   const auditMeta = document.getElementById('audit_meta');
+2008 |   const auditChanged = document.getElementById('audit_changed');
+2009 |   const auditOld = document.getElementById('audit_old');
+2010 |   const auditNew = document.getElementById('audit_new');
+2011 |   const auditModalOpenBtn = document.getElementById('audit_modal_open');
+2012 | 
+2013 |   if (auditTbody && auditReloadBtn && auditMoreBtn) {
+2014 |     // @doc-section audit-log
+2015 |     // @doc-purpose Laedt, filtert, erweitert und loescht Audit-Eintraege in der Admin-Oberflaeche.
+2016 |     // @doc-ui-flow audit-inspection
+2017 |     // @doc-ui-step 1 Nutzer setzt Filter oder klickt auf Neu laden.
+2018 |     // @doc-ui-step 2 Das Skript holt Auditdaten als JSON und rendert Tabellen- sowie Detailansicht.
+2019 |     // @doc-ui-result Aenderungen an Datensaetzen koennen nachvollzogen und bei Bedarf bereinigt werden.
+2020 |     const AUDIT_COLS = 8;
+2021 |     let loading = false;
+2022 |     let beforeId = null;
+2023 |     let loadedCount = 0;
+2024 |     let autoTimer = null;
+2025 | 
+2026 |     const setStatus = (text) => {
+2027 |       if (!auditStatus) return;
+2028 |       auditStatus.textContent = text;
+2029 |     };
+2030 | 
+2031 |     const parseJsonMaybe = (val) => {
+2032 |       if (val === null || val === undefined) return null;
+2033 |       const s = String(val).trim();
+2034 |       if (s === '' || s === 'null') return null;
+2035 |       try {
+2036 |         return JSON.parse(s);
+2037 |       } catch {
+2038 |         return null;
+2039 |       }
+2040 |     };
+2041 | 
+2042 |     const prettyJson = (objOrString) => {
+2043 |       const obj = typeof objOrString === 'string' ? parseJsonMaybe(objOrString) : objOrString;
+2044 |       if (obj === null) return '—';
+2045 |       try {
+2046 |         return JSON.stringify(obj, null, 2);
+2047 |       } catch {
+2048 |         return String(objOrString ?? '—');
+2049 |       }
+2050 |     };
+2051 | 
+2052 |     const formatTime = (occurredAt) => {
+2053 |       if (!occurredAt) return '—';
+2054 |       const d = new Date(String(occurredAt).replace(' ', 'T'));
+2055 |       if (Number.isNaN(d.getTime())) return String(occurredAt);
+2056 |       return d.toLocaleString('de-DE', {
+2057 |         year: 'numeric',
+2058 |         month: '2-digit',
+2059 |         day: '2-digit',
+2060 |         hour: '2-digit',
+2061 |         minute: '2-digit',
+2062 |         second: '2-digit',
+2063 |       });
+2064 |     };
+2065 | 
+2066 |     const shallowDiffKeys = (oldObj, newObj) => {
+2067 |       const o = oldObj && typeof oldObj === 'object' ? oldObj : null;
+2068 |       const n = newObj && typeof newObj === 'object' ? newObj : null;
+2069 |       if (!o && !n) return [];
+2070 |       const keys = new Set([...(o ? Object.keys(o) : []), ...(n ? Object.keys(n) : [])]);
+2071 |       const changed = [];
+2072 |       for (const k of keys) {
+2073 |         const ov = o ? o[k] : undefined;
+2074 |         const nv = n ? n[k] : undefined;
+2075 |         if (JSON.stringify(ov) !== JSON.stringify(nv)) changed.push(k);
+2076 |       }
+2077 |       changed.sort((a, b) => a.localeCompare(b, 'de'));
+2078 |       return changed;
+2079 |     };
+2080 | 
+2081 |     const valuePreview = (val, maxLen = 180) => {
+2082 |       if (val === undefined) return { text: '—', title: '' };
+2083 |       if (val === null) return { text: 'null', title: '' };
+2084 |       if (typeof val === 'string') {
+2085 |         const t = val;
+2086 |         if (t.length <= maxLen) return { text: t === '' ? '""' : t, title: '' };
+2087 |         return { text: t.slice(0, maxLen) + '…', title: t };
+2088 |       }
+2089 |       if (typeof val === 'number' || typeof val === 'boolean') {
+2090 |         return { text: String(val), title: '' };
+2091 |       }
+2092 |       try {
+2093 |         const t = JSON.stringify(val);
+2094 |         if (t.length <= maxLen) return { text: t, title: '' };
+2095 |         return { text: t.slice(0, maxLen) + '…', title: t };
+2096 |       } catch {
+2097 |         const t = String(val);
+2098 |         if (t.length <= maxLen) return { text: t, title: '' };
+2099 |         return { text: t.slice(0, maxLen) + '…', title: t };
+2100 |       }
+2101 |     };
+2102 | 
+2103 |     const renderDiffTable = (action, oldObj, newObj) => {
+2104 |       const a = String(action || '').toUpperCase();
+2105 |       const o = oldObj && typeof oldObj === 'object' ? oldObj : null;
+2106 |       const n = newObj && typeof newObj === 'object' ? newObj : null;
+2107 | 
+2108 |       let keys = [];
+2109 |       if (a === 'UPDATE') {
+2110 |         keys = shallowDiffKeys(o, n);
+2111 |       } else if (a === 'INSERT') {
+2112 |         keys = n ? Object.keys(n) : [];
+2113 |       } else if (a === 'DELETE') {
+2114 |         keys = o ? Object.keys(o) : [];
+2115 |       }
+2116 |       keys = Array.from(new Set(keys)).sort((x, y) => String(x).localeCompare(String(y), 'de'));
+2117 | 
+2118 |       if (keys.length === 0) {
+2119 |         return '<div>—</div>';
+2120 |       }
+2121 | 
+2122 |       const headOld = a === 'INSERT' ? 'Alt' : 'Alt';
+2123 |       const headNew = a === 'DELETE' ? 'Neu' : 'Neu';
+2124 | 
+2125 |       const rowsHtml = keys
+2126 |         .map((k) => {
+2127 |           const ov = o ? o[k] : undefined;
+2128 |           const nv = n ? n[k] : undefined;
+2129 |           const same = JSON.stringify(ov) === JSON.stringify(nv);
+2130 |           const oldP = valuePreview(ov);
+2131 |           const newP = valuePreview(nv);
+2132 | 
+2133 |           const oldTitle = oldP.title ? ` title="${escapeHtml(oldP.title)}"` : '';
+2134 |           const newTitle = newP.title ? ` title="${escapeHtml(newP.title)}"` : '';
+2135 | 
+2136 |           const oldClass = `audit-diff-val audit-diff-old${a === 'INSERT' ? ' audit-diff-empty' : ''}${!same && a === 'UPDATE' ? ' audit-diff-changed' : ''}`;
+2137 |           const newClass = `audit-diff-val audit-diff-new${a === 'DELETE' ? ' audit-diff-empty' : ''}${!same && a === 'UPDATE' ? ' audit-diff-changed' : ''}`;
+2138 | 
+2139 |           return `
+2140 |             <tr>
+2141 |               <td class="audit-diff-key"><strong>${escapeHtml(k)}</strong></td>
+2142 |               <td class="${oldClass}"${oldTitle}>${escapeHtml(oldP.text)}</td>
+2143 |               <td class="${newClass}"${newTitle}>${escapeHtml(newP.text)}</td>
+2144 |             </tr>
+2145 |           `;
+2146 |         })
+2147 |         .join('');
+2148 | 
+2149 |       return `
+2150 |         <div class="table-wrap audit-diff-wrap">
+2151 |           <table class="audit-diff">
+2152 |             <thead>
+2153 |               <tr>
+2154 |                 <th>Feld</th>
+2155 |                 <th>${headOld}</th>
+2156 |                 <th>${headNew}</th>
+2157 |               </tr>
+2158 |             </thead>
+2159 |             <tbody>
+2160 |               ${rowsHtml}
+2161 |             </tbody>
+2162 |           </table>
+2163 |         </div>
+2164 |       `;
+2165 |     };
+2166 | 
+2167 |     const actionBadge = (action) => {
+2168 |       const a = String(action || '').toUpperCase();
+2169 |       if (a === 'INSERT') return '<span class="badge badge-green">INSERT</span>';
+2170 |       if (a === 'UPDATE') return '<span class="badge badge-yellow">UPDATE</span>';
+2171 |       if (a === 'DELETE') return '<span class="badge badge-red">DELETE</span>';
+2172 |       return `<span class="badge">${escapeHtml(a || '—')}</span>`;
+2173 |     };
+2174 | 
+2175 |     const buildParams = () => {
+2176 |       const p = new URLSearchParams();
+2177 |       p.set('ajax_action', 'audit_log');
+2178 |       p.set('limit', '50');
+2179 |       if (auditTableSel && auditTableSel.value) p.set('table', auditTableSel.value);
+2180 |       if (auditActionSel && auditActionSel.value) p.set('action', auditActionSel.value);
+2181 |       if (auditUserInput && auditUserInput.value.trim() !== '') p.set('user', auditUserInput.value.trim());
+2182 |       if (auditQInput && auditQInput.value.trim() !== '') p.set('q', auditQInput.value.trim());
+2183 |       if (auditFromInput && auditFromInput.value) p.set('from', auditFromInput.value);
+2184 |       if (auditToInput && auditToInput.value) p.set('to', auditToInput.value);
+2185 |       if (beforeId !== null) p.set('before_id', String(beforeId));
+2186 |       return p;
+2187 |     };
+2188 | 
+2189 |     const clearTable = () => {
+2190 |       auditTbody.innerHTML = '';
+2191 |       loadedCount = 0;
+2192 |     };
+2193 | 
+2194 |     const renderPlaceholder = (text) => {
+2195 |       auditTbody.innerHTML = `<tr><td colspan="${AUDIT_COLS}" class="muted">${escapeHtml(text)}</td></tr>`;
+2196 |     };
+2197 | 
+2198 |     const renderRows = (rows, mode) => {
+2199 |       const fragment = document.createDocumentFragment();
+2200 |       rows.forEach((row) => {
+2201 |         const oldObj = parseJsonMaybe(row.old_data);
+2202 |         const newObj = parseJsonMaybe(row.new_data);
+2203 |         const changed = row.action === 'UPDATE' ? shallowDiffKeys(oldObj, newObj) : [];
+2204 |         const changedPreview =
+2205 |           row.action === 'UPDATE'
+2206 |             ? (changed.length ? `${changed.slice(0, 6).join(', ')}${changed.length > 6 ? ` (+${changed.length - 6})` : ''}` : '—')
+2207 |             : row.action === 'INSERT'
+2208 |               ? 'neu'
+2209 |               : row.action === 'DELETE'
+2210 |                 ? 'gelöscht'
+2211 |                 : '—';
+2212 | 
+2213 |         const tr = document.createElement('tr');
+2214 |         tr.innerHTML = `
+2215 |           <td>${escapeHtml(formatTime(row.occurred_at))}</td>
+2216 |           <td>${escapeHtml(row.table_name || '—')}</td>
+2217 |           <td>${actionBadge(row.action)}</td>
+2218 |           <td>${escapeHtml(row.row_pk || '—')}</td>
+2219 |           <td>${escapeHtml(row.username || '—')}${row.role ? ` <span class="muted">(${escapeHtml(row.role)})</span>` : ''}</td>
+2220 |           <td>${escapeHtml(changedPreview)}</td>
+2221 |           <td><button type="button" class="link-btn audit-details" data-audit-id="${escapeHtml(row.id)}">Details</button></td>
+2222 |           <td><button type="button" class="link-btn audit-delete" data-audit-id="${escapeHtml(row.id)}">Löschen</button></td>
+2223 |         `;
+2224 |         tr.dataset.auditRow = JSON.stringify({
+2225 |           id: row.id,
+2226 |           occurred_at: row.occurred_at,
+2227 |           table_name: row.table_name,
+2228 |           action: row.action,
+2229 |           row_pk: row.row_pk,
+2230 |           username: row.username,
+2231 |           role: row.role,
+2232 |           old_data: row.old_data,
+2233 |           new_data: row.new_data,
+2234 |         });
+2235 |         fragment.appendChild(tr);
+2236 |       });
+2237 | 
+2238 |       if (mode === 'replace') {
+2239 |         auditTbody.innerHTML = '';
+2240 |       }
+2241 |       auditTbody.appendChild(fragment);
+2242 |       loadedCount += rows.length;
+2243 |     };
+2244 | 
+2245 |     const deleteAuditEntry = async (id, tr, rowObj) => {
+2246 |       if (!csrfToken) {
+2247 |         setStatus('Sicherheitsprüfung fehlgeschlagen.');
+2248 |         return;
+2249 |       }
+2250 |       const info = `${rowObj?.action || '—'} · ${rowObj?.table_name || '—'} · PK ${rowObj?.row_pk || '—'}`;
+2251 |       if (!window.confirm(`Audit-Eintrag wirklich löschen?\n${info}`)) return;
+2252 | 
+2253 |       try {
+2254 |         setStatus('Lösche …');
+2255 |         const body = new URLSearchParams();
+2256 |         body.set('ajax_action', 'audit_delete');
+2257 |         body.set('id', String(id));
+2258 |         body.set('csrf_token', csrfToken);
+2259 | 
+2260 |         const { ok, data } = await appFetchJson('admin.php', {
+2261 |           method: 'POST',
+2262 |           headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+2263 |           body,
+2264 |         });
+2265 |         if (!ok || !data || !data.success) {
+2266 |           setStatus(data?.error || 'Eintrag konnte nicht gelöscht werden.');
+2267 |           return;
+2268 |         }
+2269 | 
+2270 |         tr.remove();
+2271 |         loadedCount = Math.max(0, loadedCount - 1);
+2272 |         if (loadedCount === 0) {
+2273 |           renderPlaceholder('Keine Einträge gefunden.');
+2274 |           setStatus('0 Einträge');
+2275 |           return;
+2276 |         }
+2277 |         const refreshed = new Date().toLocaleTimeString('de-DE');
+2278 |         setStatus(`${loadedCount} Einträge · aktualisiert ${refreshed}`);
+2279 |       } catch {
+2280 |         setStatus('Eintrag konnte nicht gelöscht werden (Netzwerkfehler).');
+2281 |       }
+2282 |     };
+2283 | 
+2284 |     const openDetails = (rowObj) => {
+2285 |       if (!auditModalOpenBtn) return;
+2286 |       if (auditModalTitle) {
+2287 |         auditModalTitle.textContent = `${rowObj.action || '—'} · ${rowObj.table_name || '—'} · PK ${rowObj.row_pk || '—'}`;
+2288 |       }
+2289 | 
+2290 |       const oldObj = parseJsonMaybe(rowObj.old_data);
+2291 |       const newObj = parseJsonMaybe(rowObj.new_data);
+2292 | 
+2293 |       if (auditMeta) {
+2294 |         const metaItems = [
+2295 |           { k: 'Zeit', v: formatTime(rowObj.occurred_at) },
+2296 |           { k: 'User', v: `${rowObj.username || '—'}${rowObj.role ? ` (${rowObj.role})` : ''}` },
+2297 |           { k: 'Tabelle', v: rowObj.table_name || '—' },
+2298 |           { k: 'PK', v: rowObj.row_pk || '—' },
+2299 |         ];
+2300 |         auditMeta.innerHTML = metaItems
+2301 |           .map((it) => `<div><strong>${escapeHtml(it.k)}:</strong> ${escapeHtml(it.v)}</div>`)
+2302 |           .join('');
+2303 |       }
+2304 | 
+2305 |       if (auditChanged) {
+2306 |         auditChanged.innerHTML = renderDiffTable(rowObj.action, oldObj, newObj);
+2307 |       }
+2308 | 
+2309 |       if (auditOld) auditOld.textContent = prettyJson(rowObj.old_data);
+2310 |       if (auditNew) auditNew.textContent = prettyJson(rowObj.new_data);
+2311 | 
+2312 |       auditModalOpenBtn.click();
+2313 |     };
+2314 | 
+2315 |     const loadAudit = async ({ reset }) => {
+2316 |       if (loading) return;
+2317 |       loading = true;
+2318 |       auditReloadBtn.disabled = true;
+2319 |       auditMoreBtn.disabled = true;
+2320 | 
+2321 |       if (reset) {
+2322 |         beforeId = null;
+2323 |         clearTable();
+2324 |         renderPlaceholder('Lade …');
+2325 |       } else if (!beforeId) {
+2326 |         loading = false;
+2327 |         auditReloadBtn.disabled = false;
+2328 |         auditMoreBtn.disabled = false;
+2329 |         return;
+2330 |       }
+2331 | 
+2332 |       try {
+2333 |         setStatus('Lade …');
+2334 |         const p = buildParams();
+2335 |         const { ok, data } = await appFetchJson(`admin.php?${p.toString()}`, {
+2336 |           headers: { Accept: 'application/json' },
+2337 |         });
+2338 |         if (!ok || !data || !data.success) {
+2339 |           renderPlaceholder(data && data.error ? data.error : 'Audit Log konnte nicht geladen werden.');
+2340 |           setStatus('');
+2341 |           return;
+2342 |         }
+2343 | 
+2344 |         const rows = Array.isArray(data.rows) ? data.rows : [];
+2345 |         if (reset) {
+2346 |           auditTbody.innerHTML = '';
+2347 |         }
+2348 | 
+2349 |         if (rows.length === 0 && loadedCount === 0) {
+2350 |           renderPlaceholder('Keine Einträge gefunden.');
+2351 |           setStatus('0 Einträge');
+2352 |           return;
+2353 |         }
+2354 | 
+2355 |         renderRows(rows, reset ? 'replace' : 'append');
+2356 | 
+2357 |         const lastRow = rows.length ? rows[rows.length - 1] : null;
+2358 |         if (lastRow && lastRow.id) {
+2359 |           beforeId = String(lastRow.id);
+2360 |         }
+2361 | 
+2362 |         auditMoreBtn.disabled = !data.has_more;
+2363 |         auditReloadBtn.disabled = false;
+2364 |         const refreshed = data.server_time ? new Date(data.server_time).toLocaleTimeString('de-DE') : '';
+2365 |         setStatus(`${loadedCount} Einträge · aktualisiert ${refreshed}`);
+2366 |       } catch {
+2367 |         renderPlaceholder('Audit Log konnte nicht geladen werden (Netzwerkfehler).');
+2368 |         setStatus('');
+2369 |       } finally {
+2370 |         loading = false;
+2371 |         auditReloadBtn.disabled = false;
+2372 |         if (!auditMoreBtn.disabled) auditMoreBtn.disabled = false;
+2373 |       }
+2374 |     };
+2375 | 
+2376 |     const debounce = (fn, ms) => {
+2377 |       let t = null;
+2378 |       return (...args) => {
+2379 |         if (t) window.clearTimeout(t);
+2380 |         t = window.setTimeout(() => fn(...args), ms);
+2381 |       };
+2382 |     };
+2383 | 
+2384 |     auditTbody.addEventListener('click', (e) => {
+2385 |       const delBtn = e.target.closest('.audit-delete');
+2386 |       if (delBtn) {
+2387 |         const tr = delBtn.closest('tr');
+2388 |         if (!tr) return;
+2389 |         const raw = tr.dataset.auditRow;
+2390 |         if (!raw) return;
+2391 |         try {
+2392 |           const obj = JSON.parse(raw);
+2393 |           const id = parseInt(String(obj.id || '0'), 10);
+2394 |           if (!id) return;
+2395 |           deleteAuditEntry(id, tr, obj);
+2396 |         } catch {
+2397 |         }
+2398 |         return;
+2399 |       }
+2400 | 
+2401 |       const btn = e.target.closest('.audit-details');
+2402 |       if (!btn) return;
+2403 |       const tr = btn.closest('tr');
+2404 |       if (!tr) return;
+2405 |       const raw = tr.dataset.auditRow;
+2406 |       if (!raw) return;
+2407 |       try {
+2408 |         const obj = JSON.parse(raw);
+2409 |         openDetails(obj);
+2410 |       } catch {
+2411 |       }
+2412 |     });
+2413 | 
+2414 |     auditReloadBtn.addEventListener('click', () => loadAudit({ reset: true }));
+2415 |     auditMoreBtn.addEventListener('click', () => loadAudit({ reset: false }));
+2416 | 
+2417 |     const updateClearButtons = () => {
+2418 |       if (auditClearTableBtn) {
+2419 |         auditClearTableBtn.disabled = !auditTableSel || auditTableSel.value === 'all';
+2420 |       }
+2421 |     };
+2422 | 
+2423 |     if (auditClearTableBtn) {
+2424 |       auditClearTableBtn.addEventListener('click', async () => {
+2425 |         if (!auditTableSel || auditTableSel.value === 'all') return;
+2426 |         if (!csrfToken) {
+2427 |           setStatus('Sicherheitsprüfung fehlgeschlagen.');
+2428 |           return;
+2429 |         }
+2430 |         const tableName = auditTableSel.value;
+2431 |         if (!window.confirm(`Audit-Logs für Tabelle "${tableName}" wirklich leeren?`)) return;
+2432 |         try {
+2433 |           setStatus('Lösche …');
+2434 |           const body = new URLSearchParams();
+2435 |           body.set('ajax_action', 'audit_clear_table');
+2436 |           body.set('table_name', tableName);
+2437 |           body.set('csrf_token', csrfToken);
+2438 |           const { ok, data } = await appFetchJson('admin.php', {
+2439 |             method: 'POST',
+2440 |             headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+2441 |             body,
+2442 |           });
+2443 |           if (!ok || !data || !data.success) {
+2444 |             setStatus(data?.error || 'Logs konnten nicht gelöscht werden.');
+2445 |             return;
+2446 |           }
+2447 |           await loadAudit({ reset: true });
+2448 |         } catch {
+2449 |           setStatus('Logs konnten nicht gelöscht werden (Netzwerkfehler).');
+2450 |         }
+2451 |       });
+2452 |     }
+2453 | 
+2454 |     if (auditClearAllBtn) {
+2455 |       auditClearAllBtn.addEventListener('click', async () => {
+2456 |         if (!csrfToken) {
+2457 |           setStatus('Sicherheitsprüfung fehlgeschlagen.');
+2458 |           return;
+2459 |         }
+2460 |         if (!window.confirm('Wirklich alle Audit-Logs global löschen?')) return;
+2461 |         try {
+2462 |           setStatus('Lösche …');
+2463 |           const body = new URLSearchParams();
+2464 |           body.set('ajax_action', 'audit_clear_all');
+2465 |           body.set('csrf_token', csrfToken);
+2466 |           const { ok, data } = await appFetchJson('admin.php', {
+2467 |             method: 'POST',
+2468 |             headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+2469 |             body,
+2470 |           });
+2471 |           if (!ok || !data || !data.success) {
+2472 |             setStatus(data?.error || 'Logs konnten nicht gelöscht werden.');
+2473 |             return;
+2474 |           }
+2475 |           await loadAudit({ reset: true });
+2476 |         } catch {
+2477 |           setStatus('Logs konnten nicht gelöscht werden (Netzwerkfehler).');
+2478 |         }
+2479 |       });
+2480 |     }
+2481 | 
+2482 |     const onFilterChanged = debounce(() => loadAudit({ reset: true }), 250);
+2483 |     [auditTableSel, auditActionSel, auditFromInput, auditToInput].forEach((el) => {
+2484 |       if (!el) return;
+2485 |       el.addEventListener('change', () => loadAudit({ reset: true }));
+2486 |     });
+2487 |     [auditUserInput, auditQInput].forEach((el) => {
+2488 |       if (!el) return;
+2489 |       el.addEventListener('input', onFilterChanged);
+2490 |     });
+2491 | 
+2492 |     if (auditTableSel) {
+2493 |       auditTableSel.addEventListener('change', updateClearButtons);
+2494 |     }
+2495 |     updateClearButtons();
+2496 | 
+2497 |     if (auditAuto) {
+2498 |       const stopAuto = () => {
+2499 |         if (autoTimer) window.clearInterval(autoTimer);
+2500 |         autoTimer = null;
+2501 |       };
+2502 |       const startAuto = () => {
+2503 |         stopAuto();
+2504 |         autoTimer = window.setInterval(() => loadAudit({ reset: true }), 8000);
+2505 |       };
+2506 |       auditAuto.addEventListener('change', () => {
+2507 |         if (auditAuto.checked) startAuto();
+2508 |         else stopAuto();
+2509 |       });
+2510 |       window.addEventListener('beforeunload', stopAuto);
+2511 |     }
+2512 | 
+2513 |     loadAudit({ reset: true });
+2514 |   }
+2515 | });
+
+================================================================================
+FILE: live_web/assets/bridge.css (128 Zeilen)
+================================================================================
+   1 | /**
+   2 |  * @doc-file
+   3 |  * @doc-id live_web.assets.bridge
+   4 |  * @doc-kind style
+   5 |  * @doc-purpose Enthaelt die seitenspezifischen Styles der LaneCounter-Bruecke (Statuskarten, Tabelle,
+   6 |  *             Hinweisboxen und Dark-Theme-Anpassungen).
+   7 |  * @doc-entry Browser laedt das Stylesheet aus live_app/bridge.php (nach assets/style.css).
+   8 |  * @doc-input HTML-Struktur der Brueckenseite und die CSS-Variablen aus style.css.
+   9 |  * @doc-output Gestyltes Layout der Brueckenverwaltung.
+  10 |  * @doc-side-effects Beeinflusst ausschliesslich die Darstellung dieser Seite.
+  11 |  */
+  12 | html[data-theme="dark"] {
+  13 |     --text: #e6e9ef;
+  14 |     --bg: #0b0d10;
+  15 |     --panel: #121621;
+  16 |     --border: #283246;
+  17 |     --muted: #a9b3c3;
+  18 |     --dlrg-schwarz: #2f3845;
+  19 | }
+  20 | html[data-theme="dark"] .panel,
+  21 | html[data-theme="dark"] .alert,
+  22 | html[data-theme="dark"] .table-wrap,
+  23 | html[data-theme="dark"] .stat-card {
+  24 |     background: #141a24;
+  25 |     color: var(--text);
+  26 | }
+  27 | html[data-theme="dark"] tr:nth-child(even) td { background: rgba(255, 255, 255, 0.03); }
+  28 | 
+  29 | body {
+  30 |     background:
+  31 |         radial-gradient(900px 500px at 20% 10%, rgba(255, 237, 0, 0.24), transparent 60%),
+  32 |         radial-gradient(900px 500px at 80% 10%, rgba(5, 105, 180, 0.14), transparent 62%),
+  33 |         linear-gradient(180deg, #8c0710 0%, #e30613 48%, #e30613 100%);
+  34 | }
+  35 | 
+  36 | .stats-grid {
+  37 |     display: grid;
+  38 |     grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  39 |     gap: 14px;
+  40 |     margin-bottom: 18px;
+  41 | }
+  42 | 
+  43 | .stat-card {
+  44 |     border: 1px solid var(--border);
+  45 |     border-radius: 14px;
+  46 |     padding: 16px 18px;
+  47 |     background: #fff;
+  48 | }
+  49 | 
+  50 | .stat-card .stat-value {
+  51 |     font-size: 34px;
+  52 |     font-weight: 800;
+  53 |     line-height: 1;
+  54 |     color: var(--dlrg-rot);
+  55 | }
+  56 | 
+  57 | .stat-card .stat-label {
+  58 |     margin-top: 6px;
+  59 |     font-size: 13px;
+  60 |     color: var(--muted);
+  61 |     font-weight: 600;
+  62 | }
+  63 | 
+  64 | .bridge-actions {
+  65 |     display: flex;
+  66 |     gap: 10px;
+  67 |     flex-wrap: wrap;
+  68 |     margin: 18px 0;
+  69 | }
+  70 | 
+  71 | .table-wrap {
+  72 |     overflow: auto;
+  73 |     border: 1px solid var(--border);
+  74 |     border-radius: 12px;
+  75 |     max-height: 420px;
+  76 | }
+  77 | 
+  78 | table {
+  79 |     width: 100%;
+  80 |     border-collapse: collapse;
+  81 |     min-width: 520px;
+  82 | }
+  83 | 
+  84 | th, td {
+  85 |     padding: 10px 12px;
+  86 |     border-bottom: 1px solid var(--border);
+  87 |     text-align: left;
+  88 |     white-space: nowrap;
+  89 |     font-size: 14px;
+  90 | }
+  91 | 
+  92 | thead th {
+  93 |     background: var(--dlrg-rot);
+  94 |     color: #fff;
+  95 |     position: sticky;
+  96 |     top: 0;
+  97 | }
+  98 | 
+  99 | .badge {
+ 100 |     display: inline-block;
+ 101 |     padding: 2px 10px;
+ 102 |     border-radius: 999px;
+ 103 |     font-size: 12px;
+ 104 |     font-weight: 700;
+ 105 | }
+ 106 | 
+ 107 | .badge-ok { background: #16a34a; color: #fff; }
+ 108 | .badge-warn { background: #e30613; color: #fff; }
+ 109 | 
+ 110 | .hint-box {
+ 111 |     background: #fff8e1;
+ 112 |     border: 1px solid #ffe082;
+ 113 |     border-radius: 12px;
+ 114 |     padding: 14px 16px;
+ 115 |     margin-bottom: 18px;
+ 116 |     font-size: 14px;
+ 117 |     line-height: 1.55;
+ 118 | }
+ 119 | 
+ 120 | html[data-theme="dark"] .hint-box {
+ 121 |     background: rgba(255, 237, 0, 0.08);
+ 122 |     border-color: rgba(255, 237, 0, 0.3);
+ 123 | }
+ 124 | 
+ 125 | @media (max-width: 720px) {
+ 126 |     .stat-card .stat-value { font-size: 26px; }
+ 127 |     .bridge-actions .btn { width: 100%; }
+ 128 | }
+
+================================================================================
+FILE: live_web/assets/bug-report.css (43 Zeilen)
+================================================================================
+   1 | /**
+   2 |  * @doc-file
+   3 |  * @doc-id live_web.assets.bug_report
+   4 |  * @doc-kind style
+   5 |  * @doc-purpose Enthaelt die Styles des schwebenden Bug-Report-Buttons (nur Testphase, SEC-16).
+   6 |  * @doc-entry Wird bei aktivem Melde-Button von live_app/includes/functions.php (bug_report_fab()) per <link> geladen.
+   7 |  * @doc-input Der Button traegt die Klasse .bug-report-fab.
+   8 |  * @doc-output Gestylter, fest positionierter Melde-Button.
+   9 |  * @doc-side-effects Beeinflusst ausschliesslich die Darstellung des Buttons; blendet ihn im Druck aus.
+  10 |  * @doc-note ARCH-01: Frueher lag dieses CSS als Inline-<style> im von bug_report_fab() erzeugten Markup.
+  11 |  *           Es wurde in ein eigenes Asset ausgelagert, damit die Seiten ohne Inline-CSS auskommen (Zero-CDN-CSP).
+  12 |  */
+  13 | 
+  14 | .bug-report-fab {
+  15 |     position: fixed;
+  16 |     right: 16px;
+  17 |     bottom: 16px;
+  18 |     z-index: 2147483647;
+  19 |     display: inline-flex;
+  20 |     align-items: center;
+  21 |     gap: 6px;
+  22 |     padding: 8px 14px;
+  23 |     border-radius: 999px;
+  24 |     background: #e30613;
+  25 |     color: #fff;
+  26 |     font: 600 14px/1.2 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  27 |     text-decoration: none;
+  28 |     box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+  29 |     opacity: 0.9;
+  30 | }
+  31 | 
+  32 | .bug-report-fab:hover,
+  33 | .bug-report-fab:focus {
+  34 |     opacity: 1;
+  35 |     color: #fff;
+  36 |     text-decoration: none;
+  37 | }
+  38 | 
+  39 | @media print {
+  40 |     .bug-report-fab {
+  41 |         display: none;
+  42 |     }
+  43 | }
+
+================================================================================
+FILE: live_web/assets/dashboard.css (290 Zeilen)
+================================================================================
+   1 | /**
+   2 |  * @doc-file
+   3 |  * @doc-id live_web.assets.dashboard
+   4 |  * @doc-kind style
+   5 |  * @doc-purpose Enthaelt die seitenspezifischen Styles des Dashboards (Kennzahlen, Live-Anzeigen, Fortschritt).
+   6 |  * @doc-entry Browser laedt das Stylesheet aus live_app/dashboard/dashboard.php (nach assets/style.css).
+   7 |  * @doc-input HTML-Struktur der Dashboard-Seite und die CSS-Variablen aus style.css.
+   8 |  * @doc-output Gestyltes Layout des Dashboards.
+   9 |  * @doc-side-effects Beeinflusst ausschliesslich die Darstellung dieser Seite.
+  10 |  */
+  11 | 
+  12 | body {
+  13 |     background:
+  14 |         radial-gradient(900px 500px at 20% 10%, rgba(255, 237, 0, 0.24), transparent 60%),
+  15 |         radial-gradient(900px 500px at 80% 10%, rgba(5, 105, 180, 0.14), transparent 62%),
+  16 |         linear-gradient(180deg, #8c0710 0%, #e30613 48%, #e30613 100%);
+  17 | }
+  18 | 
+  19 | .dash-head {
+  20 |     display: grid;
+  21 |     grid-template-columns: minmax(0, 1fr) auto;
+  22 |     gap: 16px;
+  23 |     align-items: start;
+  24 |     margin-bottom: 18px;
+  25 | }
+  26 | 
+  27 | .dash-title h1 {
+  28 |     margin: 0 0 6px 0;
+  29 |     font-size: 30px;
+  30 |     line-height: 1.05;
+  31 | }
+  32 | 
+  33 | .dash-lead {
+  34 |     margin: 0;
+  35 |     color: var(--muted);
+  36 |     font-size: 15px;
+  37 | }
+  38 | 
+  39 | .dash-meta {
+  40 |     display: flex;
+  41 |     gap: 10px;
+  42 |     flex-wrap: wrap;
+  43 |     align-items: center;
+  44 |     margin-top: 12px;
+  45 |     color: var(--muted);
+  46 |     font-size: 13px;
+  47 |     font-weight: 700;
+  48 | }
+  49 | 
+  50 | .dash-dot {
+  51 |     width: 10px;
+  52 |     height: 10px;
+  53 |     border-radius: 999px;
+  54 |     background: rgba(0, 0, 0, 0.18);
+  55 | }
+  56 | 
+  57 | .dash-dot[data-live="1"] {
+  58 |     background: #28a745;
+  59 |     box-shadow: 0 0 0 0 rgba(40, 167, 69, 0.45);
+  60 |     animation: dashpulse 1.2s ease-out infinite;
+  61 | }
+  62 | 
+  63 | @keyframes dashpulse {
+  64 |     0% { box-shadow: 0 0 0 0 rgba(40, 167, 69, 0.45); }
+  65 |     100% { box-shadow: 0 0 0 12px rgba(40, 167, 69, 0); }
+  66 | }
+  67 | 
+  68 | .dash-actions {
+  69 |     display: flex;
+  70 |     gap: 10px;
+  71 |     flex-wrap: wrap;
+  72 |     justify-content: flex-end;
+  73 | }
+  74 | 
+  75 | .dash-kpis {
+  76 |     display: grid;
+  77 |     grid-template-columns: repeat(4, minmax(0, 1fr));
+  78 |     gap: 12px;
+  79 |     margin-bottom: 12px;
+  80 | }
+  81 | 
+  82 | .dash-card {
+  83 |     border: 1px solid var(--border);
+  84 |     border-radius: 16px;
+  85 |     background: #fff;
+  86 |     padding: 18px;
+  87 | }
+  88 | 
+  89 | .dash-card-muted {
+  90 |     color: var(--muted);
+  91 |     font-size: 12px;
+  92 |     font-weight: 900;
+  93 |     letter-spacing: 0.5px;
+  94 |     text-transform: uppercase;
+  95 | }
+  96 | 
+  97 | .dash-card-value {
+  98 |     margin-top: 10px;
+  99 |     font-size: 34px;
+ 100 |     font-weight: 950;
+ 101 |     line-height: 1;
+ 102 | }
+ 103 | 
+ 104 | .dash-card-note {
+ 105 |     margin-top: 8px;
+ 106 |     color: var(--muted);
+ 107 |     font-size: 13px;
+ 108 |     font-weight: 700;
+ 109 | }
+ 110 | 
+ 111 | .dash-layout {
+ 112 |     display: grid;
+ 113 |     grid-template-columns: minmax(0, 1.15fr) minmax(300px, 0.85fr);
+ 114 |     gap: 12px;
+ 115 | }
+ 116 | 
+ 117 | .dash-panel-title {
+ 118 |     display: flex;
+ 119 |     justify-content: space-between;
+ 120 |     align-items: center;
+ 121 |     gap: 10px;
+ 122 |     margin-bottom: 14px;
+ 123 | }
+ 124 | 
+ 125 | .dash-panel-title h2 {
+ 126 |     margin: 0;
+ 127 |     font-size: 18px;
+ 128 | }
+ 129 | 
+ 130 | .dash-list {
+ 131 |     display: grid;
+ 132 |     gap: 12px;
+ 133 | }
+ 134 | 
+ 135 | .dash-row {
+ 136 |     display: grid;
+ 137 |     grid-template-columns: 1fr auto;
+ 138 |     gap: 12px;
+ 139 |     align-items: center;
+ 140 |     padding-bottom: 12px;
+ 141 |     border-bottom: 1px solid rgba(0, 0, 0, 0.07);
+ 142 | }
+ 143 | 
+ 144 | .dash-row:last-child {
+ 145 |     border-bottom: 0;
+ 146 |     padding-bottom: 0;
+ 147 | }
+ 148 | 
+ 149 | .dash-row strong {
+ 150 |     display: block;
+ 151 |     margin-bottom: 2px;
+ 152 |     font-size: 16px;
+ 153 | }
+ 154 | 
+ 155 | .dash-row-value {
+ 156 |     font-size: 16px;
+ 157 |     font-weight: 900;
+ 158 |     white-space: nowrap;
+ 159 | }
+ 160 | 
+ 161 | .dash-progress {
+ 162 |     margin-top: 14px;
+ 163 |     height: 12px;
+ 164 |     border-radius: 999px;
+ 165 |     background: #edf0f3;
+ 166 |     overflow: hidden;
+ 167 | }
+ 168 | 
+ 169 | .dash-progress > span {
+ 170 |     display: block;
+ 171 |     width: calc(var(--pct, 0) * 1%);
+ 172 |     height: 100%;
+ 173 |     background: linear-gradient(90deg, #28a745 0%, #7bc96f 100%);
+ 174 | }
+ 175 | 
+ 176 | .dash-status {
+ 177 |     display: flex;
+ 178 |     gap: 8px;
+ 179 |     flex-wrap: wrap;
+ 180 |     margin-top: 14px;
+ 181 | }
+ 182 | 
+ 183 | .dash-chip {
+ 184 |     display: inline-flex;
+ 185 |     align-items: center;
+ 186 |     min-height: 34px;
+ 187 |     padding: 7px 10px;
+ 188 |     border-radius: 999px;
+ 189 |     background: #f4f6f8;
+ 190 |     color: #24313d;
+ 191 |     font-size: 13px;
+ 192 |     font-weight: 800;
+ 193 | }
+ 194 | 
+ 195 | .dash-chip.ok {
+ 196 |     background: rgba(40, 167, 69, 0.12);
+ 197 |     color: #1f6f35;
+ 198 | }
+ 199 | 
+ 200 | .dash-chip.warn {
+ 201 |     background: rgba(227, 6, 19, 0.10);
+ 202 |     color: #9f1220;
+ 203 | }
+ 204 | 
+ 205 | .dash-table {
+ 206 |     min-width: 0;
+ 207 | }
+ 208 | 
+ 209 | .dash-table table {
+ 210 |     min-width: 100%;
+ 211 | }
+ 212 | 
+ 213 | .dash-table th {
+ 214 |     background: #f4f6f8;
+ 215 |     color: var(--muted);
+ 216 |     font-size: 11px;
+ 217 |     letter-spacing: 0.4px;
+ 218 |     text-transform: uppercase;
+ 219 | }
+ 220 | 
+ 221 | .dash-table td {
+ 222 |     vertical-align: middle;
+ 223 | }
+ 224 | 
+ 225 | .dash-badge {
+ 226 |     display: inline-flex;
+ 227 |     align-items: center;
+ 228 |     border-radius: 999px;
+ 229 |     padding: 4px 9px;
+ 230 |     font-size: 12px;
+ 231 |     font-weight: 800;
+ 232 | }
+ 233 | 
+ 234 | .dash-badge-paid {
+ 235 |     background: rgba(40, 167, 69, 0.12);
+ 236 |     color: #1f6f35;
+ 237 | }
+ 238 | 
+ 239 | .dash-badge-open {
+ 240 |     background: rgba(227, 6, 19, 0.10);
+ 241 |     color: #9f1220;
+ 242 | }
+ 243 | 
+ 244 | @media (max-width: 980px) {
+ 245 |     .dash-head,
+ 246 |     .dash-layout,
+ 247 |     .dash-kpis {
+ 248 |         grid-template-columns: 1fr;
+ 249 |     }
+ 250 | 
+ 251 |     .dash-actions {
+ 252 |         justify-content: flex-start;
+ 253 |     }
+ 254 | }
+ 255 | 
+ 256 | @media (max-width: 680px) {
+ 257 |     .dash-title h1 {
+ 258 |         font-size: 26px;
+ 259 |     }
+ 260 | 
+ 261 |     .dash-actions {
+ 262 |         width: 100%;
+ 263 |     }
+ 264 | 
+ 265 |     .dash-actions > .btn,
+ 266 |     .dash-actions > a,
+ 267 |     .dash-actions > button {
+ 268 |         width: 100%;
+ 269 |     }
+ 270 | 
+ 271 |     .dash-card-value {
+ 272 |         font-size: 30px;
+ 273 |     }
+ 274 | 
+ 275 |     .dash-row {
+ 276 |         grid-template-columns: 1fr;
+ 277 |     }
+ 278 | }
+ 279 | 
+ 280 | .reg-logo--dash {
+ 281 |     margin-bottom: 8px;
+ 282 | }
+ 283 | 
+ 284 | .form-inline {
+ 285 |     display: inline;
+ 286 | }
+ 287 | 
+ 288 | .dash-panel--spaced {
+ 289 |     margin-top: 18px;
+ 290 | }
+
+================================================================================
+FILE: live_web/assets/dashboard.js (130 Zeilen)
+================================================================================
+   1 | /**
+   2 |  * @doc-file
+   3 |  * @doc-id live_web.assets.dashboard
+   4 |  * @doc-kind frontend-controller
+   5 |  * @doc-purpose Steuert Uhrzeit, Auto-Refresh und Online-Status der Dashboard-Uebersicht.
+   6 |  * @doc-entry Browser laedt das Skript aus live_app/dashboard/dashboard.php (nach assets/app.js).
+   7 |  * @doc-input DOM-Elemente der Dashboard-Seite, LocalStorage und window.appFetchJson.
+   8 |  * @doc-output Laufend aktualisierte Uhr- und Statusanzeigen.
+   9 |  * @doc-side-effects Schreibt LocalStorage-Schluessel dash_auto und laedt die Seite bei Bedarf neu.
+  10 |  */
+  11 | 
+  12 | (function () {
+  13 |     var clockLabel = document.getElementById('clockLabel');
+  14 |     var lastUpdate = document.getElementById('lastUpdate');
+  15 |     var toggle = document.getElementById('toggleAutoRefresh');
+  16 |     var liveDot = document.getElementById('liveDot');
+  17 | 
+  18 |     function fmt(dt) {
+  19 |         var dd = String(dt.getDate()).padStart(2, '0');
+  20 |         var mm = String(dt.getMonth() + 1).padStart(2, '0');
+  21 |         var hh = String(dt.getHours()).padStart(2, '0');
+  22 |         var mi = String(dt.getMinutes()).padStart(2, '0');
+  23 |         var ss = String(dt.getSeconds()).padStart(2, '0');
+  24 |         return dd + '.' + mm + '.' + dt.getFullYear() + ' ' + hh + ':' + mi + ':' + ss;
+  25 |     }
+  26 | 
+  27 |     var auto = localStorage.getItem('dash_auto') !== '0';
+  28 |     // @doc-note ARCH-16: Guards fuer den Dauerbetrieb - kein paralleler Refresh und ein Online/Offline-Status.
+  29 |     var refreshInFlight = false;
+  30 |     var isOnline = true;
+  31 | 
+  32 |     function renderToggle() {
+  33 |         toggle.dataset.enabled = auto ? '1' : '0';
+  34 |         toggle.textContent = auto ? 'Auto‑Refresh: an' : 'Auto‑Refresh: aus';
+  35 |         liveDot.dataset.live = (auto && isOnline) ? '1' : '0';
+  36 |     }
+  37 | 
+  38 |     toggle.addEventListener('click', function () {
+  39 |         auto = !auto;
+  40 |         localStorage.setItem('dash_auto', auto ? '1' : '0');
+  41 |         renderToggle();
+  42 |     });
+  43 | 
+  44 |     renderToggle();
+  45 | 
+  46 |     var now = new Date();
+  47 |     clockLabel.textContent = 'Uhr: ' + fmt(now);
+  48 |     lastUpdate.textContent = fmt(now);
+  49 | 
+  50 |     /**
+  51 |      * @doc-function live_app.dashboard.dashboard.setOfflineState
+  52 |      * @doc-purpose Markiert den Dashboard-Status als offline, ohne die Seite hart neu zu laden.
+  53 |      * @param {boolean} offline True, wenn der Server nicht erreichbar ist.
+  54 |      * @returns {void}
+  55 |      */
+  56 |     function setOfflineState(offline) {
+  57 |         isOnline = !offline;
+  58 |         renderToggle();
+  59 |         if (offline) {
+  60 |             lastUpdate.textContent = 'Server nicht erreichbar';
+  61 |         }
+  62 |     }
+  63 | 
+  64 |     var clockTimer = null;
+  65 |     var refreshTimer = null;
+  66 | 
+  67 |     /**
+  68 |      * @doc-function live_app.dashboard.dashboard.autoRefreshTick
+  69 |      * @doc-purpose Prueft vor dem Neuladen die Erreichbarkeit des Servers und laedt nur dann neu.
+  70 |      * @returns {Promise<void>}
+  71 |      * @doc-note ARCH-16: Kein harter location.reload() ohne Erreichbarkeitspruefung; appFetchJson
+  72 |      *           bricht nach 8s ab, damit ein offline-Server keinen Request-Stau verursacht.
+  73 |      */
+  74 |     async function autoRefreshTick() {
+  75 |         if (!auto || refreshInFlight) {
+  76 |             return;
+  77 |         }
+  78 |         refreshInFlight = true;
+  79 |         try {
+  80 |             var result = await window.appFetchJson(
+  81 |                 window.location.pathname + '?_ping=' + Date.now(),
+  82 |                 { cache: 'no-store', credentials: 'same-origin' },
+  83 |                 8000
+  84 |             );
+  85 |             if (result.ok) {
+  86 |                 window.location.reload();
+  87 |                 return;
+  88 |             }
+  89 |             setOfflineState(true);
+  90 |         } catch (e) {
+  91 |             setOfflineState(true);
+  92 |         } finally {
+  93 |             refreshInFlight = false;
+  94 |         }
+  95 |     }
+  96 | 
+  97 |     function startTimers() {
+  98 |         if (clockTimer !== null || refreshTimer !== null) {
+  99 |             return;
+ 100 |         }
+ 101 |         clockTimer = window.setInterval(function () {
+ 102 |             clockLabel.textContent = 'Uhr: ' + fmt(new Date());
+ 103 |         }, 1000);
+ 104 |         refreshTimer = window.setInterval(autoRefreshTick, 30000);
+ 105 |     }
+ 106 | 
+ 107 |     function stopTimers() {
+ 108 |         if (clockTimer !== null) {
+ 109 |             window.clearInterval(clockTimer);
+ 110 |             clockTimer = null;
+ 111 |         }
+ 112 |         if (refreshTimer !== null) {
+ 113 |             window.clearInterval(refreshTimer);
+ 114 |             refreshTimer = null;
+ 115 |         }
+ 116 |     }
+ 117 | 
+ 118 |     startTimers();
+ 119 | 
+ 120 |     // @doc-note ARCH-16: Timer im Hintergrund-Tab pausieren und beim Verlassen sauber freigeben.
+ 121 |     document.addEventListener('visibilitychange', function () {
+ 122 |         if (document.hidden) {
+ 123 |             stopTimers();
+ 124 |         } else {
+ 125 |             startTimers();
+ 126 |         }
+ 127 |     });
+ 128 | 
+ 129 |     window.addEventListener('beforeunload', stopTimers);
+ 130 | })();
+

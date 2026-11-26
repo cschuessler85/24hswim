@@ -1,0 +1,11 @@
+/config/http/.htpasswd
+# Zugangsdaten (lokal, nicht versionieren)
+/config/.env
+/storage/backups/*.sql
+/storage/logs/*.log
+# Laufzeitartefakte: Schema-Migrationsmarker, Bruecken-Marker/-Sperre, Throttling-Zustand, Live-Cache
+/storage/.schema_v*.migrated
+/storage/.schema_v*.lock
+/storage/.lc_bridge.*
+/storage/.live_overview.cache.json
+/storage/logs/login_attempts.json

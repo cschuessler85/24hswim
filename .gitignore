@@ -1,0 +1,103 @@
+# --- Umgebungs- und Zugangsdaten ---
+# .env wird NICHT versioniert. Im Repo liegt nur die Vorlage .env.example.
+.env
+.env.*
+!.env.example
+live_app/config/http/.htpasswd
+
+# --- Datenbanken und Laufzeitdaten ---
+*.sqlite
+*.sqlite-journal
+*.sqlite-shm
+*.sqlite-wal
+
+# --- JSON- und CSV-Daten mit personenbezogenen Daten ---
+*.json
+!package.json
+!composer.json
+!composer.lock
+!tsconfig*.json
+!jsconfig.json
+!config.json
+24hschwimmen.json
+supply_mask/.old/schwimmer-final.csv
+supply_mask/.old/teilnehmer.csv
+supply_mask/go/schwimmer-final.csv
+# Tabellarische Daten generell nicht versionieren (nur Beispielvorlagen erlaubt)
+*.csv
+*.xlsx
+*.xls
+*.ods
+!*example*.csv
+!*.example.csv
+!*vorlage*.csv
+
+# --- Sessions, Backups und Logs ---
+/storage/
+/storage/sessions/
+/storage/backups/
+/storage/logs/
+live_app/storage/sessions/
+live_app/storage/backups/*.sql
+live_app/storage/logs/*.log
+# Laufzeitartefakte der Schema-Migration (Marker- und Lock-Datei)
+live_app/storage/.schema_v2.migrated
+live_app/storage/.schema_v2.lock
+live_app/storage/.schema_v*.migrated
+live_app/storage/.schema_v*.lock
+# LaneCounter-Bruecke (Marker- und Sperrdatei)
+live_app/storage/.lc_bridge.*
+# Login-Throttling-Zustand (gehashte Schluessel)
+live_app/storage/logs/login_attempts.json
+*.log
+
+# --- SQL-Dumps ---
+*.sql
+!setup.sql
+
+# --- Temporäre Uploads ---
+tmp_uploads/
+live_app/tmp_uploads/
+
+# --- Alter/veralteter Datenbestand (DSGVO-relevant) ---
+supply_mask/.old/
+
+# --- Debug-Hilfen ---
+.dbg/
+code_review_export.txt
+
+# --- Audit-Berichte (koennen sensible Befunde und Fundstellen enthalten) ---
+*_AUDIT.md
+
+# --- Python ---
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+.venv/
+venv/
+env/
+
+# --- Editor / OS ---
+.vscode/
+.idea/
+.traecontext
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# --- Release / Build-Artefakte ---
+*.zip
+*.tar.gz
+*.bak
+*.old
+
+# --- Composer-Abhaengigkeiten ---
+# vendor wird nicht versioniert; bei Bedarf per "composer install" wiederherstellen
+live_app/vendor/
+
+# --- Externe Projekte (nicht im Repo) ---
+lane_counter/
+node_modules

@@ -1,0 +1,43 @@
+/**
+ * @doc-file
+ * @doc-id live_web.assets.bug_report
+ * @doc-kind style
+ * @doc-purpose Enthaelt die Styles des schwebenden Bug-Report-Buttons (nur Testphase, SEC-16).
+ * @doc-entry Wird bei aktivem Melde-Button von live_app/includes/functions.php (bug_report_fab()) per <link> geladen.
+ * @doc-input Der Button traegt die Klasse .bug-report-fab.
+ * @doc-output Gestylter, fest positionierter Melde-Button.
+ * @doc-side-effects Beeinflusst ausschliesslich die Darstellung des Buttons; blendet ihn im Druck aus.
+ * @doc-note ARCH-01: Frueher lag dieses CSS als Inline-<style> im von bug_report_fab() erzeugten Markup.
+ *           Es wurde in ein eigenes Asset ausgelagert, damit die Seiten ohne Inline-CSS auskommen (Zero-CDN-CSP).
+ */
+
+.bug-report-fab {
+    position: fixed;
+    right: 1rem;
+    bottom: 1rem;
+    z-index: 2147483647;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0.5rem 0.875rem;
+    border-radius: 62.4375rem;
+    background: #e30613;
+    color: #fff;
+    font: 600 0.875rem/1.2 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    text-decoration: none;
+    box-shadow: 0 2px 0.625rem rgba(0, 0, 0, 0.25);
+    opacity: 0.9;
+}
+
+.bug-report-fab:hover,
+.bug-report-fab:focus {
+    opacity: 1;
+    color: #fff;
+    text-decoration: none;
+}
+
+@media print {
+    .bug-report-fab {
+        display: none;
+    }
+}

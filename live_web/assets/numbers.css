@@ -1,0 +1,319 @@
+/**
+ * @doc-file
+ * @doc-id live_web.assets.numbers
+ * @doc-kind style
+ * @doc-purpose Enthaelt die seitenspezifischen Styles der Startnummernverwaltung (Nummernkacheln,
+ *             Filterleiste, Tabs, Modal- und Dark-Theme-Anpassungen).
+ * @doc-entry Browser laedt das Stylesheet aus live_app/numbers.php (nach assets/style.css).
+ * @doc-input HTML-Struktur der Startnummernseite und die CSS-Variablen aus style.css.
+ * @doc-output Gestyltes Layout der Startnummernverwaltung.
+ * @doc-side-effects Beeinflusst ausschliesslich die Darstellung dieser Seite.
+ */
+html[data-theme="dark"] {
+    --text: #e6e9ef;
+    --bg: #0b0d10;
+    --panel: #121621;
+    --border: #283246;
+    --muted: #a9b3c3;
+    --focus: rgba(255, 237, 0, 0.18);
+    --dlrg-schwarz: #2f3845;
+}
+html[data-theme="dark"] .panel,
+html[data-theme="dark"] .alert,
+html[data-theme="dark"] .modal-panel {
+    background: #141a24;
+    color: var(--text);
+}
+html[data-theme="dark"] input[type="text"],
+html[data-theme="dark"] input[type="number"],
+html[data-theme="dark"] select {
+    background: #0f131a;
+    color: var(--text);
+    border-color: var(--border);
+}
+html[data-theme="dark"] tr:nth-child(even) td {
+    background: rgba(255, 255, 255, 0.03);
+}
+html[data-theme="dark"] .admin-session-info,
+html[data-theme="dark"] .filter-bar,
+html[data-theme="dark"] .filter-legend-item {
+    background: #141a24;
+    color: var(--text);
+}
+html[data-theme="dark"] .admin-session-badge {
+    background: rgba(255, 255, 255, 0.05);
+    border-color: rgba(255, 255, 255, 0.08);
+    color: var(--text);
+}
+html[data-theme="dark"] .numbers-page-subtitle,
+html[data-theme="dark"] .assign-help,
+html[data-theme="dark"] .filter-legend,
+html[data-theme="dark"] .num-box .info {
+    color: var(--muted);
+}
+html[data-theme="dark"] .num-box {
+    background: #10151f;
+    border-color: var(--border);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+}
+html[data-theme="dark"] .num-box.status-frei {
+    background: linear-gradient(180deg, rgba(40, 167, 69, 0.20) 0%, rgba(16, 21, 31, 0.96) 100%);
+    border-left-color: #4fd17b;
+    box-shadow: inset 0 0 0 1px rgba(79, 209, 123, 0.12), 0 1px 2px rgba(0, 0, 0, 0.18);
+}
+html[data-theme="dark"] .num-box.status-reserviert {
+    background: linear-gradient(180deg, rgba(255, 237, 0, 0.24) 0%, rgba(16, 21, 31, 0.96) 100%);
+    border-left-color: #ffed00;
+    box-shadow: inset 0 0 0 1px rgba(255, 237, 0, 0.10), 0 1px 2px rgba(0, 0, 0, 0.18);
+}
+html[data-theme="dark"] .num-box.status-vergeben {
+    background: linear-gradient(180deg, rgba(227, 6, 19, 0.28) 0%, rgba(16, 21, 31, 0.96) 100%);
+    border-left-color: #ff5c69;
+    box-shadow: inset 0 0 0 1px rgba(255, 92, 105, 0.12), 0 1px 2px rgba(0, 0, 0, 0.18);
+}
+html[data-theme="dark"] .num-box .number,
+html[data-theme="dark"] .filter-legend-item,
+html[data-theme="dark"] .modal-close {
+    color: var(--text);
+}
+body {
+    background:
+        radial-gradient(56.25rem 31.25rem at 20% 10%, rgba(255, 237, 0, 0.24), transparent 60%),
+        radial-gradient(56.25rem 31.25rem at 80% 10%, rgba(5, 105, 180, 0.14), transparent 62%),
+        linear-gradient(180deg, #8c0710 0%, #e30613 48%, #e30613 100%);
+}
+.numbers-topbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.875rem;
+    justify-content: space-between;
+    align-items: flex-start;
+}
+.numbers-topbar-copy {
+    flex: 1 1 26.25rem;
+    max-width: 51.25rem;
+}
+.numbers-page-title {
+    margin: 0;
+    font-size: 1.875rem;
+    line-height: 1.04;
+    letter-spacing: -0.02em;
+}
+.numbers-page-subtitle {
+    margin: 0.375rem 0 0;
+    color: #5a6570;
+    font-size: 0.9375rem;
+    line-height: 1.5;
+}
+.numbers-topbar-actions,
+.numbers-topbar-left {
+    display: flex;
+    gap: 0.625rem;
+    flex-wrap: wrap;
+    align-items: center;
+}
+.numbers-topbar-actions {
+    margin-left: auto;
+    justify-content: flex-end;
+}
+.numbers-theme-toggle {
+    width: 100%;
+}
+.numbers-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr));
+    gap: 0.625rem;
+    margin-top: 1rem;
+}
+.num-box {
+    border: 1px solid var(--border);
+    border-radius: 0.75rem;
+    padding: 0.75rem 0.625rem;
+    text-align: center;
+    background: #fff;
+    position: relative;
+    cursor: pointer;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+    transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
+    appearance: none;
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    width: 100%;
+    color: inherit;
+}
+.num-box:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 0.625rem 1.125rem rgba(0, 0, 0, 0.08);
+}
+.num-box.readonly {
+    cursor: default;
+}
+.num-box:disabled {
+    cursor: default;
+    opacity: 1;
+}
+.num-box.readonly:hover,
+.num-box:disabled:hover {
+    transform: none;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+.num-box.status-frei {
+    border-left: 0.3125rem solid #28a745; /* Bootstrap Grün */
+    background: linear-gradient(180deg, #f2fcf5 0%, #ffffff 100%);
+}
+.num-box.status-reserviert {
+    border-left: 0.3125rem solid #ffed00; /* DLRG Gelb */
+    background: linear-gradient(180deg, #fff9cc 0%, #fffdf0 100%);
+}
+.num-box.status-vergeben {
+    border-left: 0.3125rem solid #e30613; /* DLRG Rot */
+    background: linear-gradient(180deg, #ffd9dd 0%, #fdf0f0 100%);
+}
+.num-box .number {
+    display: block;
+    font-size: 1.5em;
+    font-weight: bold;
+    color: #575756; /* DLRG Tiefschwarz */
+    line-height: 1.1;
+}
+.num-box .info {
+    display: block;
+    font-size: 0.8125rem;
+    margin-top: 0.4375rem;
+    color: #666;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Modal Styles */
+.filter-bar {
+    display: flex;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+    align-items: center;
+    flex-wrap: wrap;
+    padding: 0.75rem 0.875rem;
+    border: 1px solid var(--border);
+    border-radius: 0.75rem;
+    background: #f7f8fb;
+}
+
+#statusFilter {
+    flex: 0 0 auto;
+    min-width: 11.25rem;
+}
+
+#searchFilter {
+    flex: 1 1 16.25rem;
+    min-width: 13.75rem;
+    width: auto;
+}
+
+.filter-legend {
+    margin-left: auto;
+    display: flex;
+    gap: 0.625rem;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    font-size: 0.875rem;
+}
+
+.filter-legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.25rem 0.625rem;
+    border-radius: 62.4375rem;
+    background: rgba(255, 255, 255, 0.78);
+    border: 1px solid var(--border);
+}
+
+.filter-legend-swatch {
+    width: 0.625rem;
+    height: 0.625rem;
+    border-radius: 62.4375rem;
+    display: inline-block;
+}
+
+@media (max-width: 720px) {
+    .filter-legend {
+        margin-left: 0;
+        justify-content: flex-start;
+    }
+}
+
+.tabs {
+    display: flex;
+    gap: 0.625rem;
+    margin-bottom: 0.875rem;
+    flex-wrap: wrap;
+}
+
+.tab-btn {
+    min-width: 7.75rem;
+}
+
+.assign-help {
+    margin: 0 0 0.5rem 0;
+    font-size: 0.92em;
+    color: #5a6570;
+}
+
+#t_search {
+    margin-bottom: 0.5rem !important;
+}
+
+#t_select {
+    min-height: 20rem;
+    height: auto;
+    font-size: 0.9375rem;
+    line-height: 1.35;
+    padding-top: 0.5rem;
+    padding-bottom: 0.5rem;
+}
+
+@media (max-width: 720px) {
+    #t_select {
+        min-height: 16.25rem;
+    }
+
+    .numbers-topbar,
+    .numbers-topbar-left,
+    .numbers-topbar-actions,
+    .reserve-form-row {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .numbers-topbar .btn,
+    .numbers-topbar-left .btn,
+    .numbers-topbar-action,
+    .filter-bar > label,
+    #statusFilter,
+    #searchFilter,
+    .tab-btn,
+    #m_actions .btn {
+        width: 100%;
+    }
+
+    .numbers-topbar-copy {
+        max-width: none;
+    }
+
+    .numbers-topbar-action {
+        min-width: 0 !important;
+    }
+
+    .filter-bar {
+        gap: 0.625rem;
+    }
+
+    .filter-legend {
+        width: 100%;
+    }
+
+    .tabs {
+        gap: 0.5rem;
+    }
+}

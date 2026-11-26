@@ -1,0 +1,2512 @@
+================================================================================
+FILE: live_app/includes/security_bootstrap.php (423 Zeilen)
+================================================================================
+   1 | <?php
+   2 | /**
+   3 |  * @doc-file
+   4 |  * @doc-id live_app.includes.security_bootstrap
+   5 |  * @doc-kind bootstrap
+   6 |  * @doc-purpose Zentrale Sicherheitsgrundlage der Anwendung. Buendelt Logging, robuste Fehlerbehandlung,
+   7 |  *             Session-Haertung, Request-Guards und CSV-Schutz und bedient damit SEC-06, SEC-07 und SEC-09.
+   8 |  * @doc-entry Wird frueh aus includes/db_connect.php eingebunden; die einzelnen Schritte werden dort an der
+   9 |  *            jeweils passenden Stelle aufgerufen.
+  10 |  * @doc-input Umgebungswerte (APP_ENV, APP_DEBUG sowie optionale APP_SESSION_*), Session-Status und Request-Kontext.
+  11 |  * @doc-output Stellt die Funktionen app_log_error(), app_register_error_handlers(), app_session_harden_ini(),
+  12 |  *             app_session_enforce_timeouts(), app_enforce_request_guards(), app_require_post() und app_csv_safe() bereit.
+  13 |  * @doc-side-effects Setzt Session-INI-Werte, registriert Fehler-Handler und schreibt Logdateien. Startet selbst
+  14 |  *                  bewusst keine Session und sendet keine Ausgabe.
+  15 |  * @doc-note Diese Datei definiert beim Einbinden ausschliesslich Funktionen (jeweils mit function_exists-Guard)
+  16 |  *           und fuehrt keine Seiteneffekte aus, damit die Aufrufreihenfolge vollstaendig in db_connect.php liegt.
+  17 |  */
+  18 | declare(strict_types=1);
+  19 | 
+  20 | if (!defined('APP_ROOT')) {
+  21 |     define('APP_ROOT', dirname(__DIR__));
+  22 | }
+  23 | 
+  24 | // @doc-section config-helpers
+  25 | // @doc-purpose Liest Umgebungswerte robust aus getenv und $_ENV und leitet den Entwicklungsmodus ab.
+  26 | 
+  27 | /**
+  28 |  * @doc-function live_app.includes.security_bootstrap.app_security_env
+  29 |  * @doc-purpose Liest einen Umgebungswert bevorzugt aus getenv und ersatzweise aus $_ENV.
+  30 |  * @doc-param string $key Name des Umgebungswerts.
+  31 |  * @doc-param string $default Rueckfallwert, wenn der Wert fehlt oder leer ist.
+  32 |  * @doc-return string Gelesener Wert oder Rueckfallwert.
+  33 |  *
+  34 |  * @param string $key Name des Umgebungswerts.
+  35 |  * @param string $default Rueckfallwert, wenn der Wert fehlt oder leer ist.
+  36 |  * @return string Gelesener Wert oder Rueckfallwert.
+  37 |  */
+  38 | if (!function_exists('app_security_env')) {
+  39 |     function app_security_env(string $key, string $default = ''): string
+  40 |     {
+  41 |         $value = getenv($key);
+  42 |         if ($value !== false && $value !== '') {
+  43 |             return (string)$value;
+  44 |         }
+  45 |         if (isset($_ENV[$key]) && $_ENV[$key] !== '') {
+  46 |             return (string)$_ENV[$key];
+  47 |         }
+  48 |         return $default;
+  49 |     }
+  50 | }
+  51 | 
+  52 | /**
+  53 |  * @doc-function live_app.includes.security_bootstrap.app_security_is_dev
+  54 |  * @doc-purpose Ermittelt, ob die Anwendung im Entwicklungsmodus laeuft.
+  55 |  * @doc-return bool True fuer APP_ENV in {development, dev, local}, sonst false.
+  56 |  *
+  57 |  * @return bool True im Entwicklungsmodus, sonst false.
+  58 |  */
+  59 | if (!function_exists('app_security_is_dev')) {
+  60 |     function app_security_is_dev(): bool
+  61 |     {
+  62 |         $env = strtolower(trim(app_security_env('APP_ENV', 'production')));
+  63 |         return in_array($env, ['development', 'dev', 'local'], true);
+  64 |     }
+  65 | }
+  66 | 
+  67 | /**
+  68 |  * @doc-function live_app.includes.security_bootstrap.app_storage_dir
+  69 |  * @doc-purpose Liefert einen absoluten Pfad innerhalb des privaten storage-Verzeichnisses.
+  70 |  * @doc-param string $sub Optionaler Unterordner relativ zu storage.
+  71 |  * @doc-return string Absoluter Verzeichnispfad.
+  72 |  *
+  73 |  * @param string $sub Optionaler Unterordner relativ zu storage.
+  74 |  * @return string Absoluter Verzeichnispfad.
+  75 |  */
+  76 | if (!function_exists('app_storage_dir')) {
+  77 |     function app_storage_dir(string $sub = ''): string
+  78 |     {
+  79 |         $base = APP_ROOT . DIRECTORY_SEPARATOR . 'storage';
+  80 |         if ($sub === '') {
+  81 |             return $base;
+  82 |         }
+  83 |         $normalized = ltrim(str_replace(['\\', '/'], DIRECTORY_SEPARATOR, $sub), DIRECTORY_SEPARATOR);
+  84 |         return $base . DIRECTORY_SEPARATOR . $normalized;
+  85 |     }
+  86 | }
+  87 | 
+  88 | // @doc-section error-logging
+  89 | // @doc-purpose Schreibt Anwendungsfehler in eine eigene Logdatei und registriert dauerhaft aktive Fehler-Handler.
+  90 | 
+  91 | /**
+  92 |  * @doc-function live_app.includes.security_bootstrap.app_log_error
+  93 |  * @doc-purpose Schreibt eine Fehlermeldung mit Zeitstempel in storage/logs/app-error.log.
+  94 |  * @doc-param string $message Zu protokollierende Meldung.
+  95 |  * @doc-return void
+  96 |  * @doc-note Faellt auf error_log() zurueck, wenn die Logdatei nicht schreibbar ist.
+  97 |  *
+  98 |  * @param string $message Zu protokollierende Meldung.
+  99 |  * @return void
+ 100 |  */
+ 101 | if (!function_exists('app_log_error')) {
+ 102 |     function app_log_error(string $message): void
+ 103 |     {
+ 104 |         $safe = str_replace(["\r", "\n"], ' ', $message);
+ 105 |         $line = '[' . date('Y-m-d H:i:s') . '] ' . $safe . PHP_EOL;
+ 106 |         $dir = app_storage_dir('logs');
+ 107 |         if (!is_dir($dir)) {
+ 108 |             @mkdir($dir, 0700, true);
+ 109 |         }
+ 110 |         $file = $dir . DIRECTORY_SEPARATOR . 'app-error.log';
+ 111 |         if (@file_put_contents($file, $line, FILE_APPEND | LOCK_EX) === false) {
+ 112 |             error_log($safe);
+ 113 |         }
+ 114 |     }
+ 115 | }
+ 116 | 
+ 117 | /**
+ 118 |  * @doc-function live_app.includes.security_bootstrap.app_register_error_handlers
+ 119 |  * @doc-purpose Registriert Fehler-, Exception- und Shutdown-Handler dauerhaft, unabhaengig von APP_DEBUG.
+ 120 |  * @doc-return void
+ 121 |  * @doc-note In Produktion bleiben Details verborgen (display_errors=0), in der Entwicklung werden sie angezeigt.
+ 122 |  *           Interne Fehlerdetails gehen immer in die Logdatei und nie an den Client. Der Shutdown-Handler
+ 123 |  *           reagiert nur auf echte Fatalfehler-Typen.
+ 124 |  *
+ 125 |  * @return void
+ 126 |  */
+ 127 | if (!function_exists('app_register_error_handlers')) {
+ 128 |     function app_register_error_handlers(): void
+ 129 |     {
+ 130 |         if (defined('APP_SECURITY_HANDLERS_REGISTERED')) {
+ 131 |             return;
+ 132 |         }
+ 133 |         define('APP_SECURITY_HANDLERS_REGISTERED', true);
+ 134 | 
+ 135 |         $isDev = app_security_is_dev();
+ 136 |         error_reporting(E_ALL);
+ 137 |         @ini_set('log_errors', '1');
+ 138 |         @ini_set('display_errors', $isDev ? '1' : '0');
+ 139 |         @ini_set('display_startup_errors', $isDev ? '1' : '0');
+ 140 | 
+ 141 |         $logDir = app_storage_dir('logs');
+ 142 |         if (is_dir($logDir) && is_writable($logDir)) {
+ 143 |             @ini_set('error_log', $logDir . DIRECTORY_SEPARATOR . 'php-error.log');
+ 144 |         }
+ 145 | 
+ 146 |         set_error_handler(static function (int $severity, string $message, string $file = '', int $line = 0): bool {
+ 147 |             if ((error_reporting() & $severity) === 0) {
+ 148 |                 return false;
+ 149 |             }
+ 150 |             app_log_error('PHP-Fehler (' . $severity . '): ' . $message . ' in ' . $file . ':' . $line);
+ 151 |             // Standardbehandlung beibehalten, damit display_errors/error_log weiter greifen.
+ 152 |             return false;
+ 153 |         });
+ 154 | 
+ 155 |         set_exception_handler(static function (Throwable $e) use ($isDev): void {
+ 156 |             app_log_error('Unbehandelte Exception: ' . get_class($e) . ': ' . $e->getMessage()
+ 157 |                 . ' in ' . $e->getFile() . ':' . $e->getLine());
+ 158 |             if (!headers_sent()) {
+ 159 |                 http_response_code(500);
+ 160 |                 header('Content-Type: text/plain; charset=utf-8');
+ 161 |             }
+ 162 |             if ($isDev) {
+ 163 |                 echo 'Unbehandelte Exception: ' . get_class($e) . "\n";
+ 164 |                 echo $e->getMessage() . "\n";
+ 165 |                 return;
+ 166 |             }
+ 167 |             echo 'Interner Serverfehler.';
+ 168 |         });
+ 169 | 
+ 170 |         register_shutdown_function(static function () use ($isDev): void {
+ 171 |             $err = error_get_last();
+ 172 |             if (!is_array($err)) {
+ 173 |                 return;
+ 174 |             }
+ 175 |             $fatal = E_ERROR | E_PARSE | E_CORE_ERROR | E_COMPILE_ERROR | E_USER_ERROR;
+ 176 |             if (((int)($err['type'] ?? 0) & $fatal) === 0) {
+ 177 |                 return;
+ 178 |             }
+ 179 |             app_log_error('Fataler Fehler: ' . ($err['message'] ?? '') . ' in ' . ($err['file'] ?? '') . ':' . ($err['line'] ?? 0));
+ 180 |             if (!headers_sent()) {
+ 181 |                 http_response_code(500);
+ 182 |                 header('Content-Type: text/plain; charset=utf-8');
+ 183 |             }
+ 184 |             if ($isDev) {
+ 185 |                 echo 'Fataler Fehler: ' . ($err['message'] ?? '') . "\n";
+ 186 |                 echo ($err['file'] ?? '') . ':' . ($err['line'] ?? 0) . "\n";
+ 187 |                 return;
+ 188 |             }
+ 189 |             echo 'Interner Serverfehler.';
+ 190 |         });
+ 191 |     }
+ 192 | }
+ 193 | 
+ 194 | // @doc-section session-hardening
+ 195 | // @doc-purpose Haertet die PHP-Session (INI, Idle-/Absolut-Timeout, ID-Rotation) gegen Hijacking und Fixation.
+ 196 | 
+ 197 | /**
+ 198 |  * @doc-function live_app.includes.security_bootstrap.app_session_harden_ini
+ 199 |  * @doc-purpose Setzt die Session-INI-Werte fuer strikte, cookiefreie und ausreichend lange Session-IDs.
+ 200 |  * @doc-return void
+ 201 |  * @doc-note Muss vor session_start() aufgerufen werden und ist im CLI-Betrieb sowie nach Sessionstart wirkungslos.
+ 202 |  *
+ 203 |  * @return void
+ 204 |  */
+ 205 | if (!function_exists('app_session_harden_ini')) {
+ 206 |     function app_session_harden_ini(): void
+ 207 |     {
+ 208 |         if (PHP_SAPI === 'cli' || session_status() === PHP_SESSION_ACTIVE) {
+ 209 |             return;
+ 210 |         }
+ 211 |         @ini_set('session.use_strict_mode', '1');
+ 212 |         @ini_set('session.use_only_cookies', '1');
+ 213 |         @ini_set('session.use_trans_sid', '0');
+ 214 |         @ini_set('session.cookie_httponly', '1');
+ 215 |         @ini_set('session.cookie_samesite', 'Strict');
+ 216 |         @ini_set('session.sid_length', '48');
+ 217 |         @ini_set('session.sid_bits_per_character', '5');
+ 218 | 
+ 219 |         $secure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+ 220 |             || (!empty($_SERVER['SERVER_PORT']) && (int)$_SERVER['SERVER_PORT'] === 443)
+ 221 |             || (!empty($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https');
+ 222 |         if ($secure) {
+ 223 |             @ini_set('session.cookie_secure', '1');
+ 224 |         }
+ 225 |     }
+ 226 | }
+ 227 | 
+ 228 | /**
+ 229 |  * @doc-function live_app.includes.security_bootstrap.app_session_expire
+ 230 |  * @doc-purpose Verwirft die aktuelle Session vollstaendig und entfernt das Session-Cookie.
+ 231 |  * @doc-return void
+ 232 |  *
+ 233 |  * @return void
+ 234 |  */
+ 235 | if (!function_exists('app_session_expire')) {
+ 236 |     function app_session_expire(): void
+ 237 |     {
+ 238 |         $_SESSION = [];
+ 239 |         if (!headers_sent() && session_status() === PHP_SESSION_ACTIVE && ini_get('session.use_cookies')) {
+ 240 |             $params = session_get_cookie_params();
+ 241 |             setcookie(session_name(), '', [
+ 242 |                 'expires' => time() - 42000,
+ 243 |                 'path' => (string)($params['path'] ?? '/'),
+ 244 |                 'domain' => (string)($params['domain'] ?? ''),
+ 245 |                 'secure' => (bool)($params['secure'] ?? false),
+ 246 |                 'httponly' => true,
+ 247 |                 'samesite' => 'Strict',
+ 248 |             ]);
+ 249 |         }
+ 250 |         if (session_status() === PHP_SESSION_ACTIVE) {
+ 251 |             @session_destroy();
+ 252 |         }
+ 253 |     }
+ 254 | }
+ 255 | 
+ 256 | /**
+ 257 |  * @doc-function live_app.includes.security_bootstrap.app_session_enforce_timeouts
+ 258 |  * @doc-purpose Erzwingt Idle- und Absolut-Timeout der Session und rotiert die Session-ID regelmaessig.
+ 259 |  * @doc-return void
+ 260 |  * @doc-note Standardwerte: Idle 1800 s, Absolut 43200 s, Rotation 900 s. Ueber APP_SESSION_IDLE,
+ 261 |  *           APP_SESSION_ABSOLUTE und APP_SESSION_REGEN ueberschreibbar (0 deaktiviert die jeweilige Regel).
+ 262 |  *
+ 263 |  * @return void
+ 264 |  */
+ 265 | if (!function_exists('app_session_enforce_timeouts')) {
+ 266 |     function app_session_enforce_timeouts(): void
+ 267 |     {
+ 268 |         if (PHP_SAPI === 'cli' || session_status() !== PHP_SESSION_ACTIVE) {
+ 269 |             return;
+ 270 |         }
+ 271 | 
+ 272 |         $now = time();
+ 273 |         $idle = (int)app_security_env('APP_SESSION_IDLE', '1800');
+ 274 |         $absolute = (int)app_security_env('APP_SESSION_ABSOLUTE', '43200');
+ 275 |         $regen = (int)app_security_env('APP_SESSION_REGEN', '900');
+ 276 | 
+ 277 |         if (!isset($_SESSION['__sec_started'])) {
+ 278 |             $_SESSION['__sec_started'] = $now;
+ 279 |             $_SESSION['__sec_seen'] = $now;
+ 280 |             $_SESSION['__sec_regen'] = $now;
+ 281 |             return;
+ 282 |         }
+ 283 | 
+ 284 |         $started = (int)$_SESSION['__sec_started'];
+ 285 |         $seen = (int)$_SESSION['__sec_seen'];
+ 286 | 
+ 287 |         if ($idle > 0 && ($now - $seen) > $idle) {
+ 288 |             app_session_expire();
+ 289 |             return;
+ 290 |         }
+ 291 |         if ($absolute > 0 && ($now - $started) > $absolute) {
+ 292 |             app_session_expire();
+ 293 |             return;
+ 294 |         }
+ 295 | 
+ 296 |         $_SESSION['__sec_seen'] = $now;
+ 297 |         if ($regen > 0 && ($now - (int)$_SESSION['__sec_regen']) > $regen) {
+ 298 |             @session_regenerate_id(true);
+ 299 |             $_SESSION['__sec_regen'] = $now;
+ 300 |         }
+ 301 |     }
+ 302 | }
+ 303 | 
+ 304 | // @doc-section request-guards
+ 305 | // @doc-purpose Erzwingt zulaessige HTTP-Methoden und setzt einen Basisschutz gegen MIME-Sniffing.
+ 306 | 
+ 307 | /**
+ 308 |  * @doc-function live_app.includes.security_bootstrap.app_enforce_request_guards
+ 309 |  * @doc-purpose Blockiert unzulaessige HTTP-Methoden und setzt den nosniff-Header.
+ 310 |  * @doc-return void
+ 311 |  * @doc-note Erlaubt GET, HEAD und POST; alles andere wird mit 405 beendet.
+ 312 |  *
+ 313 |  * @return void
+ 314 |  */
+ 315 | if (!function_exists('app_enforce_request_guards')) {
+ 316 |     function app_enforce_request_guards(): void
+ 317 |     {
+ 318 |         if (PHP_SAPI === 'cli') {
+ 319 |             return;
+ 320 |         }
+ 321 |         if (!headers_sent()) {
+ 322 |             header('X-Content-Type-Options: nosniff');
+ 323 |         }
+ 324 |         $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
+ 325 |         if (!in_array($method, ['GET', 'HEAD', 'POST'], true)) {
+ 326 |             if (!headers_sent()) {
+ 327 |                 header('Allow: GET, HEAD, POST');
+ 328 |                 http_response_code(405);
+ 329 |                 header('Content-Type: text/plain; charset=utf-8');
+ 330 |             }
+ 331 |             echo 'Methode nicht erlaubt.';
+ 332 |             exit;
+ 333 |         }
+ 334 |     }
+ 335 | }
+ 336 | 
+ 337 | /**
+ 338 |  * @doc-function live_app.includes.security_bootstrap.app_require_post
+ 339 |  * @doc-purpose Erzwingt die HTTP-Methode POST fuer zustandsaendernde Endpunkte.
+ 340 |  * @doc-return void
+ 341 |  * @doc-note Antwortet bei falscher Methode mit 405 und einer JSON-Fehlermeldung.
+ 342 |  *
+ 343 |  * @return void
+ 344 |  */
+ 345 | if (!function_exists('app_require_post')) {
+ 346 |     function app_require_post(): void
+ 347 |     {
+ 348 |         if (strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')) === 'POST') {
+ 349 |             return;
+ 350 |         }
+ 351 |         if (!headers_sent()) {
+ 352 |             header('Allow: POST');
+ 353 |             http_response_code(405);
+ 354 |             header('Content-Type: application/json');
+ 355 |         }
+ 356 |         echo json_encode(['success' => false, 'error' => 'Methode nicht erlaubt.']);
+ 357 |         exit;
+ 358 |     }
+ 359 | }
+ 360 | 
+ 361 | // @doc-section csv-safety
+ 362 | // @doc-purpose Neutralisiert CSV-Formeleinschleusung (CSV-Injection) fuer exportierte Zellen.
+ 363 | 
+ 364 | /**
+ 365 |  * @doc-function live_app.includes.security_bootstrap.app_csv_safe
+ 366 |  * @doc-purpose Entschaerft CSV-Zellwerte, die als Formel interpretiert werden koennten.
+ 367 |  * @doc-param string $value Rohwert der CSV-Zelle.
+ 368 |  * @doc-return string Abgesicherter Wert ohne Formelinjektion.
+ 369 |  * @doc-note Kritische Startzeichen sind =, +, -, @ sowie Tab, CR und LF; auch nach fuehrenden Leerzeichen wird geprueft.
+ 370 |  *
+ 371 |  * @param string $value Rohwert der CSV-Zelle.
+ 372 |  * @return string Abgesicherter Wert ohne Formelinjektion.
+ 373 |  */
+ 374 | if (!function_exists('app_csv_safe')) {
+ 375 |     function app_csv_safe(string $value): string
+ 376 |     {
+ 377 |         if ($value === '') {
+ 378 |             return $value;
+ 379 |         }
+ 380 | 
+ 381 |         $risky = ['=', '+', '-', '@', "\t", "\r", "\n"];
+ 382 |         if (in_array($value[0], $risky, true)) {
+ 383 |             return "'" . $value;
+ 384 |         }
+ 385 | 
+ 386 |         $trimmed = ltrim($value, " \t");
+ 387 |         if ($trimmed !== '' && in_array($trimmed[0], ['=', '+', '-', '@'], true)) {
+ 388 |             return "'" . $value;
+ 389 |         }
+ 390 | 
+ 391 |         return $value;
+ 392 |     }
+ 393 | }
+ 394 | 
+ 395 | // @doc-section json-response
+ 396 | // @doc-purpose Vereinheitlicht JSON-Antworten von AJAX-Endpunkten mit konsistenten HTTP-Statuscodes.
+ 397 | 
+ 398 | /**
+ 399 |  * @doc-function live_app.includes.security_bootstrap.app_json_response
+ 400 |  * @doc-purpose Sendet eine JSON-Antwort mit explizitem HTTP-Status und beendet die Anfrage.
+ 401 |  * @doc-param array<string,mixed> $payload Antwortdaten, die JSON-kodiert werden.
+ 402 |  * @doc-param int $status HTTP-Statuscode (Default 200).
+ 403 |  * @return never Die Funktion beendet den Request ueber exit.
+ 404 |  * @doc-note ARCH-10: Zentrale Antwortfunktion fuer AJAX-Endpunkte. Uebliche Codes: 200 Erfolg,
+ 405 |  *           400 Validierung, 403 Auth/CSRF, 404 Nicht gefunden, 405 falsche Methode, 500 Serverfehler.
+ 406 |  *
+ 407 |  * @param array<string,mixed> $payload Antwortdaten, die JSON-kodiert werden.
+ 408 |  * @param int $status HTTP-Statuscode (Default 200).
+ 409 |  * @return never
+ 410 |  */
+ 411 | if (!function_exists('app_json_response')) {
+ 412 |     function app_json_response(array $payload, int $status = 200): never
+ 413 |     {
+ 414 |         if (!headers_sent()) {
+ 415 |             http_response_code($status);
+ 416 |             header('Content-Type: application/json; charset=utf-8');
+ 417 |             header('Cache-Control: no-store');
+ 418 |             header('X-Content-Type-Options: nosniff');
+ 419 |         }
+ 420 |         echo json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+ 421 |         exit;
+ 422 |     }
+ 423 | }
+
+================================================================================
+FILE: live_app/includes/webauthn.php (359 Zeilen)
+================================================================================
+   1 | <?php
+   2 | /**
+   3 |  * @doc-file
+   4 |  * @doc-id live_app.includes.webauthn
+   5 |  * @doc-kind shared-library
+   6 |  * @doc-purpose Implementiert die biometrische Anmeldung (WebAuthn) inklusive CBOR-/COSE-Dekodierung und Signaturpruefung.
+   7 |  * @doc-entry Wird von includes/functions.php per require_once eingebunden.
+   8 |  * @doc-input Client-Data/Attestation aus dem Browser und gespeicherte Public Keys.
+   9 |  * @doc-output Funktionen zum Erzeugen von Challenges und zum Verifizieren von Registrierung/Authentifizierung.
+  10 |  * @doc-side-effects Keine direkten; prueft ausschliesslich kryptografische Signaturen.
+  11 |  * @doc-note ARCH-01: Aus der frueheren Monolithdatei includes/functions.php ausgelagertes Themenmodul;
+  12 |  *           functions.php bindet es per require_once ein (abwaertskompatibel).
+  13 |  */
+  14 | declare(strict_types=1);
+  15 | 
+  16 | // @doc-section webauthn
+  17 | // @doc-purpose Implementiert die biometrische Anmeldung per WebAuthn (Fingerabdruck/Gesicht).
+  18 | /**
+  19 |  * @doc-function live_app.includes.webauthn.webauthn_base64url_encode
+  20 |  * @doc-purpose Kodiert Binaerdaten Base64-URL-konform ohne Auffuellzeichen.
+  21 |  * @doc-param string $data Rohdaten.
+  22 |  * @doc-return string Base64-URL-kodierter String.
+  23 |  *
+  24 |  * @param string $data Rohdaten.
+  25 |  * @return string Base64-URL-kodierter String.
+  26 |  */
+  27 | function webauthn_base64url_encode(string $data): string
+  28 | {
+  29 |     return rtrim(strtr(base64_encode($data), '+/', '-_'), '=');
+  30 | }
+  31 | 
+  32 | /**
+  33 |  * @doc-function live_app.includes.webauthn.webauthn_base64url_decode
+  34 |  * @doc-purpose Dekodiert einen Base64-URL-String zurueck in Binaerdaten.
+  35 |  * @doc-param string $data Base64-URL-kodierter String.
+  36 |  * @doc-return string Dekodierte Rohdaten.
+  37 |  *
+  38 |  * @param string $data Base64-URL-kodierter String.
+  39 |  * @return string Dekodierte Rohdaten.
+  40 |  */
+  41 | function webauthn_base64url_decode(string $data): string
+  42 | {
+  43 |     return base64_decode(strtr($data, '-_', '+/'));
+  44 | }
+  45 | 
+  46 | /**
+  47 |  * @doc-function live_app.includes.webauthn.webauthn_cbor_decode
+  48 |  * @doc-purpose Dekodiert einen CBOR-Wert ab der aktuellen Offset-Position fuer WebAuthn-Daten.
+  49 |  * @doc-param string $data CBOR-kodierte Rohdaten.
+  50 |  * @doc-param int &$offset Leseposition, wird beim Dekodieren fortgeschrieben.
+  51 |  * @doc-param int $depth Aktuelle Rekursionstiefe (intern).
+  52 |  * @doc-return mixed Dekodierter Wert (int, string, array oder map) oder null bei ungueltigen Daten.
+  53 |  * @doc-note Der Offset wird als Referenz uebergeben und waehrend der Rekursion aktualisiert.
+  54 |  * @doc-note SEC-03: Lesevorgaenge pruefen die verbleibende Laenge; Rekursionstiefe (max. 8) und
+  55 |  *           Elementanzahl je Array/Map (max. 64) sind begrenzt, um Speicher-/Rekursionsueberlauf zu verhindern.
+  56 |  *
+  57 |  * @param string $data CBOR-kodierte Rohdaten.
+  58 |  * @param int &$offset Leseposition, wird beim Dekodieren fortgeschrieben.
+  59 |  * @return mixed Dekodierter Wert (int, string, array oder map) oder null bei ungueltigen Daten.
+  60 |  */
+  61 | function webauthn_cbor_decode(string $data, int &$offset = 0, int $depth = 0)
+  62 | {
+  63 |     if ($depth > 8) {
+  64 |         return null;
+  65 |     }
+  66 |     $length = strlen($data);
+  67 |     if ($offset < 0 || $offset >= $length) {
+  68 |         return null;
+  69 |     }
+  70 |     $initial = $offset;
+  71 |     $ib = ord($data[$offset++]);
+  72 |     $major = $ib >> 5;
+  73 |     $info = $ib & 0x1f;
+  74 |     if ($info < 24) {
+  75 |         $val = $info;
+  76 |     } elseif ($info === 24) {
+  77 |         if ($offset + 1 > $length) {
+  78 |             return null;
+  79 |         }
+  80 |         $val = ord($data[$offset++]);
+  81 |     } elseif ($info === 25) {
+  82 |         if ($offset + 2 > $length) {
+  83 |             return null;
+  84 |         }
+  85 |         $val = unpack('n', substr($data, $offset, 2))[1];
+  86 |         $offset += 2;
+  87 |     } elseif ($info === 26) {
+  88 |         if ($offset + 4 > $length) {
+  89 |             return null;
+  90 |         }
+  91 |         $val = unpack('N', substr($data, $offset, 4))[1];
+  92 |         $offset += 4;
+  93 |     } else {
+  94 |         return null;
+  95 |     }
+  96 |     switch ($major) {
+  97 |         case 0:
+  98 |             return $val;
+  99 |         case 1:
+ 100 |             return -1 - $val;
+ 101 |         case 2:
+ 102 |         case 3:
+ 103 |             if ($val > $length - $offset) {
+ 104 |                 return null;
+ 105 |             }
+ 106 |             $bytes = substr($data, $offset, $val);
+ 107 |             $offset += $val;
+ 108 |             return $bytes;
+ 109 |         case 4:
+ 110 |             if ($val > 64) {
+ 111 |                 return null;
+ 112 |             }
+ 113 |             $arr = [];
+ 114 |             for ($i = 0; $i < $val; $i++) {
+ 115 |                 $arr[] = webauthn_cbor_decode($data, $offset, $depth + 1);
+ 116 |             }
+ 117 |             return $arr;
+ 118 |         case 5:
+ 119 |             if ($val > 64) {
+ 120 |                 return null;
+ 121 |             }
+ 122 |             $map = [];
+ 123 |             for ($i = 0; $i < $val; $i++) {
+ 124 |                 $k = webauthn_cbor_decode($data, $offset, $depth + 1);
+ 125 |                 $v = webauthn_cbor_decode($data, $offset, $depth + 1);
+ 126 |                 $map[$k] = $v;
+ 127 |             }
+ 128 |             return $map;
+ 129 |         default:
+ 130 |             return null;
+ 131 |     }
+ 132 | }
+ 133 | 
+ 134 | /**
+ 135 |  * @doc-function live_app.includes.webauthn.webauthn_cose_public_key_to_pem
+ 136 |  * @doc-purpose Wandelt einen COSE-EC2-Schluessel in ein PEM-Format fuer openssl_verify um.
+ 137 |  * @doc-param array $coseKey Dekodierter COSE-Schluessel.
+ 138 |  * @doc-return string|null PEM-Public-Key oder null bei nicht unterstuetztem Schluesseltyp.
+ 139 |  *
+ 140 |  * @param array $coseKey Dekodierter COSE-Schluessel.
+ 141 |  * @return string|null PEM-Public-Key oder null bei nicht unterstuetztem Schluesseltyp.
+ 142 |  */
+ 143 | function webauthn_cose_public_key_to_pem(array $coseKey): ?string
+ 144 | {
+ 145 |     $kty = $coseKey[1] ?? null;
+ 146 |     if ($kty !== 2) {
+ 147 |         return null;
+ 148 |     }
+ 149 |     $x = $coseKey[-2] ?? '';
+ 150 |     $y = $coseKey[-3] ?? '';
+ 151 |     if (strlen($x) !== 32 || strlen($y) !== 32) {
+ 152 |         return null;
+ 153 |     }
+ 154 |     $der = "\x30\x59\x30\x13\x06\x07\x2a\x86\x48\xce\x3d\x02\x01\x06\x08\x2a\x86\x48\xce\x3d\x03\x01\x07\x03\x42\x00\x04" . $x . $y;
+ 155 |     $pem = "-----BEGIN PUBLIC KEY-----\n" . chunk_split(base64_encode($der), 64, "\n") . "-----END PUBLIC KEY-----\n";
+ 156 |     return $pem;
+ 157 | }
+ 158 | 
+ 159 | /**
+ 160 |  * @doc-function live_app.includes.webauthn.webauthn_generate_challenge
+ 161 |  * @doc-purpose Erzeugt eine zufaellige WebAuthn-Challenge.
+ 162 |  * @doc-return string Base64-URL-kodierte Challenge (ohne Padding), passend zum clientDataJSON-Format.
+ 163 |  * @doc-note Die Challenge muss Base64-URL-kodiert sein, da der Browser sie im clientDataJSON ebenfalls Base64-URL-kodiert zurueckliefert.
+ 164 |  *
+ 165 |  * @return string Base64-URL-kodierte Challenge (ohne Padding), passend zum clientDataJSON-Format.
+ 166 |  */
+ 167 | function webauthn_generate_challenge(): string
+ 168 | {
+ 169 |     return webauthn_base64url_encode(random_bytes(32));
+ 170 | }
+ 171 | 
+ 172 | /**
+ 173 |  * @doc-function live_app.includes.webauthn.webauthn_expected_origin
+ 174 |  * @doc-purpose Liefert die kanonisch konfigurierte Origin der Anwendung fuer die WebAuthn-Pruefung.
+ 175 |  * @doc-return string Origin ohne abschliessenden Schraegstrich oder leerer String, wenn nicht konfiguriert.
+ 176 |  * @doc-note SEC-03: Die Origin stammt aus APP_ORIGIN und nicht aus dem Request, damit gefaelschte
+ 177 |  *           Host-Header die Assertion nicht auf eine fremde Origin umlenken koennen.
+ 178 |  *
+ 179 |  * @return string Origin ohne abschliessenden Schraegstrich oder leerer String.
+ 180 |  */
+ 181 | function webauthn_expected_origin(): string
+ 182 | {
+ 183 |     $origin = getenv('APP_ORIGIN');
+ 184 |     if ($origin === false || trim((string)$origin) === '') {
+ 185 |         $origin = $_ENV['APP_ORIGIN'] ?? '';
+ 186 |     }
+ 187 |     return rtrim(trim((string)$origin), '/');
+ 188 | }
+ 189 | 
+ 190 | /**
+ 191 |  * @doc-function live_app.includes.webauthn.webauthn_rp_id
+ 192 |  * @doc-purpose Ermittelt die Relying-Party-ID aus der Konfiguration (nicht aus dem Request-Header).
+ 193 |  * @doc-return string Relying-Party-ID (Domain ohne Schema/Port).
+ 194 |  * @doc-note SEC-03: Reihenfolge WEBAUTHN_RP_ID, sonst Host aus APP_ORIGIN. Der HTTP-Header wird
+ 195 |  *           bewusst nicht mehr herangezogen; der Rueckfall auf 'localhost' dient nur der lokalen Entwicklung.
+ 196 |  *
+ 197 |  * @return string Relying-Party-ID.
+ 198 |  */
+ 199 | function webauthn_rp_id(): string
+ 200 | {
+ 201 |     $configured = getenv('WEBAUTHN_RP_ID');
+ 202 |     if ($configured === false || trim((string)$configured) === '') {
+ 203 |         $configured = $_ENV['WEBAUTHN_RP_ID'] ?? '';
+ 204 |     }
+ 205 |     $configured = trim((string)$configured);
+ 206 |     if ($configured !== '') {
+ 207 |         return $configured;
+ 208 |     }
+ 209 | 
+ 210 |     $origin = webauthn_expected_origin();
+ 211 |     if ($origin !== '') {
+ 212 |         $host = parse_url($origin, PHP_URL_HOST);
+ 213 |         if (is_string($host) && $host !== '') {
+ 214 |             return $host;
+ 215 |         }
+ 216 |     }
+ 217 | 
+ 218 |     return 'localhost';
+ 219 | }
+ 220 | 
+ 221 | /**
+ 222 |  * @doc-function live_app.includes.webauthn.webauthn_verify_registration
+ 223 |  * @doc-purpose Verifiziert die WebAuthn-Registrierung und extrahiert Credential-ID und Public Key.
+ 224 |  * @doc-param string $clientDataJSON ClientData als JSON.
+ 225 |  * @doc-param string $attestationObject CBOR-kodiertes Attestation-Objekt.
+ 226 |  * @doc-param string $expectedChallenge Erwartete Challenge.
+ 227 |  * @doc-return array|null Daten mit 'credential_id', 'public_key' und 'sign_count' oder null bei Prueffehler.
+ 228 |  * @doc-note SEC-03: Prueft zusaetzlich die Origin der Client-Daten (APP_ORIGIN), begrenzt die
+ 229 |  *           Credential-ID-Laenge und prueft die verbleibende Authenticator-Laenge vor dem Auslesen.
+ 230 |  *
+ 231 |  * @param string $clientDataJSON ClientData als JSON.
+ 232 |  * @param string $attestationObject CBOR-kodiertes Attestation-Objekt.
+ 233 |  * @param string $expectedChallenge Erwartete Challenge.
+ 234 |  * @return array|null Daten mit 'credential_id', 'public_key' und 'sign_count' oder null bei Prueffehler.
+ 235 |  */
+ 236 | function webauthn_verify_registration(string $clientDataJSON, string $attestationObject, string $expectedChallenge): ?array
+ 237 | {
+ 238 |     $clientData = json_decode($clientDataJSON, true);
+ 239 |     if (!$clientData || ($clientData['type'] ?? '') !== 'webauthn.create') {
+ 240 |         return null;
+ 241 |     }
+ 242 |     if (!hash_equals($expectedChallenge, (string)($clientData['challenge'] ?? ''))) {
+ 243 |         return null;
+ 244 |     }
+ 245 |     // @doc-note SEC-03: Origin aus den Client-Daten muss exakt der konfigurierten Origin entsprechen.
+ 246 |     $expectedOrigin = webauthn_expected_origin();
+ 247 |     if ($expectedOrigin !== '' && !hash_equals($expectedOrigin, (string)($clientData['origin'] ?? ''))) {
+ 248 |         return null;
+ 249 |     }
+ 250 |     $attObj = webauthn_cbor_decode($attestationObject);
+ 251 |     if (!is_array($attObj)) {
+ 252 |         return null;
+ 253 |     }
+ 254 |     $authData = $attObj['authData'] ?? '';
+ 255 |     if (!is_string($authData) || strlen($authData) < 55) {
+ 256 |         return null;
+ 257 |     }
+ 258 |     $rpIdHash = substr($authData, 0, 32);
+ 259 |     $expectedRpIdHash = hash('sha256', webauthn_rp_id(), true);
+ 260 |     if (!hash_equals($expectedRpIdHash, $rpIdHash)) {
+ 261 |         return null;
+ 262 |     }
+ 263 |     $flags = ord($authData[32]);
+ 264 |     if (($flags & 0x01) === 0) {
+ 265 |         return null;
+ 266 |     }
+ 267 |     if (($flags & 0x40) === 0) {
+ 268 |         return null;
+ 269 |     }
+ 270 |     $credentialIdLen = unpack('n', substr($authData, 53, 2))[1];
+ 271 |     if ($credentialIdLen < 1 || $credentialIdLen > 1023) {
+ 272 |         return null;
+ 273 |     }
+ 274 |     if (strlen($authData) < 55 + $credentialIdLen) {
+ 275 |         return null;
+ 276 |     }
+ 277 |     $credentialId = substr($authData, 55, $credentialIdLen);
+ 278 |     $coseKeyOffset = 55 + $credentialIdLen;
+ 279 |     $coseKey = webauthn_cbor_decode($authData, $coseKeyOffset);
+ 280 |     if (!is_array($coseKey)) {
+ 281 |         return null;
+ 282 |     }
+ 283 |     $pem = webauthn_cose_public_key_to_pem($coseKey);
+ 284 |     if ($pem === null) {
+ 285 |         return null;
+ 286 |     }
+ 287 |     $signCount = unpack('N', substr($authData, 33, 4))[1];
+ 288 |     return [
+ 289 |         'credential_id' => webauthn_base64url_encode($credentialId),
+ 290 |         'public_key' => $pem,
+ 291 |         'sign_count' => $signCount,
+ 292 |     ];
+ 293 | }
+ 294 | 
+ 295 | /**
+ 296 |  * @doc-function live_app.includes.webauthn.webauthn_verify_authentication
+ 297 |  * @doc-purpose Verifiziert eine WebAuthn-Anmelde-Assertion per Signaturpruefung.
+ 298 |  * @doc-param string $credentialIdB64 Base64-URL-kodierte Credential-ID.
+ 299 |  * @doc-param string $clientDataJSON ClientData als JSON.
+ 300 |  * @doc-param string $authenticatorData Authenticator-Daten.
+ 301 |  * @doc-param string $signature Signatur ueber die Assertion.
+ 302 |  * @doc-param string $publicKeyPem PEM-Public-Key des Credentials.
+ 303 |  * @doc-param string $expectedChallenge Erwartete Challenge.
+ 304 |  * @doc-param int $storedSignCount Zuletzt gespeicherter Signaturzaehler des Credentials.
+ 305 |  * @doc-param int|null &$newSignCount Wird bei Erfolg auf den neuen Zaehler gesetzt (Ausgabeparameter).
+ 306 |  * @doc-return bool True, wenn die Assertion gueltig ist.
+ 307 |  * @doc-note SEC-03: Prueft die Origin der Client-Daten und vergleicht den Signaturzaehler mit dem
+ 308 |  *           gespeicherten Wert, um geklonte Authenticator-Kopien zu erkennen. Bei Erfolg enthaelt
+ 309 |  *           $newSignCount den fortzuschreibenden Wert.
+ 310 |  *
+ 311 |  * @param string $credentialIdB64 Base64-URL-kodierte Credential-ID.
+ 312 |  * @param string $clientDataJSON ClientData als JSON.
+ 313 |  * @param string $authenticatorData Authenticator-Daten.
+ 314 |  * @param string $signature Signatur ueber die Assertion.
+ 315 |  * @param string $publicKeyPem PEM-Public-Key des Credentials.
+ 316 |  * @param string $expectedChallenge Erwartete Challenge.
+ 317 |  * @return bool True, wenn die Assertion gueltig ist.
+ 318 |  */
+ 319 | function webauthn_verify_authentication(string $credentialIdB64, string $clientDataJSON, string $authenticatorData, string $signature, string $publicKeyPem, string $expectedChallenge, int $storedSignCount = 0, ?int &$newSignCount = null): bool
+ 320 | {
+ 321 |     $newSignCount = null;
+ 322 |     $clientData = json_decode($clientDataJSON, true);
+ 323 |     if (!$clientData || ($clientData['type'] ?? '') !== 'webauthn.get') {
+ 324 |         return false;
+ 325 |     }
+ 326 |     if (!hash_equals($expectedChallenge, (string)($clientData['challenge'] ?? ''))) {
+ 327 |         return false;
+ 328 |     }
+ 329 |     // @doc-note SEC-03: Origin aus den Client-Daten muss exakt der konfigurierten Origin entsprechen.
+ 330 |     $expectedOrigin = webauthn_expected_origin();
+ 331 |     if ($expectedOrigin !== '' && !hash_equals($expectedOrigin, (string)($clientData['origin'] ?? ''))) {
+ 332 |         return false;
+ 333 |     }
+ 334 |     if (strlen($authenticatorData) < 37) {
+ 335 |         return false;
+ 336 |     }
+ 337 |     $rpIdHash = substr($authenticatorData, 0, 32);
+ 338 |     $expectedRpIdHash = hash('sha256', webauthn_rp_id(), true);
+ 339 |     if (!hash_equals($expectedRpIdHash, $rpIdHash)) {
+ 340 |         return false;
+ 341 |     }
+ 342 |     $flags = ord($authenticatorData[32]);
+ 343 |     if (($flags & 0x01) === 0) {
+ 344 |         return false;
+ 345 |     }
+ 346 |     $clientDataHash = hash('sha256', $clientDataJSON, true);
+ 347 |     $signedData = $authenticatorData . $clientDataHash;
+ 348 |     $result = openssl_verify($signedData, $signature, $publicKeyPem, OPENSSL_ALGO_SHA256);
+ 349 |     if ($result !== 1) {
+ 350 |         return false;
+ 351 |     }
+ 352 |     // @doc-note SEC-03: Signaturzaehler darf ausser bei 0/0 nicht zuruecklaufen (Klon-Erkennung).
+ 353 |     $signCount = unpack('N', substr($authenticatorData, 33, 4))[1];
+ 354 |     if (($storedSignCount !== 0 || $signCount !== 0) && $signCount <= $storedSignCount) {
+ 355 |         return false;
+ 356 |     }
+ 357 |     $newSignCount = $signCount;
+ 358 |     return true;
+ 359 | }
+
+================================================================================
+FILE: live_app/index.php (370 Zeilen)
+================================================================================
+   1 | <?php
+   2 | /**
+   3 |  * @doc-file
+   4 |  * @doc-id live_app.index
+   5 |  * @doc-kind page-controller
+   6 |  * @doc-purpose Stellt die Hauptseite fuer Anmeldung und oeffentliche Eventinformationen bereit.
+   7 |  * @doc-entry HTTP-Aufruf der Startseite.
+   8 |  * @doc-input Session, Formularwerte, Datenbank und Konfiguration.
+   9 |  * @doc-output HTML der oeffentlichen Hauptseite.
+  10 |  * @doc-side-effects Kann Formulardaten verarbeiten und Persistenz ausloesen.
+  11 |  */
+  12 | declare(strict_types=1);
+  13 | 
+  14 | require_once __DIR__ . '/includes/db_connect.php';
+  15 | require_once __DIR__ . '/includes/functions.php';
+  16 | 
+  17 | // @doc-note SEC-11: Die Erfolgsseite zeigt Name und Bezahl-Code; daher kein Browser-/Proxy-Caching dieser Seite.
+  18 | header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+  19 | 
+  20 | $success = false;
+  21 | $error = '';
+  22 | $saved = [
+  23 |     'vorname' => '',
+  24 |     'nachname' => '',
+  25 |     'volljaehrig' => null,
+  26 |     'geschlecht' => '',
+  27 |     'teamname' => '',
+  28 |     'code' => '',
+  29 | ];
+  30 | 
+  31 | if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+  32 |     if (!csrf_token_verify($_POST['csrf_token'] ?? null)) {
+  33 |         $error = 'Sicherheitsprüfung fehlgeschlagen. Bitte Seite neu laden und erneut versuchen.';
+  34 |     } else {
+  35 |         $teilnahme_ok = isset($_POST['teilnahmebedingungen']) ? 1 : 0;
+  36 |         $dsgvo_ok = isset($_POST['dsgvo']) ? 1 : 0;
+  37 |         $bildton_ok = isset($_POST['bildton']) ? 1 : 0;
+  38 | 
+  39 |         // @doc-note ARCH-09: Gemeinsame Erstelllogik mit der Admin-Erfassung (registration_create_participant()).
+  40 |         //           Die Foto-/Ton-Einwilligung ist freiwillig (Art. 7 Abs. 4 DSGVO) und blockiert nicht.
+  41 |         $created = registration_create_participant($pdo, [
+  42 |             'vorname' => (string)($_POST['vorname'] ?? ''),
+  43 |             'nachname' => (string)($_POST['nachname'] ?? ''),
+  44 |             'volljaehrig' => $_POST['volljaehrig'] ?? null,
+  45 |             'geschlecht' => (string)($_POST['geschlecht'] ?? ''),
+  46 |             'team_select' => (string)($_POST['team_select'] ?? ''),
+  47 |             'new_team' => trim((string)($_POST['new_team'] ?? '')),
+  48 |             'bildton_ok' => $bildton_ok,
+  49 |             'consent_ok' => ($teilnahme_ok === 1 && $dsgvo_ok === 1),
+  50 |         ]);
+  51 | 
+  52 |         if ($created['success']) {
+  53 |             $success = true;
+  54 |             $saved = [
+  55 |                 'vorname' => $created['vorname'],
+  56 |                 'nachname' => $created['nachname'],
+  57 |                 'volljaehrig' => $created['volljaehrig'],
+  58 |                 'geschlecht' => $created['geschlecht'],
+  59 |                 'teamname' => $created['teamname'],
+  60 |                 'code' => $created['code'],
+  61 |             ];
+  62 |             push_notify_new_registration();
+  63 |         } elseif ($created['error'] !== '') {
+  64 |             $error = $created['error'];
+  65 |         }
+  66 |     }
+  67 | }
+  68 | 
+  69 | 
+  70 | $teams = get_existing_teams($pdo);
+  71 | $assetBase = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '/')), '/');
+  72 | $assetBase = $assetBase === '' ? '' : $assetBase;
+  73 | ?>
+  74 | <!doctype html>
+  75 | <html lang="de">
+  76 |   <head>
+  77 |     <meta charset="utf-8" />
+  78 |     <meta name="viewport" content="width=device-width, initial-scale=1" />
+  79 |     <title>Voranmeldung – <?php echo escape(EVENT_NAME); ?> (<?php echo escape(ORG_NAME); ?>)</title>
+  80 |     <link rel="stylesheet" href="<?php echo escape($assetBase . '/assets/style.css'); ?>?v=<?php echo escape(app_asset_version('assets/style.css')); ?>" />
+  81 |   </head>
+  82 |   <body class="page-reg">
+  83 |     <div class="page">
+  84 |       <div class="container">
+  85 |         <header class="reg-header">
+  86 |           <!-- @doc-note Logo der veranstaltenden DLRG-Ortsgruppe als Absender der Anmeldung, oberhalb der Ueberschrift. -->
+  87 |           <img src="<?php echo escape($assetBase . '/assets/logo.png'); ?>" alt="DLRG Sankt Augustin e.V." class="reg-logo-org" width="1714" height="332" decoding="async" />
+  88 |           <h1 class="reg-title">
+  89 |             <span>Anmeldung zum</span>
+  90 |             <span>24‑Stunden‑Schwimmen</span>
+  91 |           </h1>
+  92 |         </header>
+  93 | 
+  94 |         <?php if ($success): ?>
+  95 |           <div class="alert alert-success no-autohide">
+  96 |             <p class="success-headline"><span class="success-mark" aria-hidden="true"><svg class="success-check" viewBox="0 0 52 52" width="22" height="22" focusable="false"><circle class="success-check-circle" cx="26" cy="26" r="25" fill="none" /><path class="success-check-path" fill="none" d="M14 27.5l7.2 7.2L38 18.9" /></svg></span>Anmeldung erfolgreich!</p>
+  97 |             <p class="success-warning">Deine (Wunsch-)Startnummer erhältst Du, nachdem Du Dich vor Ort angemeldet hast.</p>
+  98 |             <p class="success-warning success-warning--spaced">Halte für die Bezahlung den unten angezeigten QR-Code bereit.</p>
+  99 |             <p class="success-warning">Bitte mache JETZT einen Screenshot dieser Seite oder merke dir deine Daten für die Bezahlung vor Ort!</p>
+ 100 |             <div class="panel success-panel">
+ 101 |               <div class="grid">
+ 102 |                 <div><strong>Vorname:</strong> <?php echo escape($saved['vorname']); ?></div>
+ 103 |                 <div><strong>Nachname:</strong> <?php echo escape($saved['nachname']); ?></div>
+ 104 |                 <div><strong>Volljährig?</strong> <?php echo $saved['volljaehrig'] === 1 ? 'Ja' : 'Nein'; ?></div>
+ 105 |                 <div><strong>Geschlecht:</strong> <?php echo escape($saved['geschlecht']); ?></div>
+ 106 |                 <div class="grid-full"><strong>Team:</strong> <?php echo $saved['teamname'] !== '' ? escape($saved['teamname']) : '—'; ?></div>
+ 107 |                 <div class="grid-full">
+ 108 |                   <strong>Bezahl‑Code:</strong>
+ 109 |                   <span class="code-display"><?php echo escape(registration_code_format($saved['code'])); ?></span>
+ 110 |                   <div class="hint">
+ 111 |                     <!-- @doc-note Dieser Hinweistext ist bewusst fachlich formuliert und kann separat gepflegt werden. -->
+ 112 |                     Diesen Code an der Kasse vorzeigen (QR oder Abtippen). Der Code enthält eine Prüfziffer gegen Tippfehler.
+ 113 |                   </div>
+ 114 |                 </div>
+ 115 |               </div>
+ 116 |             </div>
+ 117 |             <div class="panel success-panel--qr">
+ 118 |               <!-- @doc-note Der QR-Code bleibt ueber Flex-Ausrichtung mittig und damit direkt scanbar. -->
+ 119 |               <div id="qr" class="qr-box qr-loading" data-code="<?php echo escape(registration_code_normalize($saved['code'])); ?>" aria-busy="true"></div>
+ 120 |             </div>
+ 121 |           </div>
+ 122 |           <div class="actions">
+ 123 |             <a class="btn btn-wide btn-flat" href="index.php">Weitere Person anmelden</a>
+ 124 |           </div>
+ 125 |         <?php else: ?>
+ 126 |           <?php if ($error !== ''): ?>
+ 127 |             <div class="alert alert-error">
+ 128 |               <strong>Fehler:</strong> <?php echo escape($error); ?>
+ 129 |             </div>
+ 130 |           <?php endif; ?>
+ 131 | 
+ 132 |           <form class="reg-form" method="post" action="index.php" novalidate>
+ 133 |             <input type="hidden" name="csrf_token" value="<?php echo escape(csrf_token_get()); ?>" />
+ 134 | 
+ 135 |             <div class="field">
+ 136 |               <label for="vorname">Vorname *</label>
+ 137 |               <input id="vorname" name="vorname" type="text" autocomplete="given-name" required />
+ 138 |             </div>
+ 139 | 
+ 140 |             <div class="field">
+ 141 |               <label for="nachname">Nachname *</label>
+ 142 |               <input id="nachname" name="nachname" type="text" autocomplete="family-name" required />
+ 143 |             </div>
+ 144 | 
+ 145 |             <div class="field">
+ 146 |               <label>Ich bin volljährig *</label>
+ 147 |               <div class="radio-row">
+ 148 |                 <input id="voll_1" type="radio" name="volljaehrig" value="1" required />
+ 149 |                 <label for="voll_1">Ja</label>
+ 150 |               </div>
+ 151 |               <div class="radio-row">
+ 152 |                 <input id="voll_0" type="radio" name="volljaehrig" value="0" required />
+ 153 |                 <label for="voll_0">Nein</label>
+ 154 |               </div>
+ 155 |             </div>
+ 156 | 
+ 157 |             <div class="field">
+ 158 |               <label for="geschlecht">Geschlecht *</label>
+ 159 |               <select id="geschlecht" name="geschlecht" required>
+ 160 |                 <option value="" selected disabled hidden>Bitte auswählen</option>
+ 161 |                 <option value="Männlich">Männlich</option>
+ 162 |                 <option value="Weiblich">Weiblich</option>
+ 163 |                 <option value="Divers">Divers</option>
+ 164 |               </select>
+ 165 |             </div>
+ 166 | 
+ 167 |             <div class="field">
+ 168 |               <label for="team_select">Team</label>
+ 169 |               <select id="team_select" name="team_select">
+ 170 |                 <option value="" selected>— Kein Team (Einzelkämpfer) —</option>
+ 171 |                 <?php foreach ($teams as $t): ?>
+ 172 |                   <option value="<?php echo escape((string)$t['id']); ?>"><?php echo escape((string)$t['name']); ?></option>
+ 173 |                 <?php endforeach; ?>
+ 174 |                 <option value="__NEW__">[ + Neues Team erstellen ]</option>
+ 175 |               </select>
+ 176 | 
+ 177 |               <div id="new_team_wrapper" class="field">
+ 178 |                 <label for="new_team_input">Neuer Teamname *</label>
+ 179 |                 <input id="new_team_input" name="new_team" type="text" />
+ 180 |               </div>
+ 181 |             </div>
+ 182 | 
+ 183 |             <div class="field consent-field">
+ 184 |              <div class="check-row">
+ 185 |                 <input id="teilnahmebedingungen" name="teilnahmebedingungen" type="checkbox" required />
+ 186 |                 <div class="check-text">
+ 187 |                   <label for="teilnahmebedingungen">Ich akzeptiere die <button class="link-btn caption-link" type="button" data-modal-open="modal_teilnahme">Teilnahmebedingungen*</button> des 24‑Stunden‑Schwimmens.</label>
+ 188 |                 </div>
+ 189 |               </div>
+ 190 |             </div>
+ 191 | 
+ 192 |             <div class="field consent-field">
+ 193 |               <div class="check-row">
+ 194 |                 <input id="dsgvo" name="dsgvo" type="checkbox" required />
+ 195 |                 <div class="check-text">
+ 196 |                   <label for="dsgvo">Ich stimme der <button class="link-btn caption-link" type="button" data-modal-open="modal_dsgvo">Datenschutzerklärung*</button> zu.</label>
+ 197 |                 </div>
+ 198 |               </div>
+ 199 |             </div>
+ 200 | 
+ 201 |             <div class="field consent-field">
+ 202 |               <div class="check-row">
+ 203 |                 <input id="bildton" name="bildton" type="checkbox" />
+ 204 |                 <div class="check-text">
+ 205 |                   <label for="bildton">Ich bin mit <button class="link-btn caption-link" type="button" data-modal-open="modal_bildton">Foto‑, Video‑ und Tonaufnahmen</button> sowie deren Veröffentlichung einverstanden (freiwillig).</label>
+ 206 |                 </div>
+ 207 |               </div>
+ 208 |             </div>
+ 209 | 
+ 210 |             <div class="actions">
+ 211 |               <button class="btn btn-wide btn-flat" type="submit">
+ 212 |                 Anmelden
+ 213 |               </button>
+ 214 |             </div>
+ 215 |             <p class="muted muted--spaced">
+ 216 |               Datensparsamkeit: Es werden keine E‑Mails, Telefonnummern oder Adressen erfasst. Schutz deiner Daten: <button class="link-btn" type="button" data-modal-open="modal_security">Kurzinfo anzeigen</button>
+ 217 |               <br />
+ 218 |             </p>
+ 219 |           </form>
+ 220 | 
+ 221 |           <div id="modal_teilnahme" class="modal-overlay" aria-hidden="true">
+ 222 |             <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="modal_teilnahme_title" tabindex="-1">
+ 223 |               <div class="modal-header">
+ 224 |                 <h2 class="modal-title" id="modal_teilnahme_title">Teilnahmebedingungen</h2>
+ 225 |                 <button class="modal-close" type="button" data-modal-close>Schließen</button>
+ 226 |               </div>
+ 227 | 
+ 228 |               <div class="modal-section-title">1. Gesundheit &amp; Schwimmfähigkeit</div>
+ 229 |               <p>Nur für Schwimmer: Die Teilnahme ist nur Personen gestattet, die mindestens 100&nbsp;m sicher schwimmen können. Nichtschwimmer sind im Becken nicht erlaubt.</p>
+ 230 |               <p>Eigene Verantwortung: Jeder Teilnehmer startet auf eigene Verantwortung und versichert, körperlich gesund zu sein. Bei Erschöpfung oder Unwohlsein ist das Schwimmen sofort abzubrechen.</p>
+ 231 | 
+ 232 |               <div class="modal-section-title">2. Verhalten im Freibad &amp; auf den Bahnen</div>
+ 233 |               <p>Anweisungen &amp; Hausordnung: Die Haus- und Badeordnung des Freibads Sankt Augustin sowie alle Anweisungen der DLRG-Helfer und des Badpersonals sind strikt zu befolgen.</p>
+ 234 |               <p>Grillen und Feuer: Grillen und Feuer machen ist im Freibad verboten.</p>
+ 235 |               <p>Fairness im Wasser: Auf den Bahnen gilt das Rechtsverkehr-Prinzip (Kreisverkehr). Schnelleren Schwimmern ist das Überholen fair zu ermöglichen.</p>
+ 236 |               <p>Hilfsmittel: Schnorchel, Paddles oder andere Schwimmhilfen sind für die offizielle Meterwertung nicht zugelassen. Flossen können nach Anmeldung genutzt werden.</p>
+ 237 | 
+ 238 |               <div class="modal-section-title">3. Jugendschutz &amp; Aufsichtspflicht</div>
+ 239 |               <p>Minderjährige: Kinder und Jugendliche unter 18&nbsp;Jahren benötigen das Einverständnis der Erziehungsberechtigten.</p>
+ 240 |               <p>Keine Aufsicht an Land: Die DLRG übernimmt keine Aufsichtspflicht außerhalb des Wassers. Die Aufsichtspflicht verbleibt stets bei den Eltern oder Begleitpersonen.</p>
+ 241 |               <p>Nachtschwimmen: Für Jugendliche unter 16&nbsp;Jahren gelten nachts die gesetzlichen Bestimmungen des Jugendschutzgesetzes.</p>
+ 242 | 
+ 243 |               <div class="modal-section-title">4. Haftung &amp; Ausschluss</div>
+ 244 |               <p>Wertgegenstände: Für den Verlust oder die Beschädigung von Kleidung, Geld oder Wertsachen im gesamten Freibadbereich wird keine Haftung übernommen.</p>
+ 245 |               <p>Verstöße: Bei rücksichtslosem Verhalten, Unfairness oder Missachtung der Helfer-Anweisungen kann die Veranstaltungsleitung Teilnehmer direkt vom Event ausschließen.</p>
+ 246 |             </div>
+ 247 |           </div>
+ 248 | 
+ 249 |           <div id="modal_security" class="modal-overlay" aria-hidden="true">
+ 250 |             <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="modal_security_title" tabindex="-1">
+ 251 |               <div class="modal-header">
+ 252 |                 <h2 class="modal-title" id="modal_security_title">Sicherheitsmaßnahmen (Kurzinfo)</h2>
+ 253 |                 <button class="modal-close" type="button" data-modal-close>Schließen</button>
+ 254 |               </div>
+ 255 | 
+ 256 |               <p>Zum Schutz deiner Daten setzen wir angemessene technische und organisatorische Maßnahmen ein. Aus Sicherheitsgründen veröffentlichen wir keine Detailkonfigurationen.</p>
+ 257 | 
+ 258 |               <div class="modal-section-title">Übertragung</div>
+ 259 |               <p>Die Seite wird ausschließlich über HTTPS ausgeliefert; die eingegebenen Daten werden verschlüsselt übertragen.</p>
+ 260 | 
+ 261 |               <div class="modal-section-title">Keine externen Dienste</div>
+ 262 |               <p>Es werden keine externen CDNs, Web‑Fonts, Analyse‑ oder Tracking‑Dienste eingebunden. Alle Skripte, Schriften und Bilder werden von unserem eigenen Server geladen.</p>
+ 263 | 
+ 264 |               <div class="modal-section-title">Zugriffsschutz</div>
+ 265 |               <p>Verwaltungs- und Exportfunktionen sind nur nach Anmeldung für berechtigte Personen erreichbar und rollenbasiert freigegeben.</p>
+ 266 | 
+ 267 |               <div class="modal-section-title">Schutz vor Manipulation</div>
+ 268 |               <p>Eingaben werden serverseitig geprüft. Formularübermittlungen sind mit einem CSRF‑Token abgesichert und gegen missbräuchliche Mehrfachübermittlung geschützt.</p>
+ 269 | 
+ 270 |               <div class="modal-section-title">Datensparsamkeit</div>
+ 271 |               <p>Wir erfassen nur die für die Veranstaltung erforderlichen Angaben. E‑Mail‑Adressen, Telefonnummern und Anschriften werden nicht erhoben. Klartext‑IP‑Adressen von Teilnehmern werden nicht gespeichert; sicherheitsrelevante Ereignisprotokolle werden ausschließlich pseudonymisiert (Hash) geführt.</p>
+ 272 | 
+ 273 |               <div class="modal-section-title">Cookies</div>
+ 274 |               <p>Es wird ausschließlich ein technisch notwendiges Session‑Cookie gesetzt (HttpOnly, Secure, SameSite=Strict). Tracking‑ oder Marketing‑Cookies gibt es nicht.</p>
+ 275 | 
+ 276 |               <div class="modal-section-title">Speicherung &amp; Löschung</div>
+ 277 |               <p>Die Daten werden nach Abschluss der Veranstaltung und Abwicklung gelöscht, spätestens vier Wochen nach Ende der Veranstaltung, sofern keine gesetzlichen Aufbewahrungspflichten entgegenstehen. Details und deine Rechte findest du in der Datenschutzerklärung.</p>
+ 278 |             </div>
+ 279 |           </div>
+ 280 | 
+ 281 |           <div id="modal_dsgvo" class="modal-overlay" aria-hidden="true">
+ 282 |             <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="modal_dsgvo_title" tabindex="-1">
+ 283 |               <div class="modal-header">
+ 284 |                 <h2 class="modal-title" id="modal_dsgvo_title">Datenschutzerklärung</h2>
+ 285 |                 <button class="modal-close" type="button" data-modal-close>Schließen</button>
+ 286 |               </div>
+ 287 | 
+ 288 |               <p>Der Schutz deiner personenbezogenen Daten ist uns wichtig. Nachfolgend informieren wir dich gemäß Art.&nbsp;13 DSGVO über die Verarbeitung deiner Daten im Rahmen der Voranmeldung zum 24‑Stunden‑Schwimmen.</p>
+ 289 | 
+ 290 |               <div class="modal-section-title">1. Verantwortlicher</div>
+ 291 |               <p>
+ 292 |                 DLRG Ortsgruppe St. Augustin e.V.<br />
+ 293 |                 Arnold-Janssen-Straße 24<br />
+ 294 |                 53757 Sankt Augustin<br />
+ 295 |                 Deutschland
+ 296 |               </p>
+ 297 |               <p>
+ 298 |                 Tel.: 015788219692<br />
+ 299 |                 E‑Mail: <a href="mailto:info@st-augustin.dlrg.de">info@st-augustin.dlrg.de</a><br />
+ 300 |                 Website: <a href="https://st-augustin.dlrg.de/" target="_blank" rel="noopener noreferrer">https://st-augustin.dlrg.de/</a>
+ 301 |               </p>
+ 302 | 
+ 303 |               <div class="modal-section-title">2. Zweck der Verarbeitung</div>
+ 304 |               <p>Die Angaben aus dem Anmeldeformular werden ausschließlich genutzt, um die Teilnahme am 24‑Stunden‑Schwimmen zu organisieren, die Startnummer zu vergeben, die Bezahlung an der Kasse abzuwickeln sowie die geschwommenen Leistungen (Bahnen) zu erfassen und auszuwerten.</p>
+ 305 | 
+ 306 |               <div class="modal-section-title">3. Verarbeitete Daten</div>
+ 307 |               <p>Erhoben werden nur die folgenden Angaben: Vorname, Nachname, Angabe zur Volljährigkeit (ja/nein), Geschlecht, gewähltes bzw. neu angelegtes Team sowie der automatisch erzeugte Registrierungs‑/Bezahl‑Code samt Zeitpunkt der Anmeldung. Zusätzlich wird festgehalten, ob die Teilnahmebedingungen und diese Datenschutzerklärung akzeptiert wurden und ob eine Einwilligung zu Bild‑/Tonaufnahmen vorliegt.</p>
+ 308 |               <p>E‑Mail‑Adressen, Telefonnummern und Anschriften werden nicht erhoben. Klartext‑IP‑Adressen der Teilnehmer werden nicht gespeichert; sicherheitsrelevante Ereignisse (z.&nbsp;B. Anmeldung oder Änderungen durch das Orga‑Team) werden in einem internen Protokoll ausschließlich pseudonymisiert (Hash) festgehalten.</p>
+ 309 | 
+ 310 |               <div class="modal-section-title">4. Rechtsgrundlagen</div>
+ 311 |               <p>Rechtsgrundlage für die Verarbeitung im Rahmen der Anmeldung und Durchführung ist deine Einwilligung (Art.&nbsp;6 Abs.&nbsp;1 lit.&nbsp;a DSGVO) sowie die Erfüllung des mit der Teilnahme verbundenen Vertrags (Art.&nbsp;6 Abs.&nbsp;1 lit.&nbsp;b DSGVO).</p>
+ 312 |               <p>Rechtsgrundlage für das Anfertigen und Veröffentlichen von Foto‑, Video‑ und Tonaufnahmen ist ausschließlich deine freiwillige, gesonderte Einwilligung (Art.&nbsp;6 Abs.&nbsp;1 lit.&nbsp;a DSGVO, §&nbsp;22/§&nbsp;23 KunstUrhG).</p>
+ 313 | 
+ 314 |               <div class="modal-section-title">5. Empfänger und Drittlandübermittlung</div>
+ 315 |               <p>Eine Weitergabe deiner Daten zu Werbe- oder Analysezwecken findet nicht statt. Die Anwendung wird auf Servern eines Hosters in Deutschland (STRATO AG, Berlin) betrieben; mit dem Hoster besteht ein Vertrag zur Auftragsverarbeitung. Auf der Seite werden keine externen CDNs, Web‑Fonts, Analyse- oder Tracking‑Dienste geladen, sodass über die Anwendung keine Daten an Dritte außerhalb der EU übermittelt werden.</p>
+ 316 | 
+ 317 |               <div class="modal-section-title">6. Foto-, Video- und Tonaufnahmen</div>
+ 318 |               <p>Beim 24‑Stunden‑Schwimmen handelt es sich um eine öffentliche Veranstaltung. Aufnahmen werden durch den Veranstalter für die eigene Öffentlichkeitsarbeit erstellt und gegebenenfalls auf eigenen Webseiten, in sozialen Medien und in der lokalen Presse veröffentlicht. Deine Einwilligung dazu ist freiwillig und kann jederzeit mit Wirkung für die Zukunft widerrufen werden (Art.&nbsp;7 Abs.&nbsp;3 DSGVO). Ohne diese Einwilligung entstehen dir keine Nachteile bei der Teilnahme am Schwimmen; wer nicht abgebildet werden möchte, kann dies vor Ort mitteilen.</p>
+ 319 | 
+ 320 |               <div class="modal-section-title">7. Cookies</div>
+ 321 |               <p>Es wird ausschließlich ein technisch notwendiges Session‑Cookie gesetzt, das für den Betrieb des Anmeldeformulars und den Schutz vor Manipulation benötigt wird (HttpOnly, Secure, SameSite=Strict). Tracking- oder Marketing‑Cookies gibt es nicht.</p>
+ 322 | 
+ 323 |               <div class="modal-section-title">8. Speicherdauer</div>
+ 324 |               <p>Deine Anmelde- und Leistungsdaten werden nach Abschluss der Veranstaltung und der Abwicklung gelöscht, spätestens vier Wochen nach Ende der Veranstaltung. Eine längere Aufbewahrung erfolgt nur, soweit gesetzliche Aufbewahrungspflichten bestehen.</p>
+ 325 | 
+ 326 |               <div class="modal-section-title">9. Deine Rechte</div>
+ 327 |               <p>Du hast das Recht auf Auskunft (Art.&nbsp;15 DSGVO), Berichtigung (Art.&nbsp;16 DSGVO), Löschung (Art.&nbsp;17 DSGVO), Einschränkung der Verarbeitung (Art.&nbsp;18 DSGVO), Datenübertragbarkeit (Art.&nbsp;20 DSGVO) sowie Widerspruch gegen die Verarbeitung (Art.&nbsp;21 DSGVO). Eine erteilte Einwilligung kannst du jederzeit mit Wirkung für die Zukunft widerrufen (Art.&nbsp;7 Abs.&nbsp;3 DSGVO).</p>
+ 328 |               <p>Zur Ausübung deiner Rechte genügt eine Nachricht an die oben genannten Kontaktdaten. Außerdem steht dir ein Beschwerderecht bei einer Aufsichtsbehörde zu, für uns die Landesbeauftragte für Datenschutz und Informationsfreiheit Nordrhein‑Westfalen (LDI NRW), Kavalleriestraße 2–4, 40213 Düsseldorf.</p>
+ 329 | 
+ 330 |               <div class="modal-section-title">10. Keine automatisierte Entscheidungsfindung</div>
+ 331 |               <p>Eine automatisierte Entscheidungsfindung einschließlich Profiling findet nicht statt.</p>
+ 332 |             </div>
+ 333 |           </div>
+ 334 | 
+ 335 |           <div id="modal_bildton" class="modal-overlay" aria-hidden="true">
+ 336 |             <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="modal_bildton_title" tabindex="-1">
+ 337 |               <div class="modal-header">
+ 338 |                 <h2 class="modal-title" id="modal_bildton_title">Hinweise zu Bild‑/Tonaufnahmen</h2>
+ 339 |                 <button class="modal-close" type="button" data-modal-close>Schließen</button>
+ 340 |               </div>
+ 341 | 
+ 342 |               <p>Liebe Teilnehmerinnen und Teilnehmer, liebe Gäste,</p>
+ 343 |               <p>beim 24-Stunden-Schwimmen der DLRG Ortsgruppe St. Augustin e.V. handelt es sich um eine öffentliche Veranstaltung.</p>
+ 344 |               <p>Bitte beachtet, dass im gesamten Veranstaltungsbereich (Schwimmbecken, Beckenrand und Freibadgelände) Foto-, Video- und Tonaufnahmen durch den Veranstalter angefertigt werden können.</p>
+ 345 |               <p>Diese Aufnahmen dienen unserer Öffentlichkeitsarbeit und werden gegebenenfalls auf unseren offiziellen Webseiten, in den sozialen Medien (z.&nbsp;B. Instagram, Facebook) sowie in der lokalen Presse veröffentlicht.</p>
+ 346 | 
+ 347 |               <div class="modal-section-title">Freiwillige Einwilligung</div>
+ 348 |               <p>Die Einwilligung in Foto-, Video- und Tonaufnahmen sowie deren Veröffentlichung ist freiwillig. Ohne diese Einwilligung ist die Teilnahme am Schwimmen selbstverständlich uneingeschränkt möglich; es entstehen dir daraus keine Nachteile.</p>
+ 349 |               <p>Du kannst die Einwilligung jederzeit mit Wirkung für die Zukunft widerrufen, z.&nbsp;B. an der Kasse oder per E-Mail an <a href="mailto:info@st-augustin.dlrg.de">info@st-augustin.dlrg.de</a>.</p>
+ 350 |               <p>Vielen Dank für dein Verständnis und viel Erfolg im Wasser!</p>
+ 351 |               <p>Eure DLRG Ortsgruppe St. Augustin e.V.</p>
+ 352 |             </div>
+ 353 |           </div>
+ 354 |         <?php endif; ?>
+ 355 | 
+ 356 |         <footer class="site-footer">
+ 357 |           <img src="<?php echo escape($assetBase . '/assets/check_deck_logo.jpg'); ?>" alt="Check Deck – Dein Eventmanager" class="site-footer-logo" width="1600" height="893" decoding="async" />
+ 358 |           <p><?php echo escape(EVENT_NAME); ?> – <?php echo escape(ORG_NAME); ?></p>
+ 359 |           <p><a class="link-btn" href="impressum.php">Impressum</a></p>
+ 360 |         </footer>
+ 361 |       </div>
+ 362 |     </div>
+ 363 |     <script src="<?php echo escape($assetBase . '/assets/app.js'); ?>?v=<?php echo escape(app_asset_version('assets/app.js')); ?>"></script>
+ 364 |     <?php if ($success): ?>
+ 365 |       <script src="<?php echo escape($assetBase . '/static/qrcode.min.js'); ?>?v=<?php echo escape(app_asset_version('static/qrcode.min.js')); ?>"></script>
+ 366 |       <script src="<?php echo escape($assetBase . '/assets/registration_qr.js'); ?>?v=<?php echo escape(app_asset_version('assets/registration_qr.js')); ?>"></script>
+ 367 |     <?php endif; ?>
+ 368 |     <?php echo bug_report_fab(); ?>
+ 369 |   </body>
+ 370 | </html>
+
+================================================================================
+FILE: live_app/numbers.php (445 Zeilen)
+================================================================================
+   1 | <?php
+   2 | /**
+   3 |  * @doc-file
+   4 |  * @doc-id live_app.numbers
+   5 |  * @doc-kind page-controller
+   6 |  * @doc-purpose Verwaltet Startnummern, Reservierungen und Zuweisungen für Teilnehmer und Teams.
+   7 |  * @doc-entry HTTP-Aufruf durch berechtigte Benutzer.
+   8 |  * @doc-input Session, Berechtigungen, Formularwerte und Datenbank.
+   9 |  * @doc-output HTML oder Aktionsantworten für die Startnummernverwaltung.
+  10 |  * @doc-side-effects Ändert Startnummernstatus und Teilnehmerzuordnungen in der Datenbank.
+  11 |  */
+  12 | declare(strict_types=1);
+  13 | 
+  14 | require_once __DIR__ . '/includes/db_connect.php';
+  15 | require_once __DIR__ . '/includes/functions.php';
+  16 | 
+  17 | $is_logged_in = auth_is_logged_in($pdo);
+  18 | if (!$is_logged_in) {
+  19 |     header('Location: admin.php');
+  20 |     exit;
+  21 | }
+  22 | if (!auth_can($pdo, 'numbers.read')) {
+  23 |     http_response_code(403);
+  24 |     echo 'Zugriff verweigert.';
+  25 |     exit;
+  26 | }
+  27 | 
+  28 | $success_msg = '';
+  29 | $error_msg = '';
+  30 | 
+  31 | $appEnv = getenv('APP_ENV');
+  32 | if ($appEnv === false || $appEnv === '') {
+  33 |     $appEnv = isset($_ENV['APP_ENV']) ? (string)$_ENV['APP_ENV'] : 'production';
+  34 | }
+  35 | $appEnv = strtolower(trim((string)$appEnv));
+  36 | $isDev = in_array($appEnv, ['development', 'dev', 'local'], true);
+  37 | 
+  38 | // @doc-section numbers-actions
+  39 | // @doc-purpose Verarbeitet Reservieren, Freigeben und direkte Zuweisung von Startnummern.
+  40 | if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+  41 |     if (!csrf_token_verify($_POST['csrf_token'] ?? null)) {
+  42 |         $error_msg = 'Sicherheitsprüfung fehlgeschlagen. Bitte erneut versuchen.';
+  43 |     } else {
+  44 |         $action = $_POST['action'] ?? '';
+  45 | 
+  46 |         if ($action === 'reserve') {
+  47 |             if (!auth_can($pdo, 'numbers.reserve')) {
+  48 |                 $error_msg = 'Zugriff verweigert.';
+  49 |             } else {
+  50 |             $start = (int)($_POST['start'] ?? 0);
+  51 |             $end = (int)($_POST['end'] ?? 0);
+  52 |             $name = trim($_POST['reserviert_fuer'] ?? '');
+  53 |             $teamname = $name !== '' ? team_name_normalize($name) : null;
+  54 | 
+  55 |             if ($start < 1 || $end > 999 || $start > $end || $teamname === null) {
+  56 |                 $error_msg = 'Ungültige Eingabe für Reservierung.';
+  57 |             } else {
+  58 |                 // @doc-note ARCH-15: Team erst nach erfolgreicher Eingabepruefung anlegen, damit keine verwaisten Teams entstehen.
+  59 |                 $team_id = team_get_or_create_id($pdo, $teamname);
+  60 |                 if ($team_id === null) {
+  61 |                     $error_msg = 'Ungültige Eingabe für Reservierung.';
+  62 |                 } else {
+  63 |                 // @doc-note Belegungsprüfung und Reservierung laufen in einer gemeinsamen Transaktion mit Zeilensperre (FOR UPDATE).
+  64 |                 try {
+  65 |                     $pdo->beginTransaction();
+  66 |                     $ins = $pdo->prepare("INSERT IGNORE INTO startnummern (nummer, status) VALUES (?, 'frei')");
+  67 |                     for ($i = $start; $i <= $end; $i++) {
+  68 |                         $ins->execute([$i]);
+  69 |                     }
+  70 |                     // @doc-note Sperrt die betroffenen Zeilen und prüft innerhalb der Transaktion, ob Nummern belegt sind.
+  71 |                     $check = $pdo->prepare("SELECT nummer FROM startnummern WHERE nummer BETWEEN ? AND ? AND status != 'frei' ORDER BY nummer ASC FOR UPDATE");
+  72 |                     $check->execute([$start, $end]);
+  73 |                     $belegt = $check->fetchAll(PDO::FETCH_COLUMN) ?: [];
+  74 |                     if ($belegt !== []) {
+  75 |                         $pdo->rollBack();
+  76 |                         $error_msg = 'Einige Nummern in diesem Bereich sind bereits reserviert oder vergeben.';
+  77 |                     } else {
+  78 |                         $upd = $pdo->prepare("UPDATE startnummern SET status = 'reserviert', reserviert_fuer = ?, team_id = ? WHERE nummer BETWEEN ? AND ?");
+  79 |                         $upd->execute([$teamname, $team_id, $start, $end]);
+  80 |                         $pdo->commit();
+  81 |                         $success_msg = "Nummern $start bis $end erfolgreich für '$teamname' reserviert.";
+  82 |                     }
+  83 |                 } catch (Throwable $e) {
+  84 |                     if ($pdo->inTransaction()) {
+  85 |                         $pdo->rollBack();
+  86 |                     }
+  87 |                     $error_msg = 'Reservierung fehlgeschlagen.';
+  88 |                 }
+  89 |                 }
+  90 |             }
+  91 |             }
+  92 |         } elseif ($action === 'free') {
+  93 |             if (!auth_can($pdo, 'numbers.unassign')) {
+  94 |                 $error_msg = 'Zugriff verweigert.';
+  95 |             } else {
+  96 |             $num = (int)($_POST['nummer'] ?? 0);
+  97 |             if ($num >= 1 && $num <= 999) {
+  98 |                 // @doc-note Gibt die Nummer frei und entfernt vorhandene Teilnehmerzuordnungen konsistent mit.
+  99 |                 try {
+ 100 |                     $pdo->beginTransaction();
+ 101 | 
+ 102 |                     // @doc-note Zeile in startnummern sperren, bevor teilnehmer_id ausgelesen und zurückgesetzt wird.
+ 103 |                     $find = $pdo->prepare("SELECT teilnehmer_id FROM startnummern WHERE nummer = ? LIMIT 1 FOR UPDATE");
+ 104 |                     $find->execute([$num]);
+ 105 |                     $t_id = $find->fetchColumn();
+ 106 | 
+ 107 |                     if (!$t_id) {
+ 108 |                         $find2 = $pdo->prepare("SELECT id FROM teilnehmer WHERE startnummer = ? LIMIT 1");
+ 109 |                         $find2->execute([$num]);
+ 110 |                         $t_id = $find2->fetchColumn();
+ 111 |                     }
+ 112 | 
+ 113 |                     if ($t_id) {
+ 114 |                         $updT = $pdo->prepare("UPDATE teilnehmer SET startnummer = NULL WHERE id = ?");
+ 115 |                         $updT->execute([$t_id]);
+ 116 |                     }
+ 117 | 
+ 118 |                     $updS = $pdo->prepare("UPDATE startnummern SET status = 'frei', reserviert_fuer = NULL, team_id = NULL, teilnehmer_id = NULL WHERE nummer = ?");
+ 119 |                     $updS->execute([$num]);
+ 120 | 
+ 121 |                     $pdo->commit();
+ 122 |                     // @doc-note Nach der Freigabe die Bruecke sofort anstossen, damit der Bahnenstand am Teilnehmer
+ 123 |                     //           landet und die Zeile zeitnah aus der Zeitnahme verschwindet.
+ 124 |                     if (function_exists('lc_bridge_run_now')) {
+ 125 |                         lc_bridge_run_now($pdo);
+ 126 |                     }
+ 127 |                     $success_msg = "Startnummer $num wurde freigegeben.";
+ 128 |                 } catch (Throwable $e) {
+ 129 |                     if ($pdo->inTransaction()) {
+ 130 |                         $pdo->rollBack();
+ 131 |                     }
+ 132 |                     $error_msg = 'Freigabe fehlgeschlagen.';
+ 133 |                 }
+ 134 |             }
+ 135 |             }
+ 136 |         } elseif ($action === 'assign') {
+ 137 |             if (!auth_can($pdo, 'numbers.assign')) {
+ 138 |                 $error_msg = 'Zugriff verweigert.';
+ 139 |             } else {
+ 140 |             $num = (int)($_POST['nummer'] ?? 0);
+ 141 |             $t_id = (int)($_POST['t_id'] ?? 0);
+ 142 |             if ($num >= 1 && $num <= 999 && $t_id > 0) {
+ 143 |                 // @doc-note Zuweisung erfolgt atomar inkl. Konfliktprüfung, Freigabe der alten Nummer und Zahlungsmarkierung.
+ 144 |                 try {
+ 145 |                     assign_startnummer($pdo, $t_id, null, $num, true);
+ 146 |                     $success_msg = "Startnummer $num wurde erfolgreich zugewiesen.";
+ 147 |                 } catch (RuntimeException $e) {
+ 148 |                     // @doc-note Fail-Closed (ARCH-10): fachlicher Vergabefehler nur generisch anzeigen, Details nur ins Log.
+ 149 |                     app_log_error('Startnummerzuweisung (numbers) fehlgeschlagen: ' . $e->getMessage());
+ 150 |                     $error_msg = 'Startnummer konnte nicht zugewiesen werden. Bitte Nummer prüfen.';
+ 151 |                 } catch (Throwable $e) {
+ 152 |                     app_log_error('Startnummerzuweisung (numbers) fehlgeschlagen: ' . $e->getMessage());
+ 153 |                     $error_msg = 'Zuweisung fehlgeschlagen.';
+ 154 |                 }
+ 155 |             }
+ 156 |             }
+ 157 |         }
+ 158 |     }
+ 159 | }
+ 160 | 
+ 161 | $initThrottle = $_SESSION['startnummern_init_attempted_at'] ?? null;
+ 162 | $initAllowed = !is_int($initThrottle) || (time() - $initThrottle) > 300;
+ 163 | 
+ 164 | try {
+ 165 |     $stmtCount = $pdo->query('SELECT COUNT(*) FROM startnummern');
+ 166 |     $count = (int)$stmtCount->fetchColumn();
+ 167 |     if ($count !== 999 && $initAllowed) {
+ 168 |         $pdo->beginTransaction();
+ 169 |         $ins = $pdo->prepare("INSERT IGNORE INTO startnummern (nummer, status) VALUES (?, 'frei')");
+ 170 |         for ($i = 1; $i <= 999; $i++) {
+ 171 |             $ins->execute([$i]);
+ 172 |         }
+ 173 |         $pdo->commit();
+ 174 |         $_SESSION['startnummern_init_attempted_at'] = time();
+ 175 |     }
+ 176 | } catch (Throwable $e) {
+ 177 |     if ($pdo->inTransaction()) {
+ 178 |         $pdo->rollBack();
+ 179 |     }
+ 180 |     $_SESSION['startnummern_init_attempted_at'] = time();
+ 181 | }
+ 182 | 
+ 183 | // @doc-note Befund B3: Das frühere ungeprüfte Reparatur-UPDATE bei jedem GET wurde entfernt.
+ 184 | //           Die Konsistenz zwischen startnummern und teilnehmer wird jetzt ausschließlich über die
+ 185 | //           atomare Vergabe assign_startnummer() sowie das Migrationsskript hergestellt.
+ 186 | 
+ 187 | // @doc-section numbers-data-loading
+ 188 | // @doc-purpose Lädt Nummernbestand, Teamreservierungen und freie Zuordnungsdaten für die Seite.
+ 189 | $numbers = [];
+ 190 | try {
+ 191 |     $stmt = $pdo->query("
+ 192 |         SELECT
+ 193 |             s.nummer,
+ 194 |             CASE
+ 195 |                 WHEN s.status = 'vergeben' THEN 'vergeben'
+ 196 |                 WHEN s.status = 'reserviert' THEN 'reserviert'
+ 197 |                 WHEN t.id IS NOT NULL THEN 'vergeben'
+ 198 |                 ELSE 'frei'
+ 199 |             END AS status,
+ 200 |             COALESCE(te.name, s.reserviert_fuer) AS reserviert_fuer,
+ 201 |             COALESCE(s.teilnehmer_id, t.id) AS teilnehmer_id,
+ 202 |             t.vorname,
+ 203 |             t.nachname
+ 204 |         FROM startnummern s
+ 205 |         LEFT JOIN teams te ON te.id = s.team_id
+ 206 |         LEFT JOIN teilnehmer t
+ 207 |           ON t.id = s.teilnehmer_id
+ 208 |           OR (s.teilnehmer_id IS NULL AND t.startnummer = s.nummer)
+ 209 |         ORDER BY s.nummer ASC
+ 210 |     ");
+ 211 |     $numbers = $stmt->fetchAll();
+ 212 | } catch (Throwable $e) {
+ 213 |     $error_msg = $isDev ? ('Startnummern konnten nicht geladen werden: ' . $e->getMessage()) : 'Startnummern konnten nicht geladen werden.';
+ 214 | }
+ 215 | 
+ 216 | // @doc-note Lädt nur Teilnehmer ohne Startnummer für die direkte Zuweisungsmaske.
+ 217 | $teilnehmer_list = [];
+ 218 | try {
+ 219 |     $stmt_t = $pdo->query("
+ 220 |         SELECT
+ 221 |             t.id,
+ 222 |             t.vorname,
+ 223 |             t.nachname,
+ 224 |             te.name AS teamname,
+ 225 |             t.startnummer,
+ 226 |             t.bezahlt
+ 227 |         FROM teilnehmer t
+ 228 |         LEFT JOIN teams te ON te.id = t.team_id
+ 229 |         WHERE t.startnummer IS NULL OR t.startnummer = 0
+ 230 |         ORDER BY t.nachname, t.vorname
+ 231 |     ");
+ 232 |     $teilnehmer_list = $stmt_t->fetchAll();
+ 233 | } catch (Throwable $e) {
+ 234 |     $error_msg = $error_msg !== '' ? $error_msg : ($isDev ? ('Teilnehmerliste konnte nicht geladen werden: ' . $e->getMessage()) : 'Teilnehmerliste konnte nicht geladen werden.');
+ 235 | }
+ 236 | 
+ 237 | $assetBase = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '/')), '/');
+ 238 | $assetBase = $assetBase === '' ? '' : $assetBase;
+ 239 | $can_reserve = auth_can($pdo, 'numbers.reserve');
+ 240 | $can_assign = auth_can($pdo, 'numbers.assign');
+ 241 | $can_unassign = auth_can($pdo, 'numbers.unassign');
+ 242 | $numbers_interactive = $can_assign || $can_unassign;
+ 243 | $current_user = auth_current_user($pdo);
+ 244 | $current_username = (string)($current_user['username'] ?? ($_SESSION['username'] ?? 'Admin'));
+ 245 | $current_role = (string)($current_user['role'] ?? ($_SESSION['role'] ?? 'admin'));
+ 246 | $can_dashboard_page = auth_can($pdo, 'participants.read');
+ 247 | $can_export_page = auth_can($pdo, 'exports.participants');
+ 248 | $is_standalone = isset($_GET['standalone']) && (string)$_GET['standalone'] === '1';
+ 249 | ?>
+ 250 | <!doctype html>
+ 251 | <html lang="de" data-theme="light">
+ 252 |   <head>
+ 253 |     <meta charset="utf-8" />
+ 254 |     <meta name="viewport" content="width=device-width, initial-scale=1" />
+ 255 |     <title>Startnummern – <?php echo escape(EVENT_NAME); ?> (<?php echo escape(ORG_NAME); ?>)</title>
+ 256 |     <link rel="stylesheet" href="<?php echo escape($assetBase . '/assets/style.css'); ?>?v=<?php echo escape(app_asset_version('assets/style.css')); ?>" />
+ 257 |     <meta name="csrf-token" content="<?php echo escape(csrf_token_get()); ?>" />
+ 258 |     <script src="<?php echo escape($assetBase . '/assets/theme-init.js'); ?>?v=<?php echo escape(app_asset_version('assets/theme-init.js')); ?>"></script>
+ 259 |     <link rel="stylesheet" href="<?php echo escape($assetBase . '/assets/numbers.css'); ?>?v=<?php echo escape(app_asset_version('assets/numbers.css')); ?>" />
+ 260 |   </head>
+ 261 |   <body data-can-assign="<?php echo $can_assign ? '1' : '0'; ?>" data-can-unassign="<?php echo $can_unassign ? '1' : '0'; ?>">
+ 262 |     <div class="page">
+ 263 |       <div class="container">
+ 264 |         <div class="app-logo-bar">
+ 265 |           <picture>
+ 266 |             <source type="image/webp" srcset="<?php echo escape($assetBase . '/assets/check_deck_logo.webp'); ?> 1600w" sizes="(max-width: 360px) 120px, 240px" />
+ 267 |             <img src="<?php echo escape($assetBase . '/assets/check_deck_logo.jpg'); ?>" alt="Check Deck – Dein Eventmanager" class="reg-logo" width="1600" height="893" decoding="async" />
+ 268 |           </picture>
+ 269 |         </div>
+ 270 |         <header class="reg-header">
+ 271 |           <h1 class="reg-title">
+ 272 |             <span>Admin</span>
+ 273 |             <span>Startnummern-Verwaltung</span>
+ 274 |             <span>Reservieren, filtern und vergeben</span>
+ 275 |           </h1>
+ 276 |         </header>
+ 277 | 
+ 278 |         <div class="page-shell<?php echo $is_standalone ? ' page-shell-standalone' : ''; ?>">
+ 279 |           <?php if (!$is_standalone): ?>
+ 280 |           <aside class="page-sidebar">
+ 281 |             <div class="panel sidebar-panel">
+ 282 |               <div class="sidebar-copy">
+ 283 |                 <p class="sidebar-label">Startnummern</p>
+ 284 |                 <h2 class="sidebar-title">Startnummern verwalten</h2>
+ 285 |                 <p class="sidebar-subtitle">Reservieren, filtern und bestehende Zuweisungen schneller prüfen, ohne wieder an den Seitenanfang zu springen.</p>
+ 286 |               </div>
+ 287 |               <div class="admin-session-info">
+ 288 |                 <span>Angemeldet als: <strong><?php echo escape($current_username); ?></strong></span>
+ 289 |                 <span class="admin-session-badge"><?php echo escape($current_role); ?></span>
+ 290 |               </div>
+ 291 |               <div class="sidebar-links">
+ 292 |                 <?php if ($can_reserve): ?>
+ 293 |                   <button class="btn btn-primary numbers-topbar-action" type="button" data-modal-open="modalReserve" title="Öffnet den Dialog zum Reservieren von Startnummernblöcken">+ Block / Nummer reservieren</button>
+ 294 |                 <?php endif; ?>
+ 295 |                 <button type="button" class="btn btn-secondary numbers-theme-toggle" id="theme_toggle" aria-pressed="false" title="Wechselt zwischen hellem und dunklem Design">Dunkelmodus</button>
+ 296 |                 <a class="btn btn-secondary" href="<?php echo escape($assetBase . '/admin.php'); ?>" title="Wechselt zur Admin-Oberfläche">Admin</a>
+ 297 |                 <?php if ($can_dashboard_page): ?>
+ 298 |                   <a class="btn btn-secondary" href="dashboard/dashboard.php" title="Öffnet das Live-Dashboard">Dashboard</a>
+ 299 |                 <?php endif; ?>
+ 300 |                 <?php if ($can_export_page): ?>
+ 301 |                   <a class="btn btn-secondary" href="export.php" title="Öffnet den Datenexport">Datenexport</a>
+ 302 |                 <?php endif; ?>
+ 303 |                 <form method="post" action="admin.php" style="display:inline;"><input type="hidden" name="action" value="logout"><input type="hidden" name="csrf_token" value="<?php echo escape(csrf_token_get()); ?>"><button type="submit" class="btn btn-secondary" title="Von der Startnummernverwaltung abmelden">Abmelden</button></form>
+ 304 |               </div>
+ 305 |             </div>
+ 306 |           </aside>
+ 307 |           <?php endif; ?>
+ 308 | 
+ 309 |           <div class="page-main">
+ 310 |         <?php if ($error_msg !== ''): ?>
+ 311 |           <div class="alert alert-error"><strong>Fehler:</strong> <?php echo escape($error_msg); ?></div>
+ 312 |         <?php endif; ?>
+ 313 |         <?php if ($success_msg !== ''): ?>
+ 314 |           <div class="alert alert-success"><strong>Erfolg:</strong> <?php echo escape($success_msg); ?></div>
+ 315 |         <?php endif; ?>
+ 316 | 
+ 317 |         <div class="panel">
+ 318 |             <div class="tabs">
+ 319 |                 <button class="btn btn-primary tab-btn" type="button" title="Zeigt die Startnummern 001 bis 200">001 - 200</button>
+ 320 |                 <button class="btn btn-secondary tab-btn" type="button" title="Zeigt die Startnummern 201 bis 400">201 - 400</button>
+ 321 |                 <button class="btn btn-secondary tab-btn" type="button" title="Zeigt die Startnummern 401 bis 600">401 - 600</button>
+ 322 |                 <button class="btn btn-secondary tab-btn" type="button" title="Zeigt die Startnummern 601 bis 800">601 - 800</button>
+ 323 |                 <button class="btn btn-secondary tab-btn" type="button" title="Zeigt die Startnummern 801 bis 999">801 - 999</button>
+ 324 |             </div>
+ 325 |             
+ 326 |             <div class="filter-bar">
+ 327 |                 <label><strong>Filter:</strong></label>
+ 328 |                 <select id="statusFilter">
+ 329 |                     <option value="all">Alle anzeigen</option>
+ 330 |                     <option value="frei">Nur Freie</option>
+ 331 |                     <option value="reserviert">Nur Reservierte</option>
+ 332 |                     <option value="vergeben">Nur Vergebene</option>
+ 333 |                 </select>
+ 334 |                 <input type="text" id="searchFilter" placeholder="Suche (Team, Name, Nr.)" />
+ 335 |                 <div class="filter-legend">
+ 336 |                     <span class="filter-legend-item"><span class="filter-legend-swatch" style="background:#28a745;"></span>Frei</span>
+ 337 |                     <span class="filter-legend-item"><span class="filter-legend-swatch" style="background:#ffed00;"></span>Reserviert</span>
+ 338 |                     <span class="filter-legend-item"><span class="filter-legend-swatch" style="background:#e30613;"></span>Vergeben</span>
+ 339 |                 </div>
+ 340 |             </div>
+ 341 | 
+ 342 |             <div class="numbers-grid" id="numbersGrid">
+ 343 |                 <?php foreach ($numbers as $n): 
+ 344 |                     $numStr = str_pad((string)$n['nummer'], 3, '0', STR_PAD_LEFT);
+ 345 |                     $info = '';
+ 346 |                     if ($n['status'] === 'reserviert') {
+ 347 |                         $info = $n['reserviert_fuer'];
+ 348 |                     } elseif ($n['status'] === 'vergeben') {
+ 349 |                         $info = $n['vorname'] . ' ' . $n['nachname'];
+ 350 |                     }
+ 351 |                 ?>
+ 352 |                 <button type="button" class="num-box status-<?php echo escape((string)$n['status']); ?><?php echo $numbers_interactive ? '' : ' readonly'; ?>"
+ 353 |                      data-status="<?php echo escape((string)$n['status']); ?>"
+ 354 |                      data-info="<?php echo escape(strtolower($info)); ?>"
+ 355 |                      data-info-raw="<?php echo escape($info); ?>"
+ 356 |                      data-num="<?php echo (int)$n['nummer']; ?>"
+ 357 |                      aria-label="Startnummer <?php echo escape($numStr); ?>, Status: <?php echo escape((string)$n['status']); ?>"
+ 358 |                      <?php echo $numbers_interactive ? '' : 'disabled'; ?>>
+ 359 |                     <span class="number"><?php echo escape($numStr); ?></span>
+ 360 |                     <span class="info" title="<?php echo escape($info); ?>"><?php echo $info === '' ? 'Frei' : escape($info); ?></span>
+ 361 |                 </button>
+ 362 |                 <?php endforeach; ?>
+ 363 |             </div>
+ 364 |         </div>
+ 365 |         </div>
+ 366 |         </div>
+ 367 |       </div>
+ 368 |     </div>
+ 369 | 
+ 370 |     <!-- Modal für Block-Reservierung -->
+ 371 |     <div id="modalReserve" class="modal-overlay" role="dialog" aria-modal="true" aria-hidden="true">
+ 372 |       <div class="modal-panel" style="max-width: 500px;">
+ 373 |         <div class="modal-header">
+ 374 |           <h2 class="modal-title">Nummern reservieren</h2>
+ 375 |           <button type="button" class="modal-close" data-modal-close aria-label="Schließen" title="Schließt den Reservierungsdialog">&times;</button>
+ 376 |         </div>
+ 377 |         <div style="margin-top: 16px;">
+ 378 |           <p class="muted">Geben Sie einen Bereich ein. Für eine einzelne Nummer geben Sie bei Start und Ende dieselbe Zahl ein.</p>
+ 379 |           <form method="post" action="numbers.php" class="reg-form" style="margin-top:15px;">
+ 380 |               <input type="hidden" name="csrf_token" value="<?php echo escape(csrf_token_get()); ?>" />
+ 381 |               <input type="hidden" name="action" value="reserve" />
+ 382 |               <div class="reserve-form-row" style="display:flex; gap:10px;">
+ 383 |                   <div class="field" style="flex:1;">
+ 384 |                       <label>Von Nummer</label>
+ 385 |                       <input type="number" name="start" min="1" max="999" required />
+ 386 |                   </div>
+ 387 |                   <div class="field" style="flex:1;">
+ 388 |                       <label>Bis Nummer</label>
+ 389 |                       <input type="number" name="end" min="1" max="999" required />
+ 390 |                   </div>
+ 391 |               </div>
+ 392 |               <div class="field">
+ 393 |                   <label>Reserviert für (Teamname / Person)</label>
+ 394 |                   <input type="text" name="reserviert_fuer" required />
+ 395 |               </div>
+ 396 |               <div class="actions">
+ 397 |                   <button class="btn btn-primary" type="submit" title="Reserviert den eingegebenen Startnummernbereich">Reservieren</button>
+ 398 |               </div>
+ 399 |           </form>
+ 400 |         </div>
+ 401 |       </div>
+ 402 |     </div>
+ 403 | 
+ 404 |     <!-- Modal für Einzel-Nummer Aktion (Freigeben/Zuweisen) -->
+ 405 |     <div id="modalNum" class="modal-overlay" role="dialog" aria-modal="true" aria-hidden="true">
+ 406 |       <div class="modal-panel" style="max-width: 680px;">
+ 407 |         <div class="modal-header">
+ 408 |           <h2 class="modal-title">Startnummer <span id="m_num"></span></h2>
+ 409 |           <button type="button" class="modal-close" data-modal-close aria-label="Schließen" title="Schließt den Startnummerndialog">&times;</button>
+ 410 |         </div>
+ 411 |         <div style="margin-top: 16px;">
+ 412 |           <div id="m_info_box" style="margin-bottom: 15px; font-size: 1.1em;"></div>
+ 413 |           
+ 414 |           <form method="post" action="numbers.php" class="reg-form" id="freeForm">
+ 415 |               <input type="hidden" name="csrf_token" value="<?php echo escape(csrf_token_get()); ?>" />
+ 416 |               <input type="hidden" name="action" id="m_action_input" value="free" />
+ 417 |               <input type="hidden" name="nummer" id="m_num_input" value="" />
+ 418 |               
+ 419 |               <div id="m_assign_box" style="display:none; margin-bottom: 15px;">
+ 420 |                   <label><strong>Teilnehmer zuweisen:</strong></label>
+ 421 |                   <p class="assign-help">Es werden nur Teilnehmer ohne vorhandene Startnummer angezeigt.</p>
+ 422 |                   <input type="text" id="t_search" placeholder="Name suchen..." class="field" style="width:100%; padding:5px; margin-bottom:5px; box-sizing:border-box;">
+ 423 |                   <select name="t_id" id="t_select" size="12" class="field" style="width:100%; box-sizing:border-box;">
+ 424 |                       <option value="">-- Bitte wählen --</option>
+ 425 |                       <?php foreach($teilnehmer_list as $t): ?>
+ 426 |                           <option value="<?php echo $t['id']; ?>"><?php echo escape($t['nachname'] . ', ' . $t['vorname'] . ($t['teamname'] ? ' | Team: ' . $t['teamname'] : ' | Einzel') . ' | ' . ((int)($t['bezahlt'] ?? 0) === 1 ? 'bezahlt' : 'offen')); ?></option>
+ 427 |                       <?php endforeach; ?>
+ 428 |                   </select>
+ 429 |               </div>
+ 430 | 
+ 431 |               <div class="actions" id="m_actions">
+ 432 |                   <button class="btn btn-yellow" type="submit" id="btn_free" title="Gibt die aktuelle Startnummer wieder frei (entfernt die Reservierung)">Nummer freigeben</button>
+ 433 |                   <button class="btn btn-primary" type="submit" id="btn_assign" style="display:none;" title="Weist die Startnummer dem ausgewählten Teilnehmer zu">Nummer zuweisen</button>
+ 434 |               </div>
+ 435 |           </form>
+ 436 |         </div>
+ 437 |       </div>
+ 438 |     </div>
+ 439 | 
+ 440 |     <script src="<?php echo escape($assetBase . '/assets/theme-toggle.js'); ?>?v=<?php echo escape(app_asset_version('assets/theme-toggle.js')); ?>"></script>
+ 441 |     <script src="<?php echo escape($assetBase . '/assets/numbers.js'); ?>?v=<?php echo escape(app_asset_version('assets/numbers.js')); ?>"></script>
+ 442 |     <script src="<?php echo escape($assetBase . '/assets/app.js'); ?>?v=<?php echo escape(app_asset_version('assets/app.js')); ?>"></script>
+ 443 |     <?php echo bug_report_fab(); ?>
+ 444 |   </body>
+ 445 | </html>
+
+================================================================================
+FILE: live_app/REMAINING-ROADMAP.md (96 Zeilen)
+================================================================================
+   1 | # Roadmap Restarbeiten
+   2 | 
+   3 | ## Bereits umgesetzt
+   4 | 
+   5 | - Serverstruktur in `public/`, `config/`, `storage/`, `scripts/` getrennt
+   6 | - sensible Dateien aus dem Webroot verlagert
+   7 | - Setup-/Recovery-Login deutlich gehärtet
+   8 | - Backup und Diagnose auf CLI umgestellt
+   9 | - Export ohne `ip_adresse` und `browser_agent`
+  10 | - XSS-relevante `innerHTML`-Verwendung im Frontend entfernt
+  11 | - Audit-Logging standardmäßig ohne Request-Hashes
+  12 | - Analytics-Fingerprint von IP/User-Agent auf Cookie-basierte Kennung umgestellt
+  13 | - Setup-Schema, Laufzeit-Inserts und Privacy-Cleanup fuer alte Request-Metadaten bereinigt
+  14 | - Admin-Sidebar in Mobilansicht bis einschließlich Sitzung in ein kompaktes Klappmenue ueberfuehrt
+  15 | - Sitzungskarte im Admin-Frame mit gleich breiten Aktionsbuttons vereinheitlicht
+  16 | - Mobile Admin-Navigation und Sidebar-Flow im Code maschinenlesbar dokumentiert
+  17 | - Zeitfenster-Schema fuer Neuinstallationen und Laufzeitmigrationen ergänzt
+  18 | - Audit-Logging fuer Teilnehmerdaten auf fachlich relevante Kernfelder reduziert
+  19 | - Audit-AJAX-Endpunkte aus `admin.php` in ein separates Include ausgelagert
+  20 | 
+  21 | ## Offene Punkte
+  22 | 
+  23 | ### 1. SQL-Bereinigung auf Zielumgebung ausfuehren
+  24 | 
+  25 | Ziel:
+  26 | - vorhandene Legacy-Spalten und Altwerte auf der produktiven Datenbank einmalig entfernen
+  27 | 
+  28 | Werkzeug:
+  29 | 
+  30 | ```bash
+  31 | php scripts/privacy_cleanup.php report
+  32 | php scripts/privacy_cleanup.php cleanup
+  33 | ```
+  34 | 
+  35 | Hinweis:
+  36 | - `cleanup` entfernt jetzt auch die alten Spalten aus `teilnehmer` und `audit_log`.
+  37 | - Die Anwendungslogik erwartet diese Legacy-Spalten nach dem Cleanup nicht mehr.
+  38 | 
+  39 | ### 2. Produktions-Webserver härten
+  40 | 
+  41 | Ziel:
+  42 | - Apache-/Nginx-Konfiguration final ausarbeiten
+  43 | - `.htaccess`-Regeln nach Möglichkeit in die echte Serverkonfiguration übernehmen
+  44 | 
+  45 | Empfehlung:
+  46 | - `DocumentRoot` fest auf `public/`
+  47 | - Zugriff auf Projektwurzel zusätzlich serverseitig blockieren
+  48 | - TLS/HTTPS-Weiterleitung in der Serverkonfiguration fest verankern
+  49 | 
+  50 | ### 3. Berechtigungen und Eigentümer
+  51 | 
+  52 | Ziel:
+  53 | - saubere Dateirechte im Produktivbetrieb
+  54 | 
+  55 | Empfehlung:
+  56 | - Projektdateien nur lesbar für den Webserver
+  57 | - `storage/backups` und `storage/logs` gezielt beschreibbar
+  58 | - `config/.env` und `.htpasswd` nur für Admin/Deploy-Benutzer lesbar
+  59 | 
+  60 | ### 4. Logging und Monitoring
+  61 | 
+  62 | Ziel:
+  63 | - Fehlerbetrieb besser nachvollziehbar machen, ohne sensible Daten zu leaken
+  64 | 
+  65 | Empfehlung:
+  66 | - `storage/logs/php-error.log` beobachten
+  67 | - Logrotation auf Serverebene einrichten
+  68 | - Diagnose regelmäßig per CLI ausführen
+  69 | 
+  70 | ### 5. Strukturarbeit in `admin.php`
+  71 | 
+  72 | Ziel:
+  73 | - sehr große Datei in kleinere Einheiten zerlegen
+  74 | 
+  75 | Empfehlung:
+  76 | - AJAX-Endpunkte separieren
+  77 | - Benutzerverwaltung, Kasse, Audit, Teams und Teilnehmer in eigene Module teilen
+  78 | - gemeinsame Response-Helfer und Validierung auslagern
+  79 | 
+  80 | ### 6. Tests
+  81 | 
+  82 | Ziel:
+  83 | - wiederholbare Prüfungen für Kernfunktionen
+  84 | 
+  85 | Empfehlung:
+  86 | - Smoke-Test-Checkliste für Registrierung, Admin, Startnummern, Export und Dashboard
+  87 | - später einfache automatisierte Tests für kritische Flows
+  88 | 
+  89 | ## Empfohlene Reihenfolge
+  90 | 
+  91 | 1. `privacy_cleanup.php report` auf der Zielumgebung ausführen
+  92 | 2. `privacy_cleanup.php cleanup` nach Backup einmalig ausführen
+  93 | 3. Deployment mit `DEPLOY-TEST-PLAN.md` durchführen
+  94 | 4. Live-Funktionstest abschließen
+  95 | 5. Webserver-Konfiguration final härten
+  96 | 6. `admin.php` schrittweise modularisieren
+
+================================================================================
+FILE: live_app/scripts/backup.php (14 Zeilen)
+================================================================================
+   1 | <?php
+   2 | /**
+   3 |  * @doc-file
+   4 |  * @doc-id live_app.scripts.backup
+   5 |  * @doc-kind script
+   6 |  * @doc-purpose Fuehrt Backup-Aufgaben ausserhalb der Weboberflaeche aus.
+   7 |  * @doc-entry CLI- oder Scheduler-Aufruf.
+   8 |  * @doc-input Dateisystem, Datenbank und Konfiguration.
+   9 |  * @doc-output Statusausgaben und erzeugte Sicherungsdateien.
+  10 |  * @doc-side-effects Schreibt Backup-Dateien und greift auf Datenquellen zu.
+  11 |  */
+  12 | declare(strict_types=1);
+  13 | 
+  14 | require_once dirname(__DIR__) . '/backup.php';
+
+================================================================================
+FILE: live_app/scripts/create_admin.php (90 Zeilen)
+================================================================================
+   1 | <?php
+   2 | /**
+   3 |  * @doc-file
+   4 |  * @doc-id live_app.scripts.create_admin
+   5 |  * @doc-kind script
+   6 |  * @doc-purpose Legt einen Admin-Benutzer fuer den Initialbetrieb oder Notfall an.
+   7 |  * @doc-entry CLI-Aufruf durch Administratoren.
+   8 |  * @doc-input Benutzername, optionale Rolle (argv), interaktiv eingegebenes Passwort, Datenbank und Konfiguration.
+   9 |  * @doc-output Angelegter Admin-Benutzer oder Fehlermeldung.
+  10 |  * @doc-side-effects Schreibt Benutzerdaten in die Datenbank.
+  11 |  */
+  12 | declare(strict_types=1);
+  13 | 
+  14 | if (PHP_SAPI !== 'cli') {
+  15 |     http_response_code(404);
+  16 |     echo 'Not Found';
+  17 |     exit;
+  18 | }
+  19 | 
+  20 | require_once dirname(__DIR__) . '/includes/db_connect.php';
+  21 | require_once dirname(__DIR__) . '/includes/functions.php';
+  22 | 
+  23 | /**
+  24 |  * @doc-function live_app.scripts.create_admin.create_admin_read_password
+  25 |  * @doc-purpose Liest ein Passwort interaktiv von der Standardeingabe und verbirgt es nach Moeglichkeit.
+  26 |  * @doc-return string Eingegebenes Passwort ohne Zeilenumbruch.
+  27 |  * @doc-note SEC-13: Das Passwort wird nicht mehr als Prozessargument uebergeben (sonst in Prozessliste und
+  28 |  *           Shell-Historie sichtbar). Auf POSIX-Systemen wird die Terminalanzeige per `stty -echo` unterdrueckt.
+  29 |  *
+  30 |  * @return string Eingegebenes Passwort ohne Zeilenumbruch.
+  31 |  */
+  32 | function create_admin_read_password(): string
+  33 | {
+  34 |     $hidden = false;
+  35 |     if (DIRECTORY_SEPARATOR === '/' && function_exists('shell_exec')) {
+  36 |         @shell_exec('stty -echo 2>/dev/null');
+  37 |         $hidden = true;
+  38 |     }
+  39 | 
+  40 |     $line = fgets(STDIN);
+  41 | 
+  42 |     if ($hidden) {
+  43 |         @shell_exec('stty echo 2>/dev/null');
+  44 |     }
+  45 | 
+  46 |     return $line === false ? '' : rtrim((string)$line, "\r\n");
+  47 | }
+  48 | 
+  49 | $username = isset($argv[1]) ? trim((string)$argv[1]) : '';
+  50 | $role = isset($argv[2]) ? trim((string)$argv[2]) : 'admin';
+  51 | $allowedRoles = ['admin', 'cashier', 'orga', 'viewer'];
+  52 | 
+  53 | if ($username === '') {
+  54 |     fwrite(STDERR, "Verwendung: php scripts/create_admin.php <benutzername> [rolle]\n");
+  55 |     fwrite(STDERR, "Das Passwort wird interaktiv abgefragt.\n");
+  56 |     exit(1);
+  57 | }
+  58 | 
+  59 | if (!in_array($role, $allowedRoles, true)) {
+  60 |     fwrite(STDERR, "Ungültige Rolle. Erlaubt: " . implode(', ', $allowedRoles) . "\n");
+  61 |     exit(1);
+  62 | }
+  63 | 
+  64 | // @doc-note SEC-13: Passwort interaktiv einlesen statt per argv; verhindert Leak über Prozessliste/History.
+  65 | fwrite(STDOUT, "Passwort für '{$username}': ");
+  66 | $password = create_admin_read_password();
+  67 | fwrite(STDOUT, "\n");
+  68 | 
+  69 | if ($password === '') {
+  70 |     fwrite(STDERR, "Passwort darf nicht leer sein.\n");
+  71 |     exit(1);
+  72 | }
+  73 | 
+  74 | try {
+  75 |     $stmt = $pdo->prepare('SELECT id FROM users WHERE username = ? LIMIT 1');
+  76 |     $stmt->execute([$username]);
+  77 |     if ($stmt->fetchColumn()) {
+  78 |         fwrite(STDERR, "Benutzer existiert bereits: {$username}\n");
+  79 |         exit(1);
+  80 |     }
+  81 | 
+  82 |     $insert = $pdo->prepare('INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)');
+  83 |     // @doc-note SEC-13: Zentrale Hashing-Funktion (bevorzugt ARGON2ID) verwenden.
+  84 |     $insert->execute([$username, auth_password_hash($password), $role]);
+  85 | 
+  86 |     fwrite(STDOUT, "Benutzer angelegt: {$username} ({$role})\n");
+  87 | } catch (Throwable $e) {
+  88 |     fwrite(STDERR, "Benutzer konnte nicht angelegt werden: " . $e->getMessage() . "\n");
+  89 |     exit(1);
+  90 | }
+
+================================================================================
+FILE: live_app/scripts/diagnose.php (14 Zeilen)
+================================================================================
+   1 | <?php
+   2 | /**
+   3 |  * @doc-file
+   4 |  * @doc-id live_app.scripts.diagnose
+   5 |  * @doc-kind script
+   6 |  * @doc-purpose Prueft Konfiguration, Datenbank und Laufzeitbedingungen ausserhalb der Weboberflaeche.
+   7 |  * @doc-entry CLI-Aufruf durch Betrieb oder Entwickler.
+   8 |  * @doc-input Umgebung, Datenbank und Dateisystem.
+   9 |  * @doc-output Statusausgaben fuer Diagnosezwecke.
+  10 |  * @doc-side-effects Liest System- und Konfigurationszustand.
+  11 |  */
+  12 | declare(strict_types=1);
+  13 | 
+  14 | require_once dirname(__DIR__) . '/diagnose.php';
+
+================================================================================
+FILE: live_app/scripts/lc_bridge.php (48 Zeilen)
+================================================================================
+   1 | <?php
+   2 | /**
+   3 |  * @doc-file
+   4 |  * @doc-id live_app.scripts.lc_bridge
+   5 |  * @doc-kind cli-script
+   6 |  * @doc-purpose Fuehrt die Uebernahme bezahlter Teilnehmer mit Startnummer aus teilnehmer in die
+   7 |  *             LaneCounter-Tabelle schwimmer einmalig explizit aus.
+   8 |  * @doc-entry CLI-Aufruf: php scripts/lc_bridge.php
+   9 |  * @doc-input Gemeinsame MySQL-Datenbank; Zugangsdaten ueber LC_DB_USER/LC_DB_PASS (auf dem Webspace identisch mit DB_USER/DB_PASS).
+  10 |  * @doc-output Statuszeile mit Kandidatenzahl und geschriebenen Zeilen.
+  11 |  * @doc-side-effects Legt fehlende schwimmer-Zeilen an und aktualisiert Stammdaten bestehender Zeilen;
+  12 |  *                  die Live-Felder bahnanzahl, strecke, auf_bahn und aktiv bleiben unangetastet.
+  13 |  * @doc-note Idempotent: schwimmer.nummer ist Primaerschluessel, daher erzeugt der mehrfache Aufruf keine Duplikate.
+  14 |  * @doc-note Fuer Umgebungen ohne Cron uebernimmt db_connect.php denselben Lauf gedrosselt im Web-Requestzyklus.
+  15 |  * @doc-note Setzt APP_MIGRATION_AUTORUN_DISABLED, damit der CLI-Lauf keine Schema-Migration ausloest.
+  16 |  */
+  17 | declare(strict_types=1);
+  18 | 
+  19 | define('APP_MIGRATION_AUTORUN_DISABLED', true);
+  20 | require_once __DIR__ . '/../includes/db_connect.php';
+  21 | require_once __DIR__ . '/../includes/lc_bridge.php';
+  22 | 
+  23 | if (PHP_SAPI !== 'cli') {
+  24 |     http_response_code(403);
+  25 |     echo 'Nur per CLI aufrufbar.';
+  26 |     exit;
+  27 | }
+  28 | 
+  29 | try {
+  30 |     $result = lc_bridge_sync(lc_bridge_connect(), $pdo);
+  31 | } catch (Throwable $e) {
+  32 |     fwrite(STDERR, '[lc_bridge] Fehler: ' . $e->getMessage() . "\n");
+  33 |     exit(1);
+  34 | }
+  35 | 
+  36 | echo sprintf(
+  37 |     "[lc_bridge] OK: %d Kandidaten, %d angelegt, %d aktualisiert, %d uebernommen, %d zurueckgesetzt, %d entfernt, %d Bahnenstand uebertragen, %d Bahn-Ereignisse gespiegelt (%s)\n",
+  38 |     $result['candidates'],
+  39 |     $result['inserted'],
+  40 |     $result['updated'],
+  41 |     $result['adopted'],
+  42 |     $result['reset'],
+  43 |     $result['removed'],
+  44 |     $result['carried'],
+  45 |     (int)($result['events'] ?? 0),
+  46 |     date('c')
+  47 | );
+  48 | exit(0);
+
+================================================================================
+FILE: live_app/scripts/merge_schwimmerdaten.py (613 Zeilen)
+================================================================================
+   1 | #!/usr/bin/env python3
+   2 | # -*- coding: utf-8 -*-
+   3 | """
+   4 | @doc-file
+   5 | @doc-id live_app.scripts.merge_schwimmerdaten
+   6 | @doc-kind cli-script
+   7 | @doc-purpose Fuehrt CSV-Stammdaten und JSON-Eventlogs zu einer aktualisierten Ergebnis-CSV zusammen.
+   8 | @doc-entry CLI-Aufruf durch Entwickler oder Betrieb.
+   9 | @doc-input CSV-Datei, JSON-Backup und optionale Zeitfensterdatei.
+  10 | @doc-output Aktualisierte CSV-Datei und Statusausgaben im Terminal.
+  11 | @doc-side-effects Liest Eingabedateien und schreibt eine neue Ausgabedatei.
+  12 | @doc-note Liegt im privaten Anwendungsordner, damit der Python-Quelltext nicht ueber das Webroot abrufbar ist.
+  13 | @doc-note Relative Pfadeingaben werden weiterhin gegen das aufrufende Arbeitsverzeichnis aufgeloest.
+  14 | """
+  15 | 
+  16 | import argparse
+  17 | import csv
+  18 | import json
+  19 | from datetime import datetime
+  20 | from pathlib import Path
+  21 | from typing import Any, Dict, Iterable, Iterator, List, Optional, Sequence, Tuple
+  22 | 
+  23 | 
+  24 | DEFAULT_INPUT_CSV_NAMES = ("schwimmerdaten.csv",)
+  25 | DEFAULT_INPUT_JSON_NAMES = ("view_backup.json", "backup.json")
+  26 | 
+  27 | EXPECTED_COLUMNS = [
+  28 |     "nummer",
+  29 |     "vorname",
+  30 |     "nachname",
+  31 |     "gruppe",
+  32 |     "bahnanzahl",
+  33 |     "Tag1",
+  34 |     "Geisterstunde",
+  35 |     "Gute Nacht",
+  36 |     "Frühaufsteher",
+  37 |     "Tag2",
+  38 | ]
+  39 | 
+  40 | NUMERIC_COLUMNS = {"bahnanzahl", "Tag1", "Geisterstunde", "Gute Nacht", "Frühaufsteher", "Tag2"}
+  41 | EVENT_LIST_KEYS = ("protokoll", "history", "logs", "event_logs", "events", "actions")
+  42 | COMMAND_KEYS = ("kommando", "command", "aktion")
+  43 | TIMESTAMP_KEYS = ("timestamp", "zeitstempel", "created_at", "createdAt", "time", "date")
+  44 | 
+  45 | 
+  46 | def parse_args() -> argparse.Namespace:
+  47 |     parser = argparse.ArgumentParser(
+  48 |         description=(
+  49 |             "Liest Schwimmerdaten aus CSV und ADD-Events aus einer JSON-Backup-Datei "
+  50 |             "ein und schreibt das kombinierte Ergebnis in eine neue CSV-Datei."
+  51 |         )
+  52 |     )
+  53 |     parser.add_argument("--csv", help="Pfad zur Eingabe-CSV. Wenn leer, wird im aktuellen Ordner gesucht.")
+  54 |     parser.add_argument("--json", dest="json_path", help="Pfad zur JSON-Backup-Datei. Wenn leer, wird im aktuellen Ordner gesucht.")
+  55 |     parser.add_argument(
+  56 |         "--output",
+  57 |         help=(
+  58 |             "Pfad zur Ausgabedatei. Wenn leer, wird neben der CSV automatisch "
+  59 |             "<csv-name>_aktualisiert.csv erzeugt."
+  60 |         ),
+  61 |     )
+  62 |     parser.add_argument(
+  63 |         "--skip-missing-swimmers",
+  64 |         action="store_true",
+  65 |         help="Unbekannte Schwimmer aus dem JSON ueberspringen statt neue Zeilen anzulegen.",
+  66 |     )
+  67 |     parser.add_argument(
+  68 |         "--timeframes",
+  69 |         help="Pfad zu einer JSON-Datei mit Zeitfenstern fuer die Kategorisierung (optional).",
+  70 |     )
+  71 |     parser.add_argument(
+  72 |         "--reset-calculation-columns",
+  73 |         action="store_true",
+  74 |         help="Setzt die Berechnungsspalten vor dem Merge auf 0 statt auf bestehende Werte aufzuaddieren.",
+  75 |     )
+  76 |     return parser.parse_args()
+  77 | 
+  78 | 
+  79 | def find_existing_file(candidate_names: Sequence[str]) -> Optional[Path]:
+  80 |     for name in candidate_names:
+  81 |         candidate = Path(name)
+  82 |         if candidate.is_file():
+  83 |             return candidate.resolve()
+  84 |     return None
+  85 | 
+  86 | 
+  87 | def resolve_input_path(explicit_path: Optional[str], fallback_names: Sequence[str], label: str) -> Path:
+  88 |     if explicit_path:
+  89 |         path = Path(explicit_path).expanduser()
+  90 |         if not path.is_file():
+  91 |             raise FileNotFoundError(f"{label} nicht gefunden: {path}")
+  92 |         return path.resolve()
+  93 | 
+  94 |     discovered = find_existing_file(fallback_names)
+  95 |     if discovered is not None:
+  96 |         return discovered
+  97 | 
+  98 |     tried = ", ".join(fallback_names)
+  99 |     raise FileNotFoundError(
+ 100 |         f"{label} wurde nicht angegeben und keine Standarddatei gefunden. Geprueft: {tried}"
+ 101 |     )
+ 102 | 
+ 103 | 
+ 104 | def build_output_path(csv_path: Path, explicit_output: Optional[str]) -> Path:
+ 105 |     if explicit_output:
+ 106 |         return Path(explicit_output).expanduser().resolve()
+ 107 | 
+ 108 |     return csv_path.with_name(f"{csv_path.stem}_aktualisiert.csv")
+ 109 | 
+ 110 | 
+ 111 | def detect_csv_dialect(file_path: Path) -> csv.Dialect:
+ 112 |     with file_path.open("r", encoding="utf-8-sig", newline="") as handle:
+ 113 |         sample = handle.read(4096)
+ 114 | 
+ 115 |     if not sample.strip():
+ 116 |         raise ValueError(f"CSV-Datei ist leer: {file_path}")
+ 117 | 
+ 118 |     try:
+ 119 |         return csv.Sniffer().sniff(sample, delimiters=";,")
+ 120 |     except csv.Error:
+ 121 |         delimiter = ";" if sample.count(";") >= sample.count(",") else ","
+ 122 |         dialect = csv.excel()
+ 123 |         dialect.delimiter = delimiter
+ 124 |         return dialect
+ 125 | 
+ 126 | 
+ 127 | def normalise_number(value: Any) -> str:
+ 128 |     if value is None:
+ 129 |         return ""
+ 130 | 
+ 131 |     text = str(value).strip()
+ 132 |     if not text:
+ 133 |         return ""
+ 134 | 
+ 135 |     try:
+ 136 |         return str(int(float(text)))
+ 137 |     except (TypeError, ValueError):
+ 138 |         return text
+ 139 | 
+ 140 | 
+ 141 | def parse_int(value: Any, default: int = 0) -> int:
+ 142 |     if value is None:
+ 143 |         return default
+ 144 |     if isinstance(value, bool):
+ 145 |         return int(value)
+ 146 | 
+ 147 |     text = str(value).strip().replace(",", ".")
+ 148 |     if not text:
+ 149 |         return default
+ 150 | 
+ 151 |     try:
+ 152 |         return int(float(text))
+ 153 |     except ValueError:
+ 154 |         return default
+ 155 | 
+ 156 | 
+ 157 | def parse_timestamp(timestamp_value: Any) -> datetime:
+ 158 |     if isinstance(timestamp_value, datetime):
+ 159 |         return timestamp_value
+ 160 | 
+ 161 |     if timestamp_value is None:
+ 162 |         raise ValueError("Timestamp fehlt")
+ 163 | 
+ 164 |     text = str(timestamp_value).strip()
+ 165 |     if not text:
+ 166 |         raise ValueError("Timestamp ist leer")
+ 167 | 
+ 168 |     iso_candidates = [text.replace("Z", "+00:00")]
+ 169 |     if " " in text and "T" not in text:
+ 170 |         iso_candidates.append(text.replace(" ", "T"))
+ 171 | 
+ 172 |     for candidate in iso_candidates:
+ 173 |         try:
+ 174 |             return datetime.fromisoformat(candidate)
+ 175 |         except ValueError:
+ 176 |             pass
+ 177 | 
+ 178 |     known_formats = [
+ 179 |         "%Y-%m-%d %H:%M:%S",
+ 180 |         "%Y-%m-%d %H:%M:%S.%f",
+ 181 |         "%d.%m.%Y %H:%M:%S",
+ 182 |         "%d.%m.%Y %H:%M",
+ 183 |         "%Y-%m-%dT%H:%M:%S",
+ 184 |         "%Y-%m-%dT%H:%M:%S.%f",
+ 185 |     ]
+ 186 |     for fmt in known_formats:
+ 187 |         try:
+ 188 |             return datetime.strptime(text, fmt)
+ 189 |         except ValueError:
+ 190 |             pass
+ 191 | 
+ 192 |     raise ValueError(f"Timestamp konnte nicht geparst werden: {timestamp_value}")
+ 193 | 
+ 194 | 
+ 195 | def bucket_for_hour(hour: int) -> str:
+ 196 |     if hour == 0:
+ 197 |         return "Geisterstunde"
+ 198 |     if hour in {1, 2, 3, 4}:
+ 199 |         return "Gute Nacht"
+ 200 |     if hour == 5:
+ 201 |         return "Frühaufsteher"
+ 202 |     return "Tag2"
+ 203 | 
+ 204 | 
+ 205 | def parse_bool(value: Any, default: bool = False) -> bool:
+ 206 |     if value is None:
+ 207 |         return default
+ 208 |     if isinstance(value, bool):
+ 209 |         return value
+ 210 |     if isinstance(value, (int, float)):
+ 211 |         return int(value) != 0
+ 212 |     text = str(value).strip().lower()
+ 213 |     if text == "":
+ 214 |         return default
+ 215 |     return text in {"1", "true", "yes", "ja", "on"}
+ 216 | 
+ 217 | 
+ 218 | def load_timeframes(file_path: Path) -> List[dict]:
+ 219 |     with file_path.open("r", encoding="utf-8-sig") as handle:
+ 220 |         payload = json.load(handle)
+ 221 | 
+ 222 |     items: Any = payload
+ 223 |     if isinstance(payload, dict):
+ 224 |         for key in ("timeframes", "frames", "windows"):
+ 225 |             if isinstance(payload.get(key), list):
+ 226 |                 items = payload.get(key)
+ 227 |                 break
+ 228 | 
+ 229 |     if not isinstance(items, list):
+ 230 |         raise ValueError("Zeitfenster-JSON muss eine Liste oder ein Objekt mit Liste sein.")
+ 231 | 
+ 232 |     frames: List[dict] = []
+ 233 |     for raw in items:
+ 234 |         if not isinstance(raw, dict):
+ 235 |             continue
+ 236 |         name = str(raw.get("name") or raw.get("label") or "").strip()
+ 237 |         if not name:
+ 238 |             continue
+ 239 |         active = parse_bool(raw.get("active"), True)
+ 240 |         if not active:
+ 241 |             continue
+ 242 | 
+ 243 |         start_value = raw.get("start_at") or raw.get("start") or raw.get("from")
+ 244 |         end_value = raw.get("end_at") or raw.get("end") or raw.get("to")
+ 245 |         if start_value is None or end_value is None:
+ 246 |             continue
+ 247 |         start_at = parse_timestamp(start_value)
+ 248 |         end_at = parse_timestamp(end_value)
+ 249 |         if start_at >= end_at:
+ 250 |             continue
+ 251 |         sort_order = parse_int(raw.get("sort_order"), 0)
+ 252 | 
+ 253 |         frames.append(
+ 254 |             {
+ 255 |                 "name": name,
+ 256 |                 "start_at": start_at,
+ 257 |                 "end_at": end_at,
+ 258 |                 "sort_order": sort_order,
+ 259 |             }
+ 260 |         )
+ 261 | 
+ 262 |     frames.sort(key=lambda f: (int(f.get("sort_order", 0)), f["start_at"], f["end_at"], f["name"]))
+ 263 |     return frames
+ 264 | 
+ 265 | 
+ 266 | def bucket_for_timestamp(ts: datetime, timeframes: Optional[List[dict]]) -> str:
+ 267 |     if timeframes:
+ 268 |         for frame in timeframes:
+ 269 |             if frame["start_at"] <= ts < frame["end_at"]:
+ 270 |                 return str(frame["name"])
+ 271 |     return bucket_for_hour(ts.hour)
+ 272 | 
+ 273 | 
+ 274 | def load_csv_rows(file_path: Path) -> Tuple[List[Dict[str, str]], List[str], str]:
+ 275 |     print(f"[1/4] Lade CSV-Datei: {file_path}")
+ 276 |     dialect = detect_csv_dialect(file_path)
+ 277 | 
+ 278 |     with file_path.open("r", encoding="utf-8-sig", newline="") as handle:
+ 279 |         reader = csv.DictReader(handle, dialect=dialect)
+ 280 |         if not reader.fieldnames:
+ 281 |             raise ValueError("CSV-Datei enthaelt keine Kopfzeile.")
+ 282 |         headers = [header.strip() if header else "" for header in reader.fieldnames]
+ 283 |         rows = [{(key.strip() if key else ""): (value or "").strip() for key, value in row.items()} for row in reader]
+ 284 | 
+ 285 |     print(f"    -> {len(rows)} CSV-Zeilen geladen")
+ 286 |     print(f"    -> Trennzeichen erkannt: '{dialect.delimiter}'")
+ 287 |     return rows, headers, dialect.delimiter
+ 288 | 
+ 289 | 
+ 290 | def ensure_row_shape(row: Dict[str, str], headers: Iterable[str], numeric_columns: Sequence[str]) -> Dict[str, str]:
+ 291 |     cleaned: Dict[str, str] = {}
+ 292 |     numeric_set = set(numeric_columns)
+ 293 |     for header in headers:
+ 294 |         value = row.get(header, "")
+ 295 |         if header in numeric_set:
+ 296 |             cleaned[header] = str(parse_int(value, 0))
+ 297 |         else:
+ 298 |             cleaned[header] = "" if value is None else str(value).strip()
+ 299 |     return cleaned
+ 300 | 
+ 301 | 
+ 302 | def reset_calculation_columns(rows: List[Dict[str, str]], numeric_columns: Sequence[str]) -> None:
+ 303 |     print("    -> Setze Berechnungsspalten vor dem Merge auf 0")
+ 304 |     numeric_set = set(numeric_columns)
+ 305 |     for row in rows:
+ 306 |         for header in list(row.keys()):
+ 307 |             if header in numeric_set:
+ 308 |                 row[header] = "0"
+ 309 | 
+ 310 | 
+ 311 | def looks_like_event_entry(entry: Any) -> bool:
+ 312 |     if not isinstance(entry, dict):
+ 313 |         return False
+ 314 | 
+ 315 |     has_command = any(key in entry for key in COMMAND_KEYS)
+ 316 |     has_parameter = "parameter" in entry or "params" in entry
+ 317 |     has_timestamp = any(key in entry for key in TIMESTAMP_KEYS)
+ 318 |     return has_command and (has_parameter or has_timestamp)
+ 319 | 
+ 320 | 
+ 321 | def score_event_list(items: List[Any], preferred_key: str = "") -> int:
+ 322 |     if not isinstance(items, list):
+ 323 |         return -1
+ 324 |     if items == []:
+ 325 |         return 0
+ 326 | 
+ 327 |     dict_count = sum(1 for item in items if isinstance(item, dict))
+ 328 |     event_like_count = sum(1 for item in items if looks_like_event_entry(item))
+ 329 |     score = (event_like_count * 100) + dict_count
+ 330 | 
+ 331 |     if preferred_key.lower() in EVENT_LIST_KEYS:
+ 332 |         score += 25
+ 333 |     if preferred_key.lower() in {"history", "protokoll", "events", "event_logs"}:
+ 334 |         score += 25
+ 335 |     return score
+ 336 | 
+ 337 | 
+ 338 | def iter_event_list_candidates(payload: Any, path: str = "$") -> Iterator[Tuple[str, List[Any]]]:
+ 339 |     if isinstance(payload, list):
+ 340 |         yield path, payload
+ 341 |         for index, item in enumerate(payload):
+ 342 |             yield from iter_event_list_candidates(item, f"{path}[{index}]")
+ 343 |         return
+ 344 | 
+ 345 |     if isinstance(payload, dict):
+ 346 |         for key, value in payload.items():
+ 347 |             next_path = f"{path}.{key}"
+ 348 |             if isinstance(value, list):
+ 349 |                 yield next_path, value
+ 350 |             if isinstance(value, (dict, list)):
+ 351 |                 yield from iter_event_list_candidates(value, next_path)
+ 352 | 
+ 353 | 
+ 354 | def extract_event_list(payload: Any) -> Tuple[List[dict], str]:
+ 355 |     if isinstance(payload, list):
+ 356 |         if all(isinstance(item, dict) for item in payload):
+ 357 |             return payload, "$"
+ 358 |         raise ValueError("JSON-Liste enthaelt keine verarbeitbaren Event-Objekte.")
+ 359 | 
+ 360 |     if not isinstance(payload, dict):
+ 361 |         raise ValueError("JSON-Inhalt muss ein Dictionary oder eine Liste sein.")
+ 362 | 
+ 363 |     best_path = ""
+ 364 |     best_items: List[Any] = []
+ 365 |     best_score = -1
+ 366 | 
+ 367 |     for candidate_path, items in iter_event_list_candidates(payload):
+ 368 |         preferred_key = candidate_path.rsplit(".", 1)[-1] if "." in candidate_path else candidate_path
+ 369 |         score = score_event_list(items, preferred_key)
+ 370 |         if score > best_score:
+ 371 |             best_path = candidate_path
+ 372 |             best_items = items
+ 373 |             best_score = score
+ 374 | 
+ 375 |     filtered_events = [item for item in best_items if isinstance(item, dict)]
+ 376 |     if not filtered_events:
+ 377 |         available_keys = ", ".join(sorted(payload.keys()))
+ 378 |         raise ValueError(
+ 379 |             "Keine verarbeitbare Event-Liste im JSON gefunden. "
+ 380 |             f"Top-Level-Schluessel: {available_keys or '(keine)'}"
+ 381 |         )
+ 382 | 
+ 383 |     if not any(looks_like_event_entry(item) for item in filtered_events):
+ 384 |         raise ValueError(
+ 385 |             "Es wurde zwar eine Objektliste gefunden, aber kein passendes Event-Log "
+ 386 |             "mit Kommando/Parameter/Timestamp."
+ 387 |         )
+ 388 | 
+ 389 |     return filtered_events, best_path or "$"
+ 390 | 
+ 391 | 
+ 392 | def load_events(file_path: Path) -> List[dict]:
+ 393 |     print(f"[2/4] Lade JSON-Backup: {file_path}")
+ 394 |     with file_path.open("r", encoding="utf-8-sig") as handle:
+ 395 |         payload = json.load(handle)
+ 396 | 
+ 397 |     events, source_path = extract_event_list(payload)
+ 398 |     print(f"    -> {len(events)} moegliche Log-Eintraege gefunden")
+ 399 |     print(f"    -> Verwendete Event-Liste: {source_path}")
+ 400 |     return events
+ 401 | 
+ 402 | 
+ 403 | def build_swimmer_index(
+ 404 |     rows: List[Dict[str, str]],
+ 405 |     headers: List[str],
+ 406 |     numeric_columns: Sequence[str],
+ 407 | ) -> Dict[str, Dict[str, str]]:
+ 408 |     index: Dict[str, Dict[str, str]] = {}
+ 409 |     for row in rows:
+ 410 |         nummer = normalise_number(row.get("nummer"))
+ 411 |         if not nummer:
+ 412 |             continue
+ 413 |         row["nummer"] = nummer
+ 414 |         index[nummer] = ensure_row_shape(row, headers, numeric_columns)
+ 415 |     return index
+ 416 | 
+ 417 | 
+ 418 | def create_empty_row(headers: List[str], swimmer_id: str, numeric_columns: Sequence[str]) -> Dict[str, str]:
+ 419 |     row: Dict[str, str] = {}
+ 420 |     numeric_set = set(numeric_columns)
+ 421 |     for header in headers:
+ 422 |         if header in numeric_set:
+ 423 |             row[header] = "0"
+ 424 |         else:
+ 425 |             row[header] = ""
+ 426 |     row["nummer"] = swimmer_id
+ 427 |     return row
+ 428 | 
+ 429 | 
+ 430 | def get_command(entry: Dict[str, Any]) -> str:
+ 431 |     for key in COMMAND_KEYS:
+ 432 |         value = entry.get(key)
+ 433 |         if value is not None:
+ 434 |             return str(value).strip().upper()
+ 435 |     return ""
+ 436 | 
+ 437 | 
+ 438 | def get_timestamp_value(entry: Dict[str, Any]) -> Any:
+ 439 |     for key in TIMESTAMP_KEYS:
+ 440 |         if key in entry:
+ 441 |             return entry[key]
+ 442 |     return None
+ 443 | 
+ 444 | 
+ 445 | def get_parameter_list(entry: Dict[str, Any]) -> Optional[List[Any]]:
+ 446 |     parameter = entry.get("parameter")
+ 447 |     if isinstance(parameter, (list, tuple)):
+ 448 |         return list(parameter)
+ 449 | 
+ 450 |     params = entry.get("params")
+ 451 |     if isinstance(params, (list, tuple)):
+ 452 |         return list(params)
+ 453 | 
+ 454 |     return None
+ 455 | 
+ 456 | 
+ 457 | def extract_swimmer_id_and_lanes(entry: Dict[str, Any]) -> Tuple[str, int]:
+ 458 |     parameter = get_parameter_list(entry)
+ 459 |     if parameter is None or not parameter:
+ 460 |         raise ValueError("Parameterliste fehlt")
+ 461 | 
+ 462 |     swimmer_id = normalise_number(parameter[0])
+ 463 |     if not swimmer_id:
+ 464 |         raise ValueError("Schwimmer-ID fehlt")
+ 465 | 
+ 466 |     lanes = parse_int(parameter[1], 1) if len(parameter) > 1 else 1
+ 467 |     return swimmer_id, lanes
+ 468 | 
+ 469 | 
+ 470 | def merge_events_into_rows(
+ 471 |     swimmer_index: Dict[str, Dict[str, str]],
+ 472 |     headers: List[str],
+ 473 |     numeric_columns: Sequence[str],
+ 474 |     events: List[dict],
+ 475 |     skip_missing_swimmers: bool,
+ 476 |     timeframes: Optional[List[dict]],
+ 477 | ) -> Tuple[int, int, int]:
+ 478 |     print("[3/4] Verarbeite ADD-Events")
+ 479 |     processed = 0
+ 480 |     ignored = 0
+ 481 |     created = 0
+ 482 |     positive_updates = 0
+ 483 |     negative_updates = 0
+ 484 | 
+ 485 |     for entry in events:
+ 486 |         if not isinstance(entry, dict):
+ 487 |             ignored += 1
+ 488 |             continue
+ 489 | 
+ 490 |         if get_command(entry) != "ADD":
+ 491 |             continue
+ 492 | 
+ 493 |         try:
+ 494 |             swimmer_id, lanes = extract_swimmer_id_and_lanes(entry)
+ 495 |             event_time = parse_timestamp(get_timestamp_value(entry))
+ 496 |         except ValueError:
+ 497 |             ignored += 1
+ 498 |             continue
+ 499 | 
+ 500 |         bucket = bucket_for_timestamp(event_time, timeframes)
+ 501 | 
+ 502 |         if swimmer_id not in swimmer_index:
+ 503 |             if skip_missing_swimmers:
+ 504 |                 # Unbekannte Schwimmer werden hier bewusst sicher uebersprungen.
+ 505 |                 ignored += 1
+ 506 |                 continue
+ 507 | 
+ 508 |             swimmer_index[swimmer_id] = create_empty_row(headers, swimmer_id, numeric_columns)
+ 509 |             created += 1
+ 510 | 
+ 511 |         row = swimmer_index[swimmer_id]
+ 512 |         new_total = parse_int(row.get("bahnanzahl"), 0) + lanes
+ 513 |         new_bucket_total = parse_int(row.get(bucket), 0) + lanes
+ 514 |         row["bahnanzahl"] = str(max(new_total, 0))
+ 515 |         row[bucket] = str(max(new_bucket_total, 0))
+ 516 | 
+ 517 |         if lanes < 0:
+ 518 |             negative_updates += 1
+ 519 |         else:
+ 520 |             positive_updates += 1
+ 521 |         processed += 1
+ 522 | 
+ 523 |     print(f"    -> {processed} ADD-Events verarbeitet")
+ 524 |     print(f"    -> {positive_updates} positive und {negative_updates} negative Bahn-Aenderungen")
+ 525 |     print(f"    -> {created} neue Schwimmer aus JSON angelegt")
+ 526 |     print(f"    -> {ignored} Eintraege uebersprungen")
+ 527 |     if processed == 0:
+ 528 |         print("    -> Hinweis: Es wurden keine ADD-Events gefunden, die verarbeitet werden konnten.")
+ 529 |     return processed, created, ignored
+ 530 | 
+ 531 | 
+ 532 | def write_csv(
+ 533 |     file_path: Path,
+ 534 |     headers: List[str],
+ 535 |     rows: Iterable[Dict[str, str]],
+ 536 |     delimiter: str,
+ 537 |     numeric_columns: Sequence[str],
+ 538 | ) -> None:
+ 539 |     print(f"[4/4] Schreibe Ergebnisdatei: {file_path}")
+ 540 |     sorted_rows = sorted(
+ 541 |         (ensure_row_shape(row, headers, numeric_columns) for row in rows),
+ 542 |         key=lambda item: (parse_int(item.get("nummer"), 10**12), item.get("nummer", "")),
+ 543 |     )
+ 544 | 
+ 545 |     file_path.parent.mkdir(parents=True, exist_ok=True)
+ 546 |     with file_path.open("w", encoding="utf-8-sig", newline="") as handle:
+ 547 |         writer = csv.DictWriter(handle, fieldnames=headers, delimiter=delimiter)
+ 548 |         writer.writeheader()
+ 549 |         writer.writerows(sorted_rows)
+ 550 | 
+ 551 |     print(f"    -> {len(sorted_rows)} Zeilen geschrieben")
+ 552 | 
+ 553 | 
+ 554 | def build_output_headers(original_headers: List[str]) -> List[str]:
+ 555 |     unique_original_headers = []
+ 556 |     for header in original_headers:
+ 557 |         if header and header not in unique_original_headers:
+ 558 |             unique_original_headers.append(header)
+ 559 | 
+ 560 |     headers = [header for header in EXPECTED_COLUMNS if header in unique_original_headers]
+ 561 |     headers.extend(header for header in EXPECTED_COLUMNS if header not in headers)
+ 562 |     headers.extend(header for header in unique_original_headers if header not in headers)
+ 563 |     return headers
+ 564 | 
+ 565 | 
+ 566 | def main() -> int:
+ 567 |     args = parse_args()
+ 568 | 
+ 569 |     csv_path = resolve_input_path(args.csv, DEFAULT_INPUT_CSV_NAMES, "CSV-Datei")
+ 570 |     json_path = resolve_input_path(args.json_path, DEFAULT_INPUT_JSON_NAMES, "JSON-Datei")
+ 571 |     output_path = build_output_path(csv_path, args.output)
+ 572 | 
+ 573 |     rows, original_headers, delimiter = load_csv_rows(csv_path)
+ 574 |     output_headers = build_output_headers(original_headers)
+ 575 | 
+ 576 |     timeframes: Optional[List[dict]] = None
+ 577 |     timeframe_names: List[str] = []
+ 578 |     if args.timeframes:
+ 579 |         tf_path = Path(args.timeframes).expanduser()
+ 580 |         if not tf_path.is_file():
+ 581 |             raise FileNotFoundError(f"Zeitfenster-Datei nicht gefunden: {tf_path}")
+ 582 |         print(f"[0/4] Lade Zeitfenster: {tf_path}")
+ 583 |         timeframes = load_timeframes(tf_path)
+ 584 |         timeframe_names = [str(frame["name"]) for frame in timeframes]
+ 585 |         print(f"    -> {len(timeframes)} aktive Zeitfenster geladen")
+ 586 | 
+ 587 |     for name in timeframe_names:
+ 588 |         if name not in output_headers:
+ 589 |             output_headers.append(name)
+ 590 | 
+ 591 |     numeric_columns: List[str] = list(NUMERIC_COLUMNS)
+ 592 |     for name in timeframe_names:
+ 593 |         if name not in numeric_columns:
+ 594 |             numeric_columns.append(name)
+ 595 | 
+ 596 |     if args.reset_calculation_columns:
+ 597 |         reset_calculation_columns(rows, numeric_columns)
+ 598 | 
+ 599 |     swimmer_index = build_swimmer_index(rows, output_headers, numeric_columns)
+ 600 |     events = load_events(json_path)
+ 601 |     merge_events_into_rows(swimmer_index, output_headers, numeric_columns, events, args.skip_missing_swimmers, timeframes)
+ 602 |     write_csv(output_path, output_headers, swimmer_index.values(), delimiter, numeric_columns)
+ 603 | 
+ 604 |     print(f"Fertig. Die kombinierte Datei wurde erfolgreich erstellt: {output_path}")
+ 605 |     return 0
+ 606 | 
+ 607 | 
+ 608 | if __name__ == "__main__":
+ 609 |     try:
+ 610 |         raise SystemExit(main())
+ 611 |     except Exception as exc:
+ 612 |         print(f"Fehler: {exc}")
+ 613 |         raise SystemExit(1)
+

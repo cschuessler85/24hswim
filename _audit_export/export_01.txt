@@ -1,0 +1,1789 @@
+================================================================================
+FILE: .gitignore (103 Zeilen)
+================================================================================
+   1 | # --- Umgebungs- und Zugangsdaten ---
+   2 | # .env wird NICHT versioniert. Im Repo liegt nur die Vorlage .env.example.
+   3 | .env
+   4 | .env.*
+   5 | !.env.example
+   6 | live_app/config/http/.htpasswd
+   7 | 
+   8 | # --- Datenbanken und Laufzeitdaten ---
+   9 | *.sqlite
+  10 | *.sqlite-journal
+  11 | *.sqlite-shm
+  12 | *.sqlite-wal
+  13 | 
+  14 | # --- JSON- und CSV-Daten mit personenbezogenen Daten ---
+  15 | *.json
+  16 | !package.json
+  17 | !composer.json
+  18 | !composer.lock
+  19 | !tsconfig*.json
+  20 | !jsconfig.json
+  21 | !config.json
+  22 | 24hschwimmen.json
+  23 | supply_mask/.old/schwimmer-final.csv
+  24 | supply_mask/.old/teilnehmer.csv
+  25 | supply_mask/go/schwimmer-final.csv
+  26 | # Tabellarische Daten generell nicht versionieren (nur Beispielvorlagen erlaubt)
+  27 | *.csv
+  28 | *.xlsx
+  29 | *.xls
+  30 | *.ods
+  31 | !*example*.csv
+  32 | !*.example.csv
+  33 | !*vorlage*.csv
+  34 | 
+  35 | # --- Sessions, Backups und Logs ---
+  36 | /storage/
+  37 | /storage/sessions/
+  38 | /storage/backups/
+  39 | /storage/logs/
+  40 | live_app/storage/sessions/
+  41 | live_app/storage/backups/*.sql
+  42 | live_app/storage/logs/*.log
+  43 | # Laufzeitartefakte der Schema-Migration (Marker- und Lock-Datei)
+  44 | live_app/storage/.schema_v2.migrated
+  45 | live_app/storage/.schema_v2.lock
+  46 | live_app/storage/.schema_v*.migrated
+  47 | live_app/storage/.schema_v*.lock
+  48 | # LaneCounter-Bruecke (Marker- und Sperrdatei)
+  49 | live_app/storage/.lc_bridge.*
+  50 | # Login-Throttling-Zustand (gehashte Schluessel)
+  51 | live_app/storage/logs/login_attempts.json
+  52 | *.log
+  53 | 
+  54 | # --- SQL-Dumps ---
+  55 | *.sql
+  56 | !setup.sql
+  57 | 
+  58 | # --- Temporäre Uploads ---
+  59 | tmp_uploads/
+  60 | live_app/tmp_uploads/
+  61 | 
+  62 | # --- Alter/veralteter Datenbestand (DSGVO-relevant) ---
+  63 | supply_mask/.old/
+  64 | 
+  65 | # --- Debug-Hilfen ---
+  66 | .dbg/
+  67 | code_review_export.txt
+  68 | 
+  69 | # --- Audit-Berichte (koennen sensible Befunde und Fundstellen enthalten) ---
+  70 | *_AUDIT.md
+  71 | 
+  72 | # --- Python ---
+  73 | __pycache__/
+  74 | *.pyc
+  75 | *.pyo
+  76 | *.pyd
+  77 | .Python
+  78 | .venv/
+  79 | venv/
+  80 | env/
+  81 | 
+  82 | # --- Editor / OS ---
+  83 | .vscode/
+  84 | .idea/
+  85 | .traecontext
+  86 | *.swp
+  87 | *.swo
+  88 | .DS_Store
+  89 | Thumbs.db
+  90 | 
+  91 | # --- Release / Build-Artefakte ---
+  92 | *.zip
+  93 | *.tar.gz
+  94 | *.bak
+  95 | *.old
+  96 | 
+  97 | # --- Composer-Abhaengigkeiten ---
+  98 | # vendor wird nicht versioniert; bei Bedarf per "composer install" wiederherstellen
+  99 | live_app/vendor/
+ 100 | 
+ 101 | # --- Externe Projekte (nicht im Repo) ---
+ 102 | lane_counter/
+ 103 | node_modules
+
+================================================================================
+FILE: .trae/rules/project_rules.md (81 Zeilen)
+================================================================================
+   1 | # Check Deck – Projekt- & Code-Richtlinien (Trae Rules)
+   2 | 
+   3 | Verbindliche Standards für alle Änderungen am Projekt `24h-Schwimmen` (Check Deck – Eventmanager).
+   4 | Abgeleitet aus `ARCHITECTURE_QUALITY_AUDIT.md` (Durchgang 2, Baustein 1).
+   5 | 
+   6 | ## 1. Kommunikation & Arbeitsweise
+   7 | - Sprich den Nutzer mit „Corbi“ in der Du-Form an.
+   8 | - Antworte kurz, direkt, ehrlich und ohne Floskeln.
+   9 | - Wiederhole bei Änderungen niemals ganze Dateien – liefere gezielte Diffs oder betroffene Funktionen.
+  10 | - Wenn Kontext (Tabellen, Dateien) fehlt, frage gezielt nach statt zu raten.
+  11 | 
+  12 | ## 2. Architektur & Verzeichnisstruktur
+  13 | - **Split-Webroot:** Öffentliche Proxy-Wrapper und statische Assets liegen ausschließlich in `live_web/`. Private Logik, Includes, Config, Migrationen und Storage liegen in `live_app/`.
+  14 | - **Single Source of Truth für Assets:** CSS, JS und Bilder liegen nur in `live_web/assets/` und `live_web/static/` (keine Kopien in `live_app/assets/`).
+  15 | - **Zero-CDN (strikt):** Keine externen Fonts, Skripte, Stylesheets, Bilder oder Tracker. Alle Bibliotheken werden lokal unter `live_web/static/` gehostet.
+  16 | - **Modularität:** Keine neuen Monolithen. Neue AJAX-Endpunkte gehören in `live_app/includes/admin_*_endpoints.php`; kein neues Inline-JS (`<script>`, `onclick="..."`) und kein neues Inline-CSS (`<style>`).
+  17 | 
+  18 | ## 3. PHP-Standards (PHP 8.2+)
+  19 | - Jede PHP-Datei beginnt mit `declare(strict_types=1);`.
+  20 | - Formatierung strikt nach **PSR-12**.
+  21 | - Explizite Parameter-, Rückgabe- und Property-Typen; strikte Vergleiche (`===`, `!==`, `in_array(..., true)`).
+  22 | - Keine deprecated Features, keine Debug-Reste (`var_dump`, `print_r`, `error_log` mit Secrets).
+  23 | - Keine Cross-Request-Zustände in `$GLOBALS` oder unresetbaren `static`-Caches.
+  24 | 
+  25 | ## 4. Sicherheit & Datenbank (OWASP Top 10:2025 & DSGVO)
+  26 | - **Zentrales Fundament:** Jede private PHP-Route bindet `includes/db_connect.php` ein (welches `includes/security_bootstrap.php` lädt).
+  27 | - **Fail-Closed:** In Produktion (`APP_ENV=production`) niemals `display_errors`, Stacktraces oder rohe `$e->getMessage()` an Browser/JSON ausgeben. Fehler immer via `app_log_error()` protokollieren.
+  28 | - **SQL & Transaktionen:** Ausschließlich PDO Prepared Statements (`ATTR_EMULATE_PREPARES => false`, `ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION`). Kritische Vergaben (Startnummern, Rollenwechsel) atomar in InnoDB-Transaktionen mit `FOR UPDATE`. `LIKE`-Parameter über `db_escape_like()` maskieren.
+  29 | - **XSS & Escaping:** Jede HTML-Ausgabe über `escape()` (`ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML5`, UTF-8). Im JS niemals `innerHTML` mit Nutz- oder Serverdaten – immer DOM-API (`textContent`, `createElement`).
+  30 | - **CSV-Export:** Jede Zelle über `app_csv_safe()` gegen Formula-Injection (`=`, `+`, `-`, `@`, `\t`, `\r` inkl. führender Leerzeichen) absichern.
+  31 | - **Auth & CSRF:** Jeder schreibende Endpunkt prüft `REQUEST_METHOD === 'POST'`, `csrf_token_verify()`, `Sec-Fetch-Site` und explizite Berechtigung via `auth_can()`. Passwörter ausschließlich mit `PASSWORD_ARGON2ID` (Fallback `PASSWORD_BCRYPT`) und `auth_password_validate()`.
+  32 | - **DSGVO:** Datensparsamkeit (Art. 5) – keine unnötigen PII-Felder, keine Klartext-Namen an externe Dienste, kein Klartext-PII in Logs.
+  33 | 
+  34 | ## 5. Frontend (HTML5, CSS3, Vanilla JS)
+  35 | - Kein Framework-Ballast, kein `console.log` im Produktivcode.
+  36 | - Alle `fetch()`-Aufrufe nutzen `window.appFetchJson()` mit `AbortController`-Timeout, Fehlerbehandlung und Doppelklick-/In-Flight-Schutz.
+  37 | - Suchfelder mit mindestens 200 ms Debounce und Request-Abbruch bei neuer Eingabe.
+  38 | 
+  39 | ## 6. Dokumentationsstandard (`@doc-*` + PHPDoc + JSDoc)
+  40 | Jede Datei und jede neue/geänderte Funktion trägt maschinenlesbare Kommentare für die `doku/`-Pipeline.
+  41 | 
+  42 | ### PHP-Dateikopf
+  43 | ```php
+  44 | <?php
+  45 | /**
+  46 |  * @doc-file
+  47 |  * @doc-id live_app.<pfad_mit_punkten>
+  48 |  * @doc-kind page-controller|helper-module|library|script|entrypoint-proxy
+  49 |  * @doc-purpose Kurze fachliche Beschreibung des Moduls.
+  50 |  * @doc-entry Einstiegspunkt (HTTP-Route, Include oder CLI).
+  51 |  * @doc-input Erwartete Eingaben (Session, DB, Parameter).
+  52 |  * @doc-output Ausgabeformat (HTML, JSON, CSV, Exit-Code).
+  53 |  * @doc-side-effects Datenbank-/Dateisystem- oder Session-Aenderungen.
+  54 |  */
+  55 | declare(strict_types=1);
+  56 | ```
+  57 | 
+  58 | ### PHP-Funktion
+  59 | ```php
+  60 | /**
+  61 |  * @doc-function live_app.<modul>.<funktionsname>
+  62 |  * @doc-purpose Fachlicher Zweck in einem Satz (verstaendlich fuer Helfer-/Technik-Doku).
+  63 |  * @doc-param <typ> $<name> Beschreibung.
+  64 |  * @doc-return <typ> Beschreibung.
+  65 |  * @doc-throws <Exception> Wann und warum (falls zutreffend).
+  66 |  *
+  67 |  * @param <typ> $<name> Beschreibung.
+  68 |  * @return <typ> Beschreibung.
+  69 |  */
+  70 | ```
+  71 | 
+  72 | ### JS-Funktion & UI-Abläufe
+  73 | ```javascript
+  74 | /**
+  75 |  * @doc-function live_web.assets.<modul>.<name>
+  76 |  * @doc-purpose Fachlicher Zweck der Funktion.
+  77 |  * @param {string} value Beschreibung.
+  78 |  * @returns {void}
+  79 |  */
+  80 | ```
+  81 | Für wichtige Helfer-Abläufe `@doc-ui-flow`, `@doc-ui-step`, `@doc-ui-target` und `@doc-ui-result` in `//`- oder `/** */`-Kommentaren pflegen.
+
+================================================================================
+FILE: AUDIT-TODO-PLAN.md (221 Zeilen)
+================================================================================
+   1 | # Audit-Umsetzungsplan — TODO-Liste (Security & DSGVO)
+   2 | 
+   3 | Lebendes Arbeitsdokument. Speist sich aus den Trae-Audit-Durchgängen.
+   4 | 
+   5 | | | |
+   6 | |---|---|
+   7 | | **Projekt** | `24h-Schwimmen` (Check Deck – Eventmanager) |
+   8 | | **Quelle Durchgang 1** | `Durchgang 1: SECURITY_DSGVO_AUDIT.md` — 19 Funde, SEC-01…SEC-19 |
+   9 | | **Status** | Durchgang 1/3 **komplett abgeschlossen 2026-11-25** — Phase 1 (Blocker) und Phase 2 (Härtung & Hygiene) vollständig umgesetzt; **SEC-12 Teil 2 per SSH bestätigt (PHP 8.5)**; offen nur noch die **manuelle Phase 0: SEC-01 (Corbi)** · Durchgang 2/3 & 3/3 **ausstehend** |
+  10 | | **Stand** | 2026-11-25 |
+  11 | | **Abgrenzung** | `lane_counter/` gemäß Projekt-Hard-Constraint ausgenommen |
+  12 | 
+  13 | > Hinweis: Die im Repo vorhandene `SECURITY_DSGVO_AUDIT.md` (Datum 2026-10-22, 16 Funde, alte Nummerierung) ist durch diese 19er-Nummerierung inhaltlich überholt und wird nach Abschluss aller Durchgänge neu generiert.
+  14 | 
+  15 | ---
+  16 | 
+  17 | ## 0. Offene Entscheidungen (blockierend)
+  18 | 
+  19 | | ID | Entscheidung | Betrifft | Status |
+  20 | |---|---|---|---|
+  21 | | D-01 | Kanonische Produktiv-Domain: **entschieden `dlrg.corbinianschuessler.de`** — setzt `APP_ORIGIN` + `WEBAUTHN_RP_ID` | SEC-03, SEC-05, SEC-16 | **entschieden** |
+  22 | | D-02 | Kanonischer Codepfad: `live_app/` bzw. `live_web/` vs. Parallelkopien (z. B. `live_web/admin.php`) | alle | offen |
+  23 | | D-03 | Reale Strato-PHP-Version: **per SSH bestätigt: PHP 8.5** — Code-Target entsprechend gesetzt | SEC-12 | **bestätigt (8.5)** |
+  24 | 
+  25 | ---
+  26 | 
+  27 | ## 1. Abhängigkeiten & Reihenfolge
+  28 | 
+  29 | - **Gemeinsames Fundament:** `live_app/includes/security_bootstrap.php` bedient **SEC-06, SEC-07 und SEC-09** → einmal anlegen, als Erstes in `db_connect.php` einbinden.
+  30 | - **Harte Kopplung:** SEC-02 (QR lokal) **muss vor** SEC-05 (Zero-CDN-CSP `script-src 'self'`) — sonst bricht die QR-Kasse.
+  31 | - **Aufschub in Durchgang 2:** `'unsafe-inline'` in der CSP bleibt in SEC-05 temporär, bis SEC-08 (Inline-`onclick`/`onchange` ausgelagert) erledigt ist.
+  32 | - **Phase 1.0 (neu):** Vor jedem Fix Fundstellen gegen den aktuellen Code verifizieren (Zeilennummern/Datei-Kanonik).
+  33 | 
+  34 | ---
+  35 | 
+  36 | ## 2. TODO-Liste
+  37 | 
+  38 | ### Phase 0 — Sofort, manuell (Corbi)
+  39 | 
+  40 | - [ ] **SEC-01** Strato-DB-Passwort neu generieren; in `live_app/config/.env` **und** LaneCounter `config.json` eintragen; geleaktes Passwort mit `git filter-repo` aus der Historie tilgen.
+  41 | - [x] **SEC-01 (Trae-Anteil)** `live_app/DEPLOY-TEST-PLAN.md` Z. 196/199/206–207 auf Platzhalter gesetzt (`CHANGE_ME_DB_USER`, `CHANGE_ME_STRONG_PASSWORD`, `<STRATO_DB_HOST>`, `<STRATO_DB_NAME>`, `<STRATO_DB_PASS>`, `<DEFAULT_ADMIN_USER>`, `<DEFAULT_ADMIN_PASS>`).
+  42 | - [x] **SEC-12 (Teil 2)** Auf Strato per SSH bestätigt: **PHP 8.5**. `composer.json`: `config.platform.php = "8.5.0"` (Produktions-Target), `require.php = ">=8.2"` (Kompatibilitäts-Untergrenze); `composer.lock` via `composer update --lock` synchronisiert (`content-hash` + `platform-overrides`).
+  43 | 
+  44 | ### Phase 1.0 — Verifikation (vor Umsetzung)
+  45 | 
+  46 | - [x] Alle in Durchgang 1 genannten Fundstellen gegen den aktuellen Code prüfen (Existenz, Zeilennummer, kanonische Datei nach D-02).
+  47 | - [x] Ergebnis je Fund: „bestätigt / verschoben / obsolet" — als Spalte in Abschnitt 3 (alle 19 Funde bestätigt, 2 mit Teilabweichung).
+  48 | 
+  49 | ### Phase 1 — Blocker vor Event-Einsatz (Trae)
+  50 | 
+  51 | **SEC-02 — Externes CDN entfernen** ✅ erledigt
+  52 | - [x] `html5-qrcode@2.3.8` lokal nach `live_web/static/html5-qrcode.min.js` (SHA-384 gegen vorhandenen SRI-Hash geprüft, identisch).
+  53 | - [x] `live_app/admin.php` auf lokalen Pfad + `app_asset_version()` umgestellt; Einbindung nur `if ($is_logged_in && $can_pay)`.
+  54 | 
+  55 | **SEC-05 — Webserver-Härtung** ✅ erledigt
+  56 | - [x] `live_web/.htaccess`: `Options -Indexes -MultiViews`, HTTPS-Redirect, Security-Header, Zero-CDN-CSP (`unsafe-inline` temporär bis SEC-08).
+  57 | - [x] `Options -Indexes -MultiViews` in `live_app/.htaccess` und `live_web/dashboard/.htaccess` ergänzt.
+  58 | 
+  59 | **SEC-06 / SEC-07 / SEC-09 — Fundament `security_bootstrap.php`** ✅ erledigt
+  60 | - [x] Neue Datei `live_app/includes/security_bootstrap.php`: `app_log_error()`, `app_register_error_handlers()`, `app_enforce_request_guards()`, `app_session_enforce_timeouts()`, `app_csv_safe()`.
+  61 | - [x] **SEC-06:** `db_connect.php` Session-Ordner `0700`, kein `/tmp`-Fallback (fail-closed); `strict_mode`/`only_cookies`/`trans_sid`/`sid_length`; Idle- (1800 s) + Absolut-Timeout (43200 s) + Regen alle 15 min; `admin_logout()` (`functions.php`) mit `samesite=Strict` + `session_status()`-Guard.
+  62 | - [x] **SEC-07:** Error-/Exception-/Shutdown-Handler **immer** registrieren; Shutdown nur bei echten Fatal-Typen; `display_errors` dev-abhängig; Exception-Leaks in `bridge.php` (4 Stellen) und `functions.php` (`live_load_overview`) durch generische Meldung + `app_log_error()`.
+  63 | - [x] **SEC-09:** `admin_audit_endpoints.php` POST-Guard (405), CSRF-Fehler → 403 (nicht 200); `export_csv_safe()` (`export.php`) auf `app_csv_safe()` delegieren; `nosniff`/`no-store` beim CSV-Download.
+  64 | 
+  65 | **SEC-03 — WebAuthn härten** ✅ erledigt
+  66 | - [x] Schema: `sign_count INT UNSIGNED NOT NULL DEFAULT 0` in `setup.sql` + `scripts/migrate.php` (CREATE + idempotente `ALTER`-Nachrüstung in `app_migration_ensure_columns`). Bestandsinstallationen einmalig: `php scripts/migrate.php --force`.
+  67 | - [x] `.env.example` **und** `.env`: `APP_ORIGIN=https://dlrg.corbinianschuessler.de` + `WEBAUTHN_RP_ID=dlrg.corbinianschuessler.de` (D-01).
+  68 | - [x] `functions.php`: `webauthn_rp_id()` konfigurationsbasiert; `webauthn_expected_origin()` neu; `webauthn_cbor_decode()` mit Bounds-/Größen-/Tiefenlimit; Origin-`hash_equals`, Längen-Checks (`>= 37`, `>= 55 + credIdLen`, `credIdLen 1…1023`), signCount-Prüfung + Write-back.
+  69 | - [x] `admin.php`: Challenge an `user_id` + TTL 120 s gebunden; signCount-Auslese und -Fortschreibung bei Login, `sign_count` beim Insert.
+  70 | 
+  71 | **SEC-04 — Seed-Skript sichern** ✅ erledigt
+  72 | - [x] `seed_test_data.php`: `PHP_SAPI !== 'cli'` → 404; `!app_security_is_dev()` → Abbruch. Deployment-Ausschluss bereits in `doku/CHECK_DECK_ERSTINBETRIEBNAHME.md` (B5) dokumentiert.
+  73 | 
+  74 | **SEC-10 — Login-Throttling** ✅ erledigt
+  75 | - [x] `functions.php`: `auth_login_mutate()` mit `fopen('c+')` + `flock(LOCK_EX)` (atomares Lesen–Ändern–Schreiben).
+  76 | - [x] Gehashte Schlüssel: `pair:<sha256(ip|user)>` (5/15 min) + `ip:<sha256(ip)>` (25/15 min); **kein** globaler `user:`-Lockout.
+  77 | - [x] Dummy-`password_verify()` bei unbekanntem User (Timing-/Enumeration-Schutz).
+  78 | - [x] `admin.php`: Recovery-Login über `auth_login_is_locked`/`auth_login_record_failure` (eigener Schlüssel `__setup_recovery__`) abgesichert.
+  79 | 
+  80 | **SEC-11 — DSGVO**
+  81 | - [x] `functions.php` `push_notify_new_registration()`: parameterlos, keine Klartext-Namen/Team mehr; ntfy.sh-Default entfernt (Versand nur bei explizit gesetzter `NTFY_TOPIC` **und** `NTFY_URL`).
+  82 | - [x] `index.php` Datenschutztext (`modal_dsgvo`) + `modal_security` auf realen Code umgeschrieben (DLRG St. Augustin, Datenkategorien, Empfänger STRATO/AVV, Löschfrist 4 Wochen, Session-Cookie).
+  83 | - [x] Foto-Checkbox entkoppelt (optional, kein Teilnahme-Ausschluss; Validierung + `modal_bildton` konsistent angepasst).
+  84 | - [x] Kiosk-Overfetching: `toplists.*_full` in `dashboard/json_live.php` nur noch bedarfsgesteuert (`?full=1`); Standard-Ausgabe enthält nur Top-10/-25.
+  85 | - [x] Zusatz: `index.php` Erfolgsseite (Name + Bezahl-Code) mit `Cache-Control: no-store` geschützt.
+  86 | 
+  87 | ### Phase 2 — Härtung & Hygiene (Trae) ✅ abgeschlossen 2026-11-25
+  88 | 
+  89 | **SEC-08 — XSS**
+  90 | - [x] `assets/app.js` `setMsg()` (Teilnehmer- und Teamverwaltung) auf DOM-API umgestellt (`replaceChildren` + `textContent`); `CSS.escape(id)` im Zeilenselektor. In **beiden** Kopien angewendet: `live_app/assets/app.js` **und** das tatsächlich ausgelieferte `live_web/assets/app.js` (siehe D-02).
+  91 | - [x] `numbers.php`: dynamisches Inline-`onclick` der Nummernfelder entfernt → `data-status`/`data-info`/`data-info-raw`/`data-num` + Event-Delegation über `#numbersGrid` (nur bei `$numbers_interactive`, sonst `readonly`).
+  92 | - [x] `HTTP_HOST`-Injection in `functions.php` (`bug_report_fab()`) → Basis-URL aus `APP_ORIGIN` (`webauthn_expected_origin()`), Query auf den Pfad gestrippt.
+  93 | - @doc-note Rest-Kandidat für Durchgang 2: die rein **statischen** Inline-Handler (`switchTab()`, `applyFilter()`, `confirm(...)`, Modal-Schließen) in `numbers.php`, `admin.php`, `export.php`, `bridge.php`, `timeframes.php` wurden bewusst nicht ausgelagert; `'unsafe-inline'` bleibt daher vorerst in der CSP (SEC-05) erhalten.
+  94 | 
+  95 | **SEC-13 / SEC-14**
+  96 | - [x] `auth_password_hash()` (bevorzugt ARGON2ID, Fallback `PASSWORD_DEFAULT`); `create_admin.php` auf interaktiven STDIN-Prompt umgestellt (nutzt `auth_password_hash()`), Passwort nicht mehr per argv (Prozessliste/History). Nutzungshinweise in `admin.php`, `SERVER-SETUP.md`, `DEPLOY-TEST-PLAN.md`, `doku/CHECK_DECK_ERSTINBETRIEBNAHME.md` angepasst.
+  97 | - [x] Zugriffstokens: Widerruf-Button je Zeile + Aktion `revoke_token` (`UPDATE access_tokens SET revoked = 1 WHERE id = ? AND revoked = 0`), CSRF- und Rollenprüfung.
+  98 | - [x] `admin.php` profile-update: Session-/Cache-Angleichung erst nach erfolgreichem Commit (`if ($profile_error === '')`); Rollen-SELECT und Admin-Zählung mit `FOR UPDATE` serialisiert.
+  99 | - [x] DB-Namen-Validierung in `backup.php`; Tabellennamen-Whitelist + Backtick-Escaping (`SHOW CREATE TABLE`/`SELECT`/`INSERT`).
+ 100 | - [x] `db_escape_like()` (`functions.php`); angewendet in `admin.php` (2×) und `admin_audit_endpoints.php` (2×).
+ 101 | 
+ 102 | **SEC-15 / SEC-16 / SEC-17 / SEC-18 / SEC-19**
+ 103 | - [x] `.gitignore` + `live_app/.gitignore` ergänzt: `.schema_v*.*`, `.lc_bridge.*`, `*_AUDIT.md`, `.env` (bzw. `/config/.env`), `login_attempts.json`.
+ 104 | - [x] `audit_clear_all` auditiert den Löschvorgang selbst; `bug_report_fab()` auf Opt-in + Dev-only umgestellt, Query gestrippt.
+ 105 | - [x] `escape()` zentralisiert (`ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML5`); `export_html()`/`tf_escape()`/`json_live_html()` delegieren dorthin.
+ 106 | - [x] `auth_current_user(PDO $pdo, bool $refresh = false)` + `auth_current_user_cache_state()`; Cache-Reset in `auth_set_session()`/`auth_clear_session()`.
+ 107 | - [x] Hinweistext „App zurücksetzen" korrigiert (löscht nur lokale Browser-Daten; die serverseitige Anmeldung bleibt bestehen).
+ 108 | 
+ 109 | **SEC-12 (Teil 2, Code-Anteil)**
+ 110 | - [x] `live_app/composer.json`: `require.php = ">=8.2"`, `config.platform.php = "8.5.0"` (per SSH bestätigtes Produktions-Target). `composer.lock` synchronisiert (`composer update --lock`): `platform.php = ">=8.2"`, `platform-overrides.php = "8.5.0"`, neuer `content-hash`.
+ 111 | 
+ 112 | ---
+ 113 | 
+ 114 | ## 3. Fundstellen-Register (Verifikationsstand)
+ 115 | 
+ 116 | | ID | Schwere | Fundstelle (laut Durchgang 1) | Prüfkriterium | Verifiziert |
+ 117 | |---|---|---|---|---|
+ 118 | | SEC-01 | 🔴 | `DEPLOY-TEST-PLAN.md:196,199,206-207` | Kein Klartext-Passwort im Repo | ⚠️ Code-Anteil umgesetzt; Rotation/History-Tilgung manuell offen |
+ 119 | | SEC-02 | 🔴 | `admin.php:1422` | Kein unpkg.com-`<script>` | ✅ bestätigt |
+ 120 | | SEC-03 | 🔴 | `functions.php:2466-2670`, `admin.php:143-214`, `setup.sql:144-157` | Origin-/signCount-Doku + CBOR-Bounds | ✅ bestätigt |
+ 121 | | SEC-04 | 🔴 | `seed_test_data.php:14-16,446-455` | CLI-Guard vorhanden | ✅ bestätigt |
+ 122 | | SEC-05 | 🔴 | `live_web/.htaccess:1-48`, `dashboard/.htaccess:1-11` | Header/`-Indexes` vorhanden | ✅ bestätigt |
+ 123 | | SEC-06 | 🟠 | `db_connect.php:64,88-91,135-156`, `functions.php:182-190` | Session 0700 + Timeouts | ⚠️ bestätigt (Teil) |
+ 124 | | SEC-07 | 🟠 | `db_connect.php:217-246`, `bridge.php:45,75,82,91`, `functions.php:2406` | Handler immer aktiv | ✅ bestätigt |
+ 125 | | SEC-08 | 🟠 | `app.js:617-620,670,676`, `numbers.php:660-663`, `functions.php:2713-2730` | Kein innerHTML/onclick | ✅ umgesetzt |
+ 126 | | SEC-09 | 🟠 | `admin_audit_endpoints.php:170-173`, `admin.php:115-269`, `export.php:527-534` | 403/405 + `app_csv_safe()` | ✅ bestätigt |
+ 127 | | SEC-10 | 🟠 | `functions.php:534-674,776-784`, `admin.php:94-101` | flock + gehashte Keys | ✅ bestätigt |
+ 128 | | SEC-11 | 🟠 | `index.php:70,260-267,326-485`, `functions.php:929-985`, `event_live.php:833` | DSGVO-Text + entkoppelte Checkbox | ✅ umgesetzt |
+ 129 | | SEC-12 | 🟡 | `composer.json:5,9`, `composer.lock:478` | Platform ≥ 8.2 | ✅ umgesetzt (`require >=8.2` / `platform 8.5.0`); SSH bestätigt PHP 8.5 |
+ 130 | | SEC-13 | 🟡 | `admin.php:3560-3618`, `create_admin.php:23,46`, `functions.php:209,718-739` | ARGON2ID + Widerruf | ✅ umgesetzt |
+ 131 | | SEC-14 | 🟡 | `admin.php:895,937,1066-1091`, `db_connect.php:341`, `backup.php:50-62`, `export.php:197` | Session-Desync + Escaping | ✅ umgesetzt |
+ 132 | | SEC-15 | 🟡 | `.gitignore:44-45`, `live_app/.gitignore:1-3` | Ignore-Einträge vorhanden | ✅ umgesetzt |
+ 133 | | SEC-16 | 🟡 | `admin_audit_endpoints.php:207-218`, `functions.php:2690-2731` | Audit + Opt-in-FAB | ✅ umgesetzt |
+ 134 | | SEC-17 | 🔵 | `functions.php:40`, `export.php:515`, `timeframes.php:160`, `json_live.php:50` | Einheitliches `escape()` | ✅ umgesetzt |
+ 135 | | SEC-18 | 🔵 | `functions.php:417` | `$refresh`-Parameter | ✅ umgesetzt |
+ 136 | | SEC-19 | 🔵 | `admin.php:3512,4380-4384` | Korrekter Hinweistext | ✅ umgesetzt |
+ 137 | 
+ 138 | Legende: ✅ = Fund bestätigt, ⚠️ = bestätigt mit Abweichung.
+ 139 | 
+ 140 | ### 3.1 Abweichungen & Präzisierungen (Phase 1.0, 2026-11-25)
+ 141 | 
+ 142 | - **Kein Git-Repository vorhanden.** `d:\Coding\DLRG\24h` und alle Elternordner enthalten kein `.git`. Die SEC-01-Schritte „Passwort aus Git-Historie tilgen" und die SEC-15-Relevanz („verhindert Leaks über Git") sind daher aktuell **nicht ausführbar bzw. hypothetisch**. Der Klartext-Secret-Leak besteht trotzdem real im Arbeitsverzeichnis (siehe SEC-01-Zusatz).
+ 143 | - **SEC-01 — zweites Secret:** `DEPLOY-TEST-PLAN.md:199` enthält zusätzlich das LaneCounter-**Default-Admin-Passwort** (`admin` / `swim24`). Von Durchgang 1 mit erfasst (Fundstelle stimmt), beim Fix aber mit zu bereinigen.
+ 144 | - **SEC-02 — Zieldatei fehlt noch:** `live_web/static/` enthält nur `qrcode.min.js` und `webfonts/`; `html5-qrcode.min.js` ist noch **nicht** lokal vorhanden → muss erst beschafft werden. Die CDN-Einbindung in `admin.php:1422` ist **nicht** durch `$is_logged_in && $can_pay` gegated (lädt auch auf der Login-Seite).
+ 145 | - **SEC-06 — Teilabweichung:** Der Session-Cookie wird in `db_connect.php:144-153` **bereits** mit `samesite => 'Strict'`, `httponly=true` und `secure` gesetzt. Offen sind tatsächlich nur: `mkdir 0775` (soll 0700), der `/tmp`-Fallback, fehlendes `use_strict_mode`/`use_only_cookies`/`use_trans_sid`/`sid_length`, Idle-/Absolut-Timeout/Regeneration sowie der `admin_logout()`-Cookie ohne `samesite` (Z. 187).
+ 146 | - **SEC-11 — Präzisierung:** `push_notify_new_registration()` sendet **nur**, wenn `NTFY_TOPIC` gesetzt ist (Z. 931-934); die Default-URL ist dann aber `https://ntfy.sh` (Z. 938). Die Formulierung „standardmäßig" ist insofern leicht überzeichnet, die Datenkategorie (Klartext-Vor-/Nachname + Team) stimmt.
+ 147 | - **D-02 (Pfad-Kanonik) — siehe Abschnitt 0:** Die Audit-Fundstellen im Backend (`live_app/*.php`) sind korrekt kanonisch. Bei **Frontend-Assets** (`app.js`, `style.css`) liegt jedoch eine Doppelkopie vor: ausgeliefert wird `live_web/assets/app.js` (DocumentRoot), versioniert/gehasht wird via `app_asset_candidate_paths()` zuerst `live_app/assets/app.js`. Der zitierte Bereich (`app.js:617-620/670/676`) ist in beiden Kopien identisch; zukünftige Fixes müssen trotzdem beide Kopien (oder einen definierten Kanon) treffen.
+ 148 | - **SEC-04 vs. create_admin.php:** `scripts/create_admin.php:14-18` **besitzt** bereits den `PHP_SAPI !== 'cli'`-Guard (Durchgang 1 behauptet das dort auch nicht); `seed_test_data.php` besitzt ihn nicht — Unterschied beachtet.
+ 149 | 
+ 150 | ---
+ 151 | 
+ 152 | ## 4. Durchgang 2/3 — ARCHITECTURE_QUALITY_AUDIT.md (ARCH-01…ARCH-17)
+ 153 | 
+ 154 | | | |
+ 155 | |---|---|
+ 156 | | **Quelle** | `Durchgang 2: ARCHITECTURE_QUALITY_AUDIT.md & project_rules.md` (Bausteine 1 & 6) — 17 Funde |
+ 157 | | **Regeln** | ab Durchgang 2 verbindlich: `.trae/rules/project_rules.md` (PHP 8.2+, `declare(strict_types=1)`, PSR-12, Zero-CDN, `@doc-*`/PHPDoc/JSDoc, `appFetchJson()`, 200 ms Debounce) |
+ 158 | | **Status** | Durchgang 2/3 **abgeschlossen** — **Block 2A** (Datenintegrität, Bugs, Performance, 24h-Dauerbetrieb) und **Block 2B** (Architektur & Hygiene: ARCH-01, 07, 08, 09, 11) umgesetzt und validiert |
+ 159 | | **Abgrenzung** | `lane_counter/` gemäß Projekt-Hard-Constraint ausgenommen (nur lesend konsultiert) |
+ 160 | 
+ 161 | ### 4.1 Fundstellen-Register (Zeilenabgleich Stand nach Durchgang 1)
+ 162 | 
+ 163 | | ID | Schwere | Fundstelle (Audit) | Fundstelle (verifiziert, aktuell) | Status |
+ 164 | |---|---|---|---|---|
+ 165 | | ARCH-01 | 🔴 | `admin.php` 5.941 Z., `functions.php` 2.733 Z., `app.js` 2.475 Z. | `functions.php` → Kopf + Delegation; Themenmodule `includes/{auth,webauthn,registration,live_analytics}.php`; Endpunkt-Module `includes/admin_*_endpoints.php`; keine Inline-`<style>`/`<script>`/`on*` | ✅ erledigt |
+ 166 | | ARCH-02 | 🔴 | `functions.php:1543-1587` | [functions.php:1649-1693](file:///d:/Coding/DLRG/24h/live_app/includes/functions.php#L1649-L1693) | ✅ erledigt |
+ 167 | | ARCH-03 | 🟠 | `admin.php:5523,5566,5599-5618,5849,5899`, `event_live.php:1486-1504`, `json_live.php:1074-1088`, `app.js` | `admin.php:5708-5726` (Kassensuche), `event_live.php:1446,1486`, `json_live.php:1074-1088` | ✅ erledigt |
+ 168 | | ARCH-04 | 🟠 | `admin.php:4756-5235` vs. `app.js:1464-1636` | `admin.php:4867,5320-5345` vs. `live_web/assets/app.js` | ✅ erledigt |
+ 169 | | ARCH-05 | 🟠 | `event_live.php:1596-1603`, `seed_test_data.php:278,347` | `event_live.php:1601`, `seed_test_data.php` | ✅ erledigt |
+ 170 | | ARCH-06 | 🟠 | `admin.php:339-342`, `setup.sql:32-56,102-111`, `lc_bridge.php:384-386`, `db_connect.php:443` | `admin.php:364-391`, `setup.sql:53-54,111`, `lc_bridge.php:387`, `db_connect.php:417-427` | ✅ erledigt |
+ 171 | | ARCH-07 | 🟠 | `assets/*` doppelt, Inline-Theme/Resize in 5 PHP-Dateien | `live_app/assets/` entfernt; Assets nur unter `live_web/assets/` + `live_web/static/` | ✅ erledigt |
+ 172 | | ARCH-08 | 🟡 | `functions.php:2020-2021`, `index.php`, `impressum.php`, `admin.php` | `live_app/config/event.php` (`EVENT_NAME`, `ORG_NAME`, `POOL_LENGTH_M=100`, `LANE_COUNT=3`) | ✅ erledigt |
+ 173 | | ARCH-09 | 🟡 | `index.php`, `admin.php`, `numbers.php`, `db_connect.php`, `functions.php:2040-2143,2265-2267` | `registration.php::registration_create_participant()`; Aufruf aus `index.php`, `admin.php` | ✅ erledigt |
+ 174 | | ARCH-10 | 🟡 | `admin.php:115-844`, `admin_audit_endpoints.php:48-53` | `admin.php:115-844` (86 `app_json_response()`), `admin_audit_endpoints.php` | ✅ erledigt |
+ 175 | | ARCH-11 | 🔵 | `doku/doc_parser.py:80-88`, `live_web/bridge.php:6-7`, `app.js` | `doc_parser.py` (`<!--`-Kommentarzeilen), `bridge.php`-Kopf korrigiert, `app.js`/`admin.js` mit `@doc-ui-flow` | ✅ erledigt |
+ 176 | | ARCH-12 | 🔴 | `lc_bridge.php` Nummernwechsel-Zweig (Datenverlust `liveCount`) | [lc_bridge.php:488-503](file:///d:/Coding/DLRG/24h/live_app/includes/lc_bridge.php#L488-L503) | ✅ erledigt |
+ 177 | | ARCH-13 | 🟠 | `scripts/privacy_cleanup.php` DDL in Transaktion (MySQL Implicit Commit) | [privacy_cleanup.php](file:///d:/Coding/DLRG/24h/live_app/scripts/privacy_cleanup.php) | ✅ erledigt |
+ 178 | | ARCH-14 | 🟠 | Frontend: fehlender Double-Submit-/In-Flight-Schutz (`mark_paid`, `change_startnummer`, WebAuthn, Feedback) | `admin.php`, `live_web/assets/app.js` | ✅ erledigt |
+ 179 | | ARCH-15 | 🟠 | Verwaiste Teams durch `team_get_or_create_id()` vor Validierung | `index.php`, `admin.php:603-627,753-761,1216-1263`, `numbers.php` | ✅ erledigt |
+ 180 | | ARCH-16 | 🟡 | Kiosk-/Dashboard-Dauerbetrieb: `renderSettings()` im 15s-Poll, `scrollTop`-Verlust, `location.reload()` offline | `event_live.php`, `json_live.php`, `dashboard.php` | ✅ erledigt |
+ 181 | | ARCH-17 | 🟡 | Globale Event-Listener nicht konsolidiert (`setupResizableTable`, `alertObserver`) | `live_web/assets/app.js` | ✅ erledigt |
+ 182 | 
+ 183 | Legende: ✅ = umgesetzt/verifiziert · offen = Folgeblöcke (Block 2C bzw. Durchgang 3).
+ 184 | 
+ 185 | > Block 2A **abgeschlossen 2026-11-25**: ARCH-02, ARCH-03, ARCH-04, ARCH-05, ARCH-06, ARCH-10, ARCH-12, ARCH-13, ARCH-14, ARCH-15, ARCH-16, ARCH-17.
+ 186 | >
+ 187 | > Block 2B **abgeschlossen 2026-11-26**: ARCH-01, ARCH-07, ARCH-08, ARCH-09, ARCH-11. Damit ist **Durchgang 2/3 vollständig** abgearbeitet (alle 17 ARCH-Funde umgesetzt/verifiziert).
+ 188 | 
+ 189 | > Hinweis: ARCH-12…ARCH-17 sind in der rekonstruierten Audit-Textfassung nicht namentlich ausgewiesen und wurden aus dem Arbeitsauftrag (Block 2A) abgeleitet und inhaltlich geschärft.
+ 190 | 
+ 191 | ### 4.2 Block 2A — Arbeitsliste (Datenintegrität, Bugs, Performance, 24h-Dauerbetrieb)
+ 192 | 
+ 193 | - [x] **ARCH-12** `lc_bridge.php`: Bahnenstand des Vorgängers (`altTid`) im Nummernwechsel-Zweig in Ledger + Writebacks sichern (analog Freigabe-Zweig).
+ 194 | - [x] **ARCH-13** `scripts/privacy_cleanup.php`: DDL (`ALTER TABLE … DROP COLUMN`) aus der Transaktion gezogen; Transaktion nur um `DELETE FROM bahn_ereignisse`, `commit()` nur bei `inTransaction()`.
+ 195 | - [x] **ARCH-05** `event_live.php` (`toggleEndless` → `renderCurrentSlide()`), `seed_test_data.php` (`'Maennlich'` → `'Männlich'`).
+ 196 | - [x] **ARCH-15** `team_get_or_create_id()` erst nach vollständiger Validierung/Dublettenprüfung (`index.php`, `admin.php`, `numbers.php`).
+ 197 | - [x] **ARCH-06** Indizes (`idx_teilnehmer_name`, `idx_teilnehmer_registriert_am`, `idx_users_role`) in `setup.sql` + idempotent `migrate.php`; N+1 in `admin.php` (`ajax_action=search`) aufgelöst; `lc_bridge`-Ledger `WHERE geschwommene_bahnen > 0`; `lc_bridge_maybe_run()` nicht mehr im öffentlichen Request.
+ 198 | - [x] **ARCH-02** `live_mysql_read_payload()`/`json_live_build_overview()`: kein Full-Table-Scan auf `actions`; Top-Listen aus `schwimmer`; 5m/15m + `last_add_at` per SQL-Aggregat; Zeitfenster über `bahn_ereignisse`; File-Cache `storage/.live_overview.cache.json` (TTL 7 s).
+ 199 | - [x] **ARCH-10** `app_json_response()` durchgesetzt — `admin.php` (86 Stellen), `admin_audit_endpoints.php`; einheitliche HTTP-Statuscodes 400/403/404/405/429/500; rohe `$e->getMessage()` durch generische Meldung + `app_log_error()` ersetzt (Fail-Closed; `admin.php`, `numbers.php`).
+ 200 | - [x] **ARCH-03** `appFetchJson()` (AbortController-Timeout) in `live_web/assets/app.js`; Kassensuche 200 ms Debounce + Request-Abbruch; In-Flight-Guards für 15s-Polls (`event_live.php`, `json_live.php`).
+ 201 | - [x] **ARCH-04** doppelte Admin-Navigations-Listener (`live_web/assets/app.js`) + `MutationObserver` (`admin.php`) entfernt.
+ 202 | - [x] **ARCH-14** globaler Double-Submit-Schutz für `form[method="post"]` + In-Flight-Guards (`mark_paid`, `change_startnummer`, WebAuthn, 15s-Polls).
+ 203 | - [x] **ARCH-16** Kiosk-Dauerbetrieb (`renderSettings()` nicht im Poll, `scrollTop` erhalten, Timer-Cleanup bei `beforeunload`/`visibilitychange`) + `dashboard.php` Auto-Refresh offline-resistent (Erreichbarkeitsprüfung + In-Flight-Guard statt hartem `location.reload()`).
+ 204 | - [x] **ARCH-17** `setupResizableTable`-Listener konsolidiert (Bind erst bei `pointerdown`, Entfernen bei `pointerup`); `alertObserver` auf `document.body`.
+ 205 | - [x] **Abschluss 2A** `php -l` auf alle geänderten PHP-Dateien (14 Dateien, fehlerfrei); Plan aktualisiert.
+ 206 | 
+ 207 | ### 4.3 Block 2B — Arbeitsliste (Architektur & Hygiene)
+ 208 | 
+ 209 | - [x] **ARCH-01** `functions.php` in Themenmodule aufgeteilt: Kern (`escape`, `db_escape_like`, Asset-/CSRF-/Login-Grundfunktionen, `bug_report_fab()`) + per `require_once` gebündelte Module `includes/auth.php` (CSRF, Rollen, Login-Drossel, Passwort), `includes/webauthn.php`, `includes/registration.php` (Notifications, Codes, `registration_create_participant()`, Teams, Startnummern), `includes/live_analytics.php` (Live-JSON/Overview). Verbindlicher Delegationsblock hält bestehende `require functions.php`-Aufrufe abwärtskompatibel. Endpunkt-Logik liegt in `includes/admin_{audit,cashier,participant,team,webauthn}_endpoints.php`. Alle Inline-`<style>`/`<script>`/`on*`-Handler aus den Seiten entfernt (letzter Kandidat `bug_report_fab()` → eigenes Asset).
+ 210 | - [x] **ARCH-01 (CSP-Härtung)** `live_web/.htaccess`: `script-src 'self'` **ohne** `'unsafe-inline'`; `style-src` behält `'unsafe-inline'` (weiterhin `style=`-Attribute im Markup).
+ 211 | - [x] **ARCH-07** `live_app/assets/` vollständig entfernt; CSS/JS/Bilder liegen ausschließlich unter `live_web/assets/` und `live_web/static/` (Single Source of Truth). `declare(strict_types=1);` in allen `live_app`- und `live_web`-PHP-Dateien vorhanden.
+ 212 | - [x] **ARCH-08** Zentrale White-Label-Konfiguration `live_app/config/event.php`: `EVENT_NAME`, `ORG_NAME`, `POOL_LENGTH_M` (Default 100), `LANE_COUNT` (Default 3) aus `config/.env` mit DLRG-St.-Augustin-Rückfall; `defined()`-Guards, Ganzzahl-Validierung.
+ 213 | - [x] **ARCH-09** Teilnehmer-Erstellung aus `index.php` und `admin.php` in `registration_create_participant()` zusammengeführt (DRY); Aufrufer angepasst.
+ 214 | - [x] **ARCH-11** Doku-Pipeline: `doku/doc_parser.py` erkennt HTML-Kommentarzeilen (`<!--`); `live_web/bridge.php`-Kopf (`@doc-purpose`/`@doc-entry`) korrigiert; `live_app/backup.php`/`diagnose.php` als `@doc-kind cli-script` präzisiert; fehlende JSDoc (`escapeHtml`, `appBack`) und `@doc-ui-flow`-Blöcke in `app.js`/`admin.js` ergänzt.
+ 215 | - [x] **ARCH-17 (Rest)** `for`/`id`-Paare und semantische Tabellenköpfe (`data-col-key`) in `admin.php`/`style.css` konsolidiert; `setupResizableTable` als geteilter `window.appSetupResizableTable` (`app.js`) — keine Zweitimplementierung in `admin.js`.
+ 216 | - [x] **Abschluss 2B** `php -l` über alle `live_app`- und `live_web`-PHP-Dateien (0 Fehler), `node --check` über alle `live_web/assets/*.js` (0 Fehler), `py doku/build.py` fehlerfrei (62 Module); Plan aktualisiert.
+ 217 | 
+ 218 | ### 4.4 Durchgang 3/3
+ 219 | 
+ 220 | - [ ] Durchgang 3/3 einarbeiten.
+ 221 | - [ ] Abschließend `SECURITY_DSGVO_AUDIT.md` neu generieren (Voll-Audit über gesamten Workspace).
+
+================================================================================
+FILE: doku/build.py (46 Zeilen)
+================================================================================
+   1 | """
+   2 | @doc-file
+   3 | @doc-id tools.build_all
+   4 | @doc-kind cli-script
+   5 | @doc-purpose Erzeugt mit einem einzigen Aufruf alle Doku-Artefakte (HTML plus beide Markdown-Dateien).
+   6 | @doc-entry CLI-Aufruf ueber Python (python build.py [projekt_pfad])
+   7 | @doc-input Quellcodedateien mit @doc-Kommentarbloecken
+   8 | @doc-output DOKUMENTATION.html, SOFTWARE-DOKU.md und BEDIENUNGSANLEITUNG.md im Ordner doku
+   9 | @doc-side-effects Liest Projektdateien rekursiv und schreibt drei Dateien ins Dateisystem
+  10 | @doc-see tools.doc_parser
+  11 | """
+  12 | 
+  13 | import sys
+  14 | from pathlib import Path
+  15 | 
+  16 | import docs
+  17 | import gem
+  18 | from doc_parser import parse_project
+  19 | 
+  20 | 
+  21 | def main() -> None:
+  22 |     """
+  23 |     @doc-function tools.build_all.main
+  24 |     @doc-purpose Parst das Projekt einmalig und schreibt HTML- sowie Markdown-Dokumentation in den doku-Ordner.
+  25 |     @doc-param Keine.
+  26 |     @doc-return None
+  27 |     @doc-side-effects Schreibt die generierten Doku-Dateien ins Dateisystem.
+  28 |     @doc-note Ohne Argument wird der Projektordner (Elternverzeichnis von doku) als Wurzel verwendet.
+  29 |     """
+  30 |     out_dir = Path(__file__).resolve().parent
+  31 |     root_dir = Path(sys.argv[1]) if len(sys.argv) > 1 else out_dir.parent
+  32 | 
+  33 |     modules = parse_project(root_dir)
+  34 | 
+  35 |     (out_dir / "DOKUMENTATION.html").write_text(docs.render_html(modules), encoding="utf-8")
+  36 |     (out_dir / "SOFTWARE-DOKU.md").write_text(gem.generate_software_docs(modules), encoding="utf-8")
+  37 |     (out_dir / "BEDIENUNGSANLEITUNG.md").write_text(gem.generate_user_manual(modules), encoding="utf-8")
+  38 | 
+  39 |     print(
+  40 |         f"Doku erfolgreich erstellt: {len(modules)} Module "
+  41 |         f"(DOKUMENTATION.html, SOFTWARE-DOKU.md, BEDIENUNGSANLEITUNG.md)"
+  42 |     )
+  43 | 
+  44 | 
+  45 | if __name__ == "__main__":
+  46 |     main()
+
+================================================================================
+FILE: doku/CHECK_DECK_ERSTINBETRIEBNAHME.md (278 Zeilen)
+================================================================================
+   1 | # CheckDeck – Erstinbetriebnahme-Analyse
+   2 | 
+   3 | Stand: 2026-11-24
+   4 | Umfang: vollständige Inventur des CheckDeck-Pakets (`live_app/` + `live_web/`) im Repo `24h-Schwimmen`.
+   5 | 
+   6 | Ziel: Liste aller **zwingend erforderlichen** Dateien für den Erststart auf einem neuen, unkonfigurierten System
+   7 | sowie eine vollständige Verzeichnisdarstellung mit explizit markierten, **nicht erforderlichen** Inhalten und Begründung.
+   8 | 
+   9 | Legende:
+  10 | 
+  11 | | Marker | Bedeutung |
+  12 | | --- | --- |
+  13 | | ✅ | Zwingend erforderlich für Installation, Konfiguration, Abhängigkeitsauflösung oder Start |
+  14 | | 🟡 | Bedingt/optional erforderlich – nur für bestimmte Funktionen oder als Redundanz/Fallback |
+  15 | | ❌ | Für die Erstinbetriebnahme nicht erforderlich (mit Begründung) |
+  16 | 
+  17 | ---
+  18 | 
+  19 | ## 1. Architektur-Kurzfassung (Grundlage der Einstufung)
+  20 | 
+  21 | - **Split-Verzeichnis:** `live_web/` ist der öffentliche DocumentRoot (Webroot). `live_app/` enthält die private Logik,
+  22 |   Config und Storage und **muss ein Geschwisterordner** von `live_web/` sein.
+  23 | - **Öffentliche Routen** sind dünne Proxy-Dateien in `live_web/`, die über `_bootstrap.php` den privaten Code laden.
+  24 | - **Stack:** PHP ≥ 8.0 (Multi-Page), MySQL/MariaDB via `pdo_mysql`, Vanilla JS, `.env`, `.htaccess`. SQLite wurde entfernt.
+  25 | - **Erststart-Kette:** `db_connect.php` lädt `.env` → verbindet PDO → prüft Marker `storage/.schema_v5.migrated` →
+  26 |   führt bei Fehlen einmalig `scripts/migrate.php` aus → betreibt gedrosselt die LC-Brücke.
+  27 | - **Kritisch:** `scripts/migrate.php` legt die Kerntabelle `teilnehmer` **bewusst nicht** an. Diese muss aus
+  28 |   `setup.sql` stammen. Ohne `setup.sql` (bzw. vorab angelegter `teilnehmer`-Tabelle) bricht der Frischstart hart ab.
+  29 | 
+  30 | ---
+  31 | 
+  32 | ## 2. Laufzeit-Voraussetzungen (Serverumgebung)
+  33 | 
+  34 | Pflicht:
+  35 | 
+  36 | - PHP **≥ 8.0** mit Extensions: `pdo_mysql`, `mbstring`, `json`, `session` (weitere im Code genutzte Kernfunktionen: `random_bytes`)
+  37 | - MySQL/MariaDB-Datenbank + Zugang (wird in `live_app/config/.env` hinterlegt)
+  38 | - Apache mit `mod_rewrite` (HTTPS-Redirect) und `mod_authz_core` bzw. `mod_access_compat` (Deny-Regeln)
+  39 | - Schreibrechte für `live_app/storage/` und Unterordner `sessions/`, `backups/`, `logs/` (CHMOD 755/775)
+  40 | - DocumentRoot der Domain **muss** auf `live_web/` zeigen
+  41 | 
+  42 | Optional (nur für die jeweilige Funktion):
+  43 | 
+  44 | - Composer-Zugang, falls die deklarierten Abhängigkeiten gebraucht werden (`live_app/composer.json`, `mpdf/mpdf ^8.2`).
+  45 |   Hinweis: `mpdf` ist zwar deklariert, im aktuellen Code aber **nicht referenziert** – der Start scheitert ohne `vendor/` nicht.
+  46 | - CLI-PHP für Wartungsskripte (`create_admin.php`, `backup.php`, `diagnose.php`, `privacy_cleanup.php`, `lc_bridge.php`).
+  47 | 
+  48 | ---
+  49 | 
+  50 | ## 3. Minimal-Paket – zwingend erforderliche Dateien
+  51 | 
+  52 | ### 3.1 Öffentlicher Webroot – `live_web/`
+  53 | 
+  54 | | Pfad | Zweck |
+  55 | | --- | --- |
+  56 | | `live_web/.htaccess` | HTTPS-Redirect, DirectoryIndex, Sperre für Dotfiles und sensible Dateiendungen |
+  57 | | `live_web/_bootstrap.php` | Lokalisiert `live_app/` und lädt private Zielrouten sicher |
+  58 | | `live_web/index.php` | Proxy → `live_app/index.php` (Teilnehmer-Anmeldung) |
+  59 | | `live_web/admin.php` | Proxy → `live_app/admin.php` |
+  60 | | `live_web/numbers.php` | Proxy → `live_app/numbers.php` |
+  61 | | `live_web/timeframes.php` | Proxy → `live_app/timeframes.php` |
+  62 | | `live_web/export.php` | Proxy → `live_app/export.php` |
+  63 | | `live_web/impressum.php` | Proxy → `live_app/impressum.php` |
+  64 | | `live_web/bridge.php` | Proxy → `live_app/bridge.php` (LaneCounter-Abgleich-UI) |
+  65 | | `live_web/eventlifkiosk.php` | Stabile Kiosk-Kurz-URL → `dashboard/eventlifkiosk.php` |
+  66 | | `live_web/assets/app.js` | Frontend-JavaScript (von allen Seiten geladen) |
+  67 | | `live_web/assets/style.css` | Zentrales Stylesheet |
+  68 | | `live_web/assets/logo.png` | DLRG-Vereinslogo (Startseiten-Header) |
+  69 | | `live_web/assets/check_deck_logo.jpg` | CheckDeck-Logo (Footer/Fallback) |
+  70 | | `live_web/assets/check_deck_logo.webp` | CheckDeck-Logo (Source-Set) |
+  71 | | `live_web/assets/check_deck_logo_dark.webp` | Dunkles Logo, referenziert in `style.css` (`content:url`) |
+  72 | | `live_web/static/qrcode.min.js` | QR-Code-Erzeugung, referenziert in `live_app/index.php` |
+  73 | | `live_web/dashboard/.htaccess` | Dotfile-Sperre im Unterordner |
+  74 | | `live_web/dashboard/dashboard.php` | Proxy → `live_app/dashboard/dashboard.php` |
+  75 | | `live_web/dashboard/eventlifkiosk.php` | Proxy → private Kioskseite |
+  76 | | `live_web/dashboard/json_live.php` | Proxy → private Live-JSON-API |
+  77 | 
+  78 | ### 3.2 Private Anwendung – `live_app/`
+  79 | 
+  80 | | Pfad | Zweck |
+  81 | | --- | --- |
+  82 | | `live_app/.htaccess` | `Require all denied` – schützt die gesamte private App |
+  83 | | `live_app/setup.sql` | **Pflicht:** Referenzschema inkl. Kerntabelle `teilnehmer`; Voraussetzung für `migrate.php` |
+  84 | | `live_app/composer.json` | Abhängigkeitsmanifest (`mpdf/mpdf`) |
+  85 | | `live_app/composer.lock` | Lockfile für reproduzierbare Installation |
+  86 | | `live_app/config/.env.example` | Vorlage zur Erstellung der Laufzeit-Config |
+  87 | | `live_app/config/.env` | **Pflicht zur Laufzeit** (aus `.env.example` erzeugen): `DB_*`, `LC_DB_*`, `APP_ENV`, `APP_DEBUG`, … |
+  88 | | `live_app/includes/db_connect.php` | Kernbootstrap: Session, `.env`-Laden, PDO, Audit-Kontext, Migrations-Trigger, Bridge |
+  89 | | `live_app/includes/functions.php` | Zentrale Hilfs-/Fachfunktionen (Auth, CSRF, Teams, Auswertungen) |
+  90 | | `live_app/includes/lc_bridge.php` | LaneCounter-Synchronisation |
+  91 | | `live_app/includes/admin_audit_endpoints.php` | Audit-Endpunkte des Admin-Bereichs (in `admin.php` eingebunden) |
+  92 | | `live_app/index.php` | Implementierung der Anmeldeseite |
+  93 | | `live_app/admin.php` | Implementierung des Admin-Cockpits |
+  94 | | `live_app/numbers.php` | Startnummernverwaltung |
+  95 | | `live_app/timeframes.php` | Zeitfensterverwaltung |
+  96 | | `live_app/export.php` | Export |
+  97 | | `live_app/impressum.php` | Impressum |
+  98 | | `live_app/bridge.php` | UI/Status der LaneCounter-Brücke |
+  99 | | `live_app/backup.php` | Implementierung Backup (CLI) – wird von `scripts/backup.php` eingebunden |
+ 100 | | `live_app/diagnose.php` | Implementierung Diagnose – wird von `scripts/diagnose.php` eingebunden |
+ 101 | | `live_app/dashboard/dashboard.php` | Private Dashboard-Implementierung |
+ 102 | | `live_app/dashboard/event_live.php` | Private Live-Ansicht (von Kiosk eingebunden) |
+ 103 | | `live_app/dashboard/eventlifkiosk.php` | Private Kioskseite (bindet `event_live.php` ein) |
+ 104 | | `live_app/dashboard/json_live.php` | Private Live-JSON-API |
+ 105 | | `live_app/scripts/migrate.php` | Idempotente Schema-Migration (Auto-Run im ersten Request) |
+ 106 | | `live_app/scripts/create_admin.php` | Anlage des ersten Admins (Pflicht, da Login ohne Nutzer gesperrt) |
+ 107 | | `live_app/scripts/lc_bridge.php` | Manueller Bridge-Lauf (CLI/Cron-Alternative) |
+ 108 | | `live_app/scripts/privacy_cleanup.php` | DSGVO-Bereinigung (report/cleanup) |
+ 109 | | `live_app/scripts/backup.php` | CLI-Backup (bindet `../backup.php` ein) |
+ 110 | | `live_app/scripts/diagnose.php` | CLI-Diagnose (bindet `../diagnose.php` ein) |
+ 111 | | `live_app/storage/` | Laufzeitverzeichnis; **Unterordner `sessions/`, `backups/`, `logs/` müssen existieren und beschreibbar sein** |
+ 112 | 
+ 113 | ---
+ 114 | 
+ 115 | ## 4. Vollständige Verzeichnisdarstellung mit Markierung
+ 116 | 
+ 117 | ```
+ 118 | 24h-Schwimmen/                              (Repo-Wurzel – NICHT als Ganzes deployen)
+ 119 | │
+ 120 | ├── live_web/                               ✅ ÖFFENTLICHER WEBROOT (DocumentRoot MUSS hierhin zeigen)
+ 121 | │   ├── .htaccess                           ✅ HTTPS-Redirect, Dotfile-/Endungssperre
+ 122 | │   ├── _bootstrap.php                      ✅ Privatcode-Loader
+ 123 | │   ├── index.php                           ✅ Proxy Anmeldung
+ 124 | │   ├── admin.php                           ✅ Proxy Admin
+ 125 | │   ├── numbers.php                         ✅ Proxy Startnummern
+ 126 | │   ├── timeframes.php                      ✅ Proxy Zeitfenster
+ 127 | │   ├── export.php                          ✅ Proxy Export
+ 128 | │   ├── impressum.php                       ✅ Proxy Impressum
+ 129 | │   ├── bridge.php                          ✅ Proxy LC-Brücke
+ 130 | │   ├── eventlifkiosk.php                   ✅ Proxy Kiosk-Kurz-URL
+ 131 | │   ├── assets/
+ 132 | │   │   ├── app.js                          ✅
+ 133 | │   │   ├── style.css                       ✅
+ 134 | │   │   ├── logo.png                        ✅
+ 135 | │   │   ├── check_deck_logo.jpg             ✅
+ 136 | │   │   ├── check_deck_logo.webp            ✅
+ 137 | │   │   └── check_deck_logo_dark.webp       ✅
+ 138 | │   ├── static/
+ 139 | │   │   ├── qrcode.min.js                   ✅ Referenziert in live_app/index.php
+ 140 | │   │   └── webfonts/                       ❌ Siehe Begründung B1
+ 141 | │   │       ├── fa-brands-400.ttf/.woff2    ❌
+ 142 | │   │       ├── fa-regular-400.ttf/.woff2   ❌
+ 143 | │   │       ├── fa-solid-900.ttf/.woff2     ❌
+ 144 | │   │       └── fa-v4compatibility.ttf/.woff2 ❌
+ 145 | │   └── dashboard/
+ 146 | │       ├── .htaccess                       ✅
+ 147 | │       ├── dashboard.php                   ✅ Proxy
+ 148 | │       ├── eventlifkiosk.php               ✅ Proxy
+ 149 | │       └── json_live.php                   ✅ Proxy
+ 150 | │
+ 151 | ├── live_app/                               ✅ PRIVATE ANWENDUNG (Deny All, Geschwister von live_web)
+ 152 | │   ├── .htaccess                           ✅ Require all denied
+ 153 | │   ├── .traecontext                        ❌ B11
+ 154 | │   ├── .gitignore                          ❌ B10
+ 155 | │   ├── SERVER-SETUP.md                     ❌ B6
+ 156 | │   ├── DEPLOY-TEST-PLAN.md                 ❌ B6
+ 157 | │   ├── REMAINING-ROADMAP.md                ❌ B6
+ 158 | │   ├── setup.sql                           ✅ Referenzschema inkl. teilnehmer
+ 159 | │   ├── composer.json                       ✅ Abhängigkeitsmanifest
+ 160 | │   ├── composer.lock                       ✅ Lockfile
+ 161 | │   ├── index.php                           ✅
+ 162 | │   ├── admin.php                           ✅
+ 163 | │   ├── numbers.php                         ✅
+ 164 | │   ├── timeframes.php                      ✅
+ 165 | │   ├── export.php                          ✅
+ 166 | │   ├── impressum.php                       ✅
+ 167 | │   ├── bridge.php                          ✅
+ 168 | │   ├── backup.php                          ✅ CLI-Implementierung (von scripts/backup.php genutzt)
+ 169 | │   ├── diagnose.php                        ✅ CLI-Implementierung (von scripts/diagnose.php genutzt)
+ 170 | │   ├── seed_test_data.php                  ❌ B5
+ 171 | │   ├── config/
+ 172 | │   │   ├── .env.example                    ✅ Vorlage
+ 173 | │   │   ├── .env                            ✅ Laufzeit-Config (muss erstellt/gepflegt werden)
+ 174 | │   │   └── http/
+ 175 | │   │       └── .htpasswd                   🟡 Bedingt – nur bei aktiviertem Basic-Auth (siehe B12)
+ 176 | │   ├── includes/
+ 177 | │   │   ├── db_connect.php                  ✅ Kernbootstrap
+ 178 | │   │   ├── functions.php                   ✅ Helferbibliothek
+ 179 | │   │   ├── lc_bridge.php                   ✅ LC-Synchronisation
+ 180 | │   │   └── admin_audit_endpoints.php       ✅ Audit-Endpunkte
+ 181 | │   ├── scripts/
+ 182 | │   │   ├── migrate.php                     ✅ Schema-Migration
+ 183 | │   │   ├── create_admin.php                ✅ Erst-Admin
+ 184 | │   │   ├── lc_bridge.php                   ✅ Bridge-CLI
+ 185 | │   │   ├── privacy_cleanup.php             ✅ DSGVO-Cleanup
+ 186 | │   │   ├── backup.php                      ✅ CLI-Wrapper
+ 187 | │   │   ├── diagnose.php                    ✅ CLI-Wrapper
+ 188 | │   │   └── merge_schwimmerdaten.py         ❌ B4
+ 189 | │   ├── dashboard/
+ 190 | │   │   ├── dashboard.php                   ✅
+ 191 | │   │   ├── event_live.php                  ✅
+ 192 | │   │   ├── eventlifkiosk.php               ✅
+ 193 | │   │   └── json_live.php                   ✅
+ 194 | │   ├── assets/                             🟡 B2 – Duplikat von live_web/assets
+ 195 | │   │   ├── app.js                          🟡
+ 196 | │   │   ├── style.css                       🟡
+ 197 | │   │   ├── logo.png                        🟡
+ 198 | │   │   ├── check_deck_logo.jpg             🟡
+ 199 | │   │   ├── check_deck_logo.webp            🟡
+ 200 | │   │   ├── check_deck_logo_dark.webp       🟡
+ 201 | │   │   └── check_deck_logo_dark.jpg        ❌ B3
+ 202 | │   └── storage/
+ 203 | │       ├── backups/.gitkeep                ❌ B9 (Verzeichnis selbst muss existieren)
+ 204 | │       └── logs/.gitkeep                   ❌ B9 (Verzeichnis selbst muss existieren)
+ 205 | │
+ 206 | ├── doku/                                   ❌ B7 – gesamte Dokumentation und Generatoren
+ 207 | │   ├── BEDIENUNGSANLEITUNG.md              ❌
+ 208 | │   ├── DOKUMENTATION.html                  ❌
+ 209 | │   ├── SOFTWARE-DOKU.md                    ❌
+ 210 | │   ├── docs.py                             ❌
+ 211 | │   ├── gem.py                              ❌
+ 212 | │   └── CHECK_DECK_ERSTINBETRIEBNAHME.md    (dieses Dokument)
+ 213 | │
+ 214 | ├── lane_counter/                           ❌ B8 – separates Fremdprojekt (LaneCounter), per .gitignore ausgeschlossen
+ 215 | │   └── 24h-Schwimmen-main/                 ❌ inkl. data.sqlite, __pycache__/, data/serverlog.log, testfiles/, .vscode/
+ 216 | │
+ 217 | ├── COMMENTING-STANDARD.md                  ❌ B13 – Entwickler-Konvention
+ 218 | ├── MACHBARKEIT-PAYPAL.md                   ❌ B13 – Konzept-/Machbarkeitsnotiz
+ 219 | ├── SECURITY_DSGVO_AUDIT.md                 ❌ B13 – Audit-Dokumentation
+ 220 | ├── LICENSE                                 ❌ B14 – Lizenztext (nicht laufzeitrelevant)
+ 221 | ├── 24hschwimmen.json                       ❌ B15 – Legacy-Datensnapshot (per .gitignore ausgeschlossen)
+ 222 | ├── .gitignore                              ❌ B10 – VCS-Konfiguration
+ 223 | ├── .screenshots/.tmp                       ❌ B16 – temporäres Artefakt
+ 224 | └── .git/                                   ❌ B17 – VCS-Metadaten
+ 225 | ```
+ 226 | 
+ 227 | ---
+ 228 | 
+ 229 | ## 5. Begründungen für nicht erforderliche Dateien/Ordner
+ 230 | 
+ 231 | | Nr. | Pfad | Einstufung | Begründung |
+ 232 | | --- | --- | --- | --- |
+ 233 | | B1 | `live_web/static/webfonts/*` (FontAwesome) | ❌ | Kein Referenzfund: weder `style.css`, `app.js` noch PHP-Dateien laden eine FontAwesome-CSS oder verwenden `fa-*`-Klassen; Icons sind als Inline-SVG-Data-URIs umgesetzt. Verwaiste Assets aus dem LaneCounter-Umfeld. |
+ 234 | | B2 | `live_app/assets/*` | 🟡 | Redundantes Duplikat der im Webroot ausgelieferten `live_web/assets/*`. Hash-Vergleich bestätigt Dateidentität der gemeinsamen Dateien. `app_asset_*` sucht zuerst in `live_app/`, fällt sonst identisch auf `live_web/` zurück – für den Start nicht zwingend. |
+ 235 | | B3 | `live_app/assets/check_deck_logo_dark.jpg` | ❌ | Weder im HTML noch im CSS referenziert (es wird ausschließlich `check_deck_logo_dark.webp` genutzt). Zusätzlich ~2 MB Ballast. |
+ 236 | | B4 | `live_app/scripts/merge_schwimmerdaten.py` | ❌ | Reines Entwickler-/Betriebs-Hilfsskript (CSV/JSON-Zusammenführung). Kein Laufzeitbestandteil des Webs. |
+ 237 | | B5 | `live_app/seed_test_data.php` | ❌ | Erzeugt ausschließlich Testdaten für Entwicklungs-/Testumgebungen. In Produktion bewusst nicht erwünscht (Projekt-Guideline: Deploy-Paket ohne Testdaten-Skripte). |
+ 238 | | B6 | `live_app/SERVER-SETUP.md`, `live_app/DEPLOY-TEST-PLAN.md`, `live_app/REMAINING-ROADMAP.md` | ❌ | Rein dokumentarische Projektdateien ohne Funktionsbezug zur Laufzeit. |
+ 239 | | B7 | `doku/` (`docs.py`, `gem.py`, `DOKUMENTATION.html`, `SOFTWARE-DOKU.md`, `BEDIENUNGSANLEITUNG.md`) | ❌ | Python-Generatoren und daraus erzeugte Dokumentation. Nicht Teil der PHP-Laufzeit und nicht im Webroot. |
+ 240 | | B8 | `lane_counter/` (inkl. `data.sqlite`, `__pycache__/`, `data/serverlog.log`, `testfiles/`, `.vscode/`) | ❌ | Separates Fremdprojekt (LaneCounter, Flask/PHP), per `.gitignore` (`lane_counter/`) ausgeschlossen. Enthält Laufzeitartefakte (SQLite, Logs, `__pycache__`) und Testdaten – für CheckDeck-Erststart irrelevant. |
+ 241 | | B9 | `live_app/storage/{backups,logs}/.gitkeep` | ❌ | Reine Platzhalterdateien zur Versionierung leerer Ordner. Funktion erforderlich ist nur, dass die **Verzeichnisse** existieren und beschreibbar sind. |
+ 242 | | B10 | `.gitignore` (root), `live_app/.gitignore` | ❌ | Versionskontroll-Konfiguration, ohne Laufzeitfunktion. |
+ 243 | | B11 | `live_app/.traecontext` | ❌ | IDE-/KI-Agent-Artefakt (Verhaltensregeln). Per `.gitignore` ausgeschlossen, kein Anwendungsbestandteil. |
+ 244 | | B12 | `live_app/config/http/.htpasswd` | 🟡 | Nur erforderlich, wenn HTTP-Basic-Auth aktiviert wird. Der zugehörige Block in `live_web/.htaccess` ist derzeit **auskommentiert**, daher im Standardbetrieb inaktiv. |
+ 245 | | B13 | `COMMENTING-STANDARD.md`, `MACHBARKEIT-PAYPAL.md`, `SECURITY_DSGVO_AUDIT.md` | ❌ | Projekt-Dokumentation/Konzeptnotizen (Kommentarstandard, PayPal-Machbarkeit, Audit-Bericht) ohne Laufzeitbezug. |
+ 246 | | B14 | `LICENSE` | ❌ | Lizenztext. Nicht laufzeitrelevant; aus rechtlichen Gründen im Repository belassen, für den Start aber entbehrlich. |
+ 247 | | B15 | `24hschwimmen.json` | ❌ | Legacy-Datensnapshot (Schwimmer-Stand des LaneCounters). Per `.gitignore` ausgeschlossen; keine Anwendungsressource. |
+ 248 | | B16 | `.screenshots/.tmp` | ❌ | Temporäres Artefakt (Screenshot-Ordner). Kein Funktionsbestandteil. |
+ 249 | | B17 | `.git/` | ❌ | Versionskontroll-Metadaten; niemals in ein Deploy-Paket aufzunehmen. |
+ 250 | 
+ 251 | ---
+ 252 | 
+ 253 | ## 6. Erstinbetriebnahme – empfohlene Reihenfolge
+ 254 | 
+ 255 | 1. **Dateien platzieren:** `live_web/`-Inhalt nach `…/public` (DocumentRoot), restliches Projekt (nicht-öffentliche
+ 256 |    Teile) in einen Geschwisterordner (`…/live_app`). `live_app/` bleibt außerhalb des Webroots und ist per `.htaccess` gesperrt.
+ 257 | 2. **Datenbank vorbereiten:** `live_app/setup.sql` in eine leere Datenbank einspielen (legt u. a. `teilnehmer` an).
+ 258 |    Die ergänzenden Strukturen (u. a. `access_tokens`, `webauthn_credentials`, Audit-Trigger) erzeugt `migrate.php` beim ersten Lauf.
+ 259 | 3. **Config:** `live_app/config/.env.example` → `live_app/config/.env` kopieren und `DB_HOST/DB_NAME/DB_USER/DB_PASS`
+ 260 |    (sowie optional `LC_DB_*`) mit Produktionswerten füllen. In Produktion `APP_DEBUG=0`, `ALLOW_SETUP_PASSWORD=0`,
+ 261 |    `AUDIT_INCLUDE_REQUEST_HASHES=0`.
+ 262 | 4. **Abhängigkeiten (optional):** `composer install` in `live_app/` (nur nötig, falls `vendor/` gebraucht wird; `mpdf` ist derzeit ungenutzt).
+ 263 | 5. **Schreibrechte:** `live_app/storage/` inkl. `sessions/`, `backups/`, `logs/` beschreibbar setzen.
+ 264 | 6. **Erst-Admin:** `php live_app/scripts/create_admin.php <benutzer> admin` (Passwort wird interaktiv abgefragt).
+ 265 | 7. **Migration:** erfolgt automatisch beim ersten Request (Marker `storage/.schema_v5.migrated`) oder manuell via
+ 266 |    `php live_app/scripts/migrate.php`.
+ 267 | 8. **Verifikation:** `php live_app/scripts/diagnose.php` und Aufruf der Startseite.
+ 268 | 
+ 269 | ---
+ 270 | 
+ 271 | ## 7. Hinweise & Risiken
+ 272 | 
+ 273 | - **`setup.sql` ist für den Frischstart kritisch:** Da `migrate.php` `teilnehmer` nicht anlegt, würde ein Start ohne
+ 274 |   eingespieltes `setup.sql` an den Fremdschlüsseln (`startnummern`, `bahn_ereignisse`) hart scheitern.
+ 275 | - **`live_app/backup.php` und `live_app/diagnose.php` sind keine Reste:** Sie sind die eigentliche Implementierung,
+ 276 |   die von `scripts/backup.php` bzw. `scripts/diagnose.php` eingebunden wird – sie dürfen nicht entfernt werden.
+ 277 | - **`vendor/` ist nicht im Repo:** Bei Bedarf über `composer install` erzeugen (per `.gitignore` ausgeschlossen).
+ 278 | - **`config/.env` enthält Zugangsdaten** und wird nicht versioniert; sie ist pro Zielumgebung neu zu befüllen.
+
+================================================================================
+FILE: doku/doc_parser.py (194 Zeilen)
+================================================================================
+   1 | """
+   2 | @doc-file
+   3 | @doc-id tools.doc_parser
+   4 | @doc-kind shared-library
+   5 | @doc-purpose Zentraler Parser fuer @doc-Marker; liest den Quellcode einmalig und liefert eine einheitliche Modulstruktur fuer alle Renderer.
+   6 | @doc-entry Import durch doku/docs.py (HTML-Renderer), doku/gem.py (Markdown-Renderer) und doku/build.py.
+   7 | @doc-input Quellcodedateien (.php, .js, .py, .css, .html) mit @doc-Kommentarbloecken.
+   8 | @doc-output Liste normalisierter Modul-Dictionaries inklusive eingeklappter Proxy-Routen.
+   9 | @doc-side-effects Liest Projektdateien rekursiv vom Dateisystem.
+  10 | """
+  11 | 
+  12 | import re
+  13 | from pathlib import Path
+  14 | from typing import Any, Dict, List
+  15 | 
+  16 | # @doc-section config
+  17 | # @doc-purpose Definiert Ausschlussregeln, erlaubte Dateiendungen und Listen-Marker gemaess Standard.
+  18 | EXCLUDED_DIRS = {"vendor", ".git", "node_modules", "__pycache__", "logs", "dumps", "dist", "build"}
+  19 | ALLOWED_EXTENSIONS = {".php", ".js", ".py", ".css", ".html"}
+  20 | 
+  21 | # @doc-note Generierte Doku-Artefakte werden ausgeschlossen, damit der Generator seine eigene Ausgabe nicht erneut einliest (Rueckkopplung).
+  22 | EXCLUDED_FILES = {"DOKUMENTATION.html", "SOFTWARE-DOKU.md", "BEDIENUNGSANLEITUNG.md"}
+  23 | 
+  24 | LIST_TAGS = {
+  25 |     "doc-step",
+  26 |     "doc-ui-step",
+  27 |     "doc-ui-target",
+  28 |     "doc-ui-result",
+  29 |     "doc-param",
+  30 |     "doc-throws",
+  31 |     "doc-note",
+  32 |     "doc-see",
+  33 | }
+  34 | 
+  35 | 
+  36 | def is_excluded(file_path: Path) -> bool:
+  37 |     """
+  38 |     @doc-function tools.doc_parser.is_excluded
+  39 |     @doc-purpose Prueft, ob eine Datei laut Kommentarstandard von der Extraktion ausgeschlossen ist.
+  40 |     @doc-param Path file_path Zu pruefender Dateipfad.
+  41 |     @doc-return bool True bei Ausschluss (vendor, generierte Doku-Artefakte, *.min.js oder nicht unterstuetzte Dateiendung).
+  42 | 
+  43 |     @param Path file_path Zu pruefender Dateipfad.
+  44 |     @return bool True bei Ausschluss.
+  45 |     """
+  46 |     if any(part in EXCLUDED_DIRS for part in file_path.parts):
+  47 |         return True
+  48 |     if file_path.name in EXCLUDED_FILES:
+  49 |         return True
+  50 |     if file_path.name.endswith(".min.js") or file_path.name.endswith(".min.css"):
+  51 |         return True
+  52 |     if file_path.suffix.lower() not in ALLOWED_EXTENSIONS:
+  53 |         return True
+  54 |     return False
+  55 | 
+  56 | 
+  57 | def extract_doc_blocks(file_path: Path) -> List[Dict[str, Any]]:
+  58 |     """
+  59 |     @doc-function tools.doc_parser.extract_doc_blocks
+  60 |     @doc-purpose Liest eine Quellcodedatei und fasst zusammenhaengende @doc-Zeilen zu Doku-Objekten zusammen.
+  61 |     @doc-param Path file_path Pfad zur Quellcodedatei.
+  62 |     @doc-return list Liste der extrahierten Doku-Bloecke als Dictionaries.
+  63 | 
+  64 |     @param Path file_path Pfad zur Quellcodedatei.
+  65 |     @return list Liste der extrahierten Doku-Bloecke.
+  66 |     """
+  67 |     blocks: List[Dict[str, Any]] = []
+  68 |     current_block: Dict[str, Any] = {}
+  69 |     in_comment_group = False
+  70 | 
+  71 |     tag_pattern = re.compile(r"@(doc-[a-zA-Z0-9_-]+)(?:\s+(.*))?$")
+  72 | 
+  73 |     try:
+  74 |         lines = file_path.read_text(encoding="utf-8", errors="ignore").splitlines()
+  75 |     except Exception:
+  76 |         return blocks
+  77 | 
+  78 |     for line in lines:
+  79 |         stripped = line.strip()
+  80 |         is_comment_line = (
+  81 |             stripped.startswith("*")
+  82 |             or stripped.startswith("//")
+  83 |             or stripped.startswith("#")
+  84 |             or stripped.startswith("/*")
+  85 |             or stripped.startswith("<!--")
+  86 |             or stripped.startswith('"""')
+  87 |             or stripped.startswith("'''")
+  88 |             or "@doc-" in stripped
+  89 |         )
+  90 | 
+  91 |         match = tag_pattern.search(stripped)
+  92 |         if match:
+  93 |             in_comment_group = True
+  94 |             tag_name = match.group(1)
+  95 |             tag_value = (match.group(2) or "").strip()
+  96 | 
+  97 |             if tag_name in LIST_TAGS:
+  98 |                 current_block.setdefault(tag_name, []).append(tag_value)
+  99 |             else:
+ 100 |                 current_block[tag_name] = tag_value if tag_value else True
+ 101 |         else:
+ 102 |             if in_comment_group and not is_comment_line:
+ 103 |                 if current_block:
+ 104 |                     blocks.append(current_block)
+ 105 |                     current_block = {}
+ 106 |                 in_comment_group = False
+ 107 |             elif in_comment_group and stripped in {"*/", '"""', "'''"}:
+ 108 |                 if current_block:
+ 109 |                     blocks.append(current_block)
+ 110 |                     current_block = {}
+ 111 |                 in_comment_group = False
+ 112 | 
+ 113 |     if current_block:
+ 114 |         blocks.append(current_block)
+ 115 | 
+ 116 |     return blocks
+ 117 | 
+ 118 | 
+ 119 | def attach_proxies(modules: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+ 120 |     """
+ 121 |     @doc-function tools.doc_parser.attach_proxies
+ 122 |     @doc-purpose Klappt Proxy-Module unter ihr Zielmodul, damit oeffentliche Routen nicht doppelt als eigenes Modul erscheinen.
+ 123 |     @doc-param list modules Liste der geparsten Modul-Dictionaries.
+ 124 |     @doc-return list Sichtbare Module; aufgeloeste Proxy-Module haengen als Liste "proxies" am Zielmodul.
+ 125 |     @doc-note Ein Modul gilt als Proxy, wenn sein @doc-source auf den Dateipfad eines anderen Moduls zeigt.
+ 126 | 
+ 127 |     @param list modules Liste der geparsten Modul-Dictionaries.
+ 128 |     @return list Sichtbare Module mit angehaengten Proxy-Listen.
+ 129 |     """
+ 130 |     by_path = {mod["file_path"]: mod for mod in modules}
+ 131 |     visible: List[Dict[str, Any]] = []
+ 132 | 
+ 133 |     for mod in modules:
+ 134 |         source = str(mod.get("meta", {}).get("doc-source", "")).strip()
+ 135 |         target = by_path.get(source)
+ 136 | 
+ 137 |         # Nur echte Verweise: Primaerdatei bleibt sichtbar, Proxy wandert zum Zielmodul.
+ 138 |         if source and target is not None and target is not mod:
+ 139 |             target.setdefault("proxies", []).append(mod)
+ 140 |             continue
+ 141 | 
+ 142 |         visible.append(mod)
+ 143 | 
+ 144 |     return visible
+ 145 | 
+ 146 | 
+ 147 | def parse_project(root_dir: Path) -> List[Dict[str, Any]]:
+ 148 |     """
+ 149 |     @doc-function tools.doc_parser.parse_project
+ 150 |     @doc-purpose Durchsucht das Projektverzeichnis rekursiv und gruppiert Doku-Bloecke nach Modulen.
+ 151 |     @doc-param Path root_dir Wurzelverzeichnis des zu dokumentierenden Projekts.
+ 152 |     @doc-return list Strukturierte, normalisierte Liste aller sichtbaren Module inklusive Sektionen, Funktionen und UI-Flows.
+ 153 | 
+ 154 |     @param Path root_dir Wurzelverzeichnis des Projekts.
+ 155 |     @return list Strukturierte Liste aller sichtbaren Module.
+ 156 |     """
+ 157 |     modules: List[Dict[str, Any]] = []
+ 158 | 
+ 159 |     for path in sorted(root_dir.rglob("*")):
+ 160 |         if not path.is_file() or is_excluded(path):
+ 161 |             continue
+ 162 | 
+ 163 |         blocks = extract_doc_blocks(path)
+ 164 |         if not blocks:
+ 165 |             continue
+ 166 | 
+ 167 |         current_module: Dict[str, Any] = {
+ 168 |             "file_path": str(path.relative_to(root_dir)).replace("\\", "/"),
+ 169 |             "meta": {},
+ 170 |             "sections": [],
+ 171 |             "functions": [],
+ 172 |             "ui_flows": [],
+ 173 |             "proxies": [],
+ 174 |         }
+ 175 | 
+ 176 |         for block in blocks:
+ 177 |             if "doc-file" in block:
+ 178 |                 current_module["meta"] = block
+ 179 |             elif "doc-section" in block:
+ 180 |                 current_module["sections"].append(block)
+ 181 |             elif "doc-function" in block:
+ 182 |                 current_module["functions"].append(block)
+ 183 |             elif "doc-ui-flow" in block:
+ 184 |                 current_module["ui_flows"].append(block)
+ 185 | 
+ 186 |         if (
+ 187 |             current_module["meta"]
+ 188 |             or current_module["sections"]
+ 189 |             or current_module["functions"]
+ 190 |             or current_module["ui_flows"]
+ 191 |         ):
+ 192 |             modules.append(current_module)
+ 193 | 
+ 194 |     return attach_proxies(modules)
+
+================================================================================
+FILE: doku/docs.py (597 Zeilen)
+================================================================================
+   1 | """
+   2 | @doc-file
+   3 | @doc-id tools.build_docs
+   4 | @doc-kind cli-script
+   5 | @doc-purpose Rendert die vom gemeinsamen Parser gelieferten @doc-Marker als eigenstaendige, offline-faehige Single-File-HTML-Dokumentation mit Suche und Tab-Navigation.
+   6 | @doc-entry CLI-Aufruf ueber Python (python docs.py [projekt_pfad] [ausgabe_datei.html])
+   7 | @doc-input Quellcodedateien (.php, .js, .py, .css, .html) mit @doc-Kommentarbloecken
+   8 | @doc-output Alleinlaufaehige HTML-Datei (Standard: DOKUMENTATION.html) mit Bedienungsanleitung und Softwaredoku
+   9 | @doc-side-effects Liest Projektdateien rekursiv und schreibt eine HTML-Datei ins Dateisystem
+  10 | @doc-see tools.doc_parser
+  11 | """
+  12 | 
+  13 | import html
+  14 | import re
+  15 | import sys
+  16 | from datetime import datetime
+  17 | from pathlib import Path
+  18 | from typing import Any, Dict, List
+  19 | 
+  20 | from doc_parser import parse_project
+  21 | 
+  22 | 
+  23 | def esc(text: Any) -> str:
+  24 |     """
+  25 |     @doc-function tools.build_docs.esc
+  26 |     @doc-purpose Maskiert HTML-Sonderzeichen fuer eine sichere Darstellung im Browser.
+  27 |     @doc-param Any text Eingabewert.
+  28 |     @doc-return str HTML-maskierter String.
+  29 | 
+  30 |     @param Any text Eingabewert.
+  31 |     @return str HTML-maskierter String.
+  32 |     """
+  33 |     if text is None or text is True:
+  34 |         return ""
+  35 |     return html.escape(str(text))
+  36 | 
+  37 | 
+  38 | def render_html(modules: List[Dict[str, Any]]) -> str:
+  39 |     """
+  40 |     @doc-function tools.build_docs.render_html
+  41 |     @doc-purpose Baut aus den geparsten Modulen ein einzelnes, selbststaendiges HTML5-Dokument mit Live-Suche und Tab-Navigation.
+  42 |     @doc-param list modules Liste der geparsten Modul-Dictionaries.
+  43 |     @doc-return str Vollstaendiger HTML-Code als String.
+  44 | 
+  45 |     @param list modules Liste der geparsten Modul-Dictionaries.
+  46 |     @return str Vollstaendiger HTML-Code.
+  47 |     """
+  48 |     now_str = datetime.now().strftime("%d.%m.%Y %H:%M")
+  49 |     proxy_count = sum(len(m.get("proxies", [])) for m in modules)
+  50 | 
+  51 |     # Navigation und Content fuer Bedienungsanleitung (UI-Flows)
+  52 |     manual_nav_items: List[str] = []
+  53 |     manual_cards: List[str] = []
+  54 |     flow_count = 0
+  55 | 
+  56 |     for mod in modules:
+  57 |         mod_id = mod["meta"].get("doc-id", mod["file_path"])
+  58 |         for flow in mod["ui_flows"]:
+  59 |             flow_count += 1
+  60 |             flow_id = str(flow.get("doc-ui-flow", f"flow-{flow_count}"))
+  61 |             anchor = "flow-" + re.sub(r"[^a-zA-Z0-9_-]", "-", flow_id)
+  62 |             purpose = flow.get("doc-purpose", "")
+  63 | 
+  64 |             manual_nav_items.append(
+  65 |                 f'<li><a href="#{anchor}" class="nav-link" data-tab-target="manual">{esc(flow_id)}</a></li>'
+  66 |             )
+  67 | 
+  68 |             steps = flow.get("doc-ui-step", [])
+  69 |             targets = flow.get("doc-ui-target", [])
+  70 |             results = flow.get("doc-ui-result", [])
+  71 | 
+  72 |             steps_html = []
+  73 |             if steps:
+  74 |                 for idx, step in enumerate(steps):
+  75 |                     t_badge = (
+  76 |                         f'<span class="badge badge-target">Ziel: <code>{esc(targets[idx])}</code></span>'
+  77 |                         if idx < len(targets)
+  78 |                         else ""
+  79 |                     )
+  80 |                     r_box = (
+  81 |                         f'<div class="step-result">&rarr; <strong>Ergebnis:</strong> {esc(results[idx])}</div>'
+  82 |                         if idx < len(results)
+  83 |                         else ""
+  84 |                     )
+  85 |                     steps_html.append(
+  86 |                         f"""
+  87 |                         <div class="ui-step">
+  88 |                             <div class="step-header">
+  89 |                                 <span class="step-num">Schritt {idx + 1}</span>
+  90 |                                 <span class="step-action">{esc(step)}</span>
+  91 |                                 {t_badge}
+  92 |                             </div>
+  93 |                             {r_box}
+  94 |                         </div>
+  95 |                         """
+  96 |                     )
+  97 |             elif targets or results:
+  98 |                 t_info = f"<p><strong>Element:</strong> <code>{esc(', '.join(targets))}</code></p>" if targets else ""
+  99 |                 r_info = f"<p><strong>Ergebnis:</strong> {esc(', '.join(results))}</p>" if results else ""
+ 100 |                 steps_html.append(f'<div class="ui-step">{t_info}{r_info}</div>')
+ 101 | 
+ 102 |             manual_cards.append(
+ 103 |                 f"""
+ 104 |                 <article class="doc-card searchable" id="{anchor}">
+ 105 |                     <div class="card-header">
+ 106 |                         <span class="badge badge-flow">Click-to-Click Flow</span>
+ 107 |                         <span class="badge badge-file">{esc(mod_id)}</span>
+ 108 |                     </div>
+ 109 |                     <h2>{esc(flow_id)}</h2>
+ 110 |                     {f'<p class="purpose">{esc(purpose)}</p>' if purpose else ""}
+ 111 |                     <div class="steps-container">
+ 112 |                         {"".join(steps_html)}
+ 113 |                     </div>
+ 114 |                 </article>
+ 115 |                 """
+ 116 |             )
+ 117 | 
+ 118 |     if not manual_cards:
+ 119 |         manual_cards.append(
+ 120 |             '<div class="empty-state">Noch keine <code>@doc-ui-flow</code>-Marker im Projekt gefunden.</div>'
+ 121 |         )
+ 122 | 
+ 123 |     # Navigation und Content fuer Technische Softwaredokumentation
+ 124 |     tech_nav_items: List[str] = []
+ 125 |     tech_cards: List[str] = []
+ 126 | 
+ 127 |     for idx, mod in enumerate(modules):
+ 128 |         meta = mod["meta"]
+ 129 |         mod_id = str(meta.get("doc-id", mod["file_path"]))
+ 130 |         kind = str(meta.get("doc-kind", "module"))
+ 131 |         purpose = str(meta.get("doc-purpose", "Keine Beschreibung vorhanden."))
+ 132 |         anchor = "mod-" + re.sub(r"[^a-zA-Z0-9_-]", "-", mod_id) + f"-{idx}"
+ 133 | 
+ 134 |         tech_nav_items.append(
+ 135 |             f'<li><a href="#{anchor}" class="nav-link" data-tab-target="tech">{esc(mod_id)}</a></li>'
+ 136 |         )
+ 137 | 
+ 138 |         # Modulkopf-Metadaten
+ 139 |         meta_rows = []
+ 140 |         for label, key in [
+ 141 |             ("Einstieg (@doc-entry)", "doc-entry"),
+ 142 |             ("Eingaben (@doc-input)", "doc-input"),
+ 143 |             ("Ausgaben (@doc-output)", "doc-output"),
+ 144 |             ("Seiteneffekte (@doc-side-effects)", "doc-side-effects"),
+ 145 |             ("Quelle (@doc-source)", "doc-source"),
+ 146 |             ("Hinweise (@doc-notes)", "doc-notes"),
+ 147 |         ]:
+ 148 |             if key in meta:
+ 149 |                 meta_rows.append(f"<tr><th>{esc(label)}</th><td>{esc(meta[key])}</td></tr>")
+ 150 | 
+ 151 |         if "doc-see" in meta:
+ 152 |             see_list = ", ".join(esc(s) for s in meta["doc-see"])
+ 153 |             meta_rows.append(f"<tr><th>Siehe auch (@doc-see)</th><td><code>{see_list}</code></td></tr>")
+ 154 | 
+ 155 |         meta_table = (
+ 156 |             f'<table class="meta-table"><tbody>{"".join(meta_rows)}</tbody></table>' if meta_rows else ""
+ 157 |         )
+ 158 | 
+ 159 |         # Ablauf-Sektionen
+ 160 |         sections_html = []
+ 161 |         for sec in mod["sections"]:
+ 162 |             sec_id = sec.get("doc-section", "Abschnitt")
+ 163 |             sec_details = []
+ 164 |             for s_label, s_key in [
+ 165 |                 ("Zweck", "doc-purpose"),
+ 166 |                 ("Ausloeser", "doc-trigger"),
+ 167 |                 ("Eingabe", "doc-input"),
+ 168 |                 ("Ausgabe", "doc-output"),
+ 169 |                 ("Seiteneffekte", "doc-side-effects"),
+ 170 |             ]:
+ 171 |                 if s_key in sec:
+ 172 |                     sec_details.append(f"<li><strong>{esc(s_label)}:</strong> {esc(sec[s_key])}</li>")
+ 173 | 
+ 174 |             steps_list = ""
+ 175 |             if "doc-step" in sec:
+ 176 |                 li_steps = "".join(f"<li>{esc(st)}</li>" for st in sec["doc-step"])
+ 177 |                 steps_list = f'<div class="sub-label">Ablaufschritte:</div><ol class="step-list">{li_steps}</ol>'
+ 178 | 
+ 179 |             sections_html.append(
+ 180 |                 f"""
+ 181 |                 <div class="sub-block section-block">
+ 182 |                     <h4>Abschnitt: <code>{esc(sec_id)}</code></h4>
+ 183 |                     <ul class="detail-list">{"".join(sec_details)}</ul>
+ 184 |                     {steps_list}
+ 185 |                 </div>
+ 186 |                 """
+ 187 |             )
+ 188 | 
+ 189 |         # Funktionen
+ 190 |         functions_html = []
+ 191 |         for fn in mod["functions"]:
+ 192 |             fn_id = fn.get("doc-function", "Unbenannt")
+ 193 |             fn_purpose = fn.get("doc-purpose", "")
+ 194 | 
+ 195 |             params_html = ""
+ 196 |             if "doc-param" in fn:
+ 197 |                 p_items = "".join(f"<li><code>{esc(p)}</code></li>" for p in fn["doc-param"])
+ 198 |                 params_html = f'<div class="sub-label">Parameter:</div><ul class="code-list">{p_items}</ul>'
+ 199 | 
+ 200 |             ret_html = (
+ 201 |                 f'<div class="sub-label">Rueckgabe: <code>{esc(fn["doc-return"])}</code></div>'
+ 202 |                 if "doc-return" in fn
+ 203 |                 else ""
+ 204 |             )
+ 205 | 
+ 206 |             throws_html = ""
+ 207 |             if "doc-throws" in fn:
+ 208 |                 t_items = "".join(f"<li><code>{esc(t)}</code></li>" for t in fn["doc-throws"])
+ 209 |                 throws_html = f'<div class="sub-label">Exceptions:</div><ul class="code-list">{t_items}</ul>'
+ 210 | 
+ 211 |             notes_html = ""
+ 212 |             if "doc-note" in fn:
+ 213 |                 n_items = "".join(f'<div class="note-box"><strong>Hinweis:</strong> {esc(n)}</div>' for n in fn["doc-note"])
+ 214 |                 notes_html = n_items
+ 215 | 
+ 216 |             functions_html.append(
+ 217 |                 f"""
+ 218 |                 <div class="sub-block fn-block">
+ 219 |                     <h4>Funktion: <code>{esc(fn_id)}</code></h4>
+ 220 |                     {f"<p>{esc(fn_purpose)}</p>" if fn_purpose else ""}
+ 221 |                     {params_html}
+ 222 |                     {ret_html}
+ 223 |                     {throws_html}
+ 224 |                     {notes_html}
+ 225 |                 </div>
+ 226 |                 """
+ 227 |             )
+ 228 | 
+ 229 |         sec_wrapper = (
+ 230 |             f'<div class="block-group"><h3>Logikabschnitte &amp; Ablaeufe</h3>{"".join(sections_html)}</div>'
+ 231 |             if sections_html
+ 232 |             else ""
+ 233 |         )
+ 234 |         fn_wrapper = (
+ 235 |             f'<div class="block-group"><h3>Funktionen</h3>{"".join(functions_html)}</div>'
+ 236 |             if functions_html
+ 237 |             else ""
+ 238 |         )
+ 239 | 
+ 240 |         proxies = mod.get("proxies", [])
+ 241 |         proxy_wrapper = ""
+ 242 |         if proxies:
+ 243 |             proxy_items = []
+ 244 |             for px in proxies:
+ 245 |                 pm = px.get("meta", {})
+ 246 |                 pid = pm.get("doc-id", px["file_path"])
+ 247 |                 ppurpose = pm.get("doc-purpose", "")
+ 248 |                 proxy_items.append(
+ 249 |                     f'<li><code>{esc(pid)}</code> '
+ 250 |                     f'<span class="proxy-path">{esc(px["file_path"])}</span>'
+ 251 |                     + (f'<br><span class="proxy-purpose">{esc(ppurpose)}</span>' if ppurpose else "")
+ 252 |                     + "</li>"
+ 253 |                 )
+ 254 |             proxy_wrapper = (
+ 255 |                 '<div class="block-group proxy-group"><h3>Oeffentliche Routen (Proxies)</h3>'
+ 256 |                 f'<ul class="proxy-list">{"".join(proxy_items)}</ul></div>'
+ 257 |             )
+ 258 | 
+ 259 |         tech_cards.append(
+ 260 |             f"""
+ 261 |             <article class="doc-card searchable" id="{anchor}">
+ 262 |                 <div class="card-header">
+ 263 |                     <span class="badge badge-kind">{esc(kind)}</span>
+ 264 |                     <span class="badge badge-file">{esc(mod["file_path"])}</span>
+ 265 |                 </div>
+ 266 |                 <h2>{esc(mod_id)}</h2>
+ 267 |                 <p class="purpose">{esc(purpose)}</p>
+ 268 |                 {meta_table}
+ 269 |                 {sec_wrapper}
+ 270 |                 {fn_wrapper}
+ 271 |                 {proxy_wrapper}
+ 272 |             </article>
+ 273 |             """
+ 274 |         )
+ 275 | 
+ 276 |     if not tech_cards:
+ 277 |         tech_cards.append(
+ 278 |             '<div class="empty-state">Noch keine <code>@doc-file</code>-Marker im Projekt gefunden.</div>'
+ 279 |         )
+ 280 | 
+ 281 |     return f"""<!DOCTYPE html>
+ 282 | <html lang="de">
+ 283 | <head>
+ 284 |     <meta charset="UTF-8">
+ 285 |     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+ 286 |     <title>Softwaredokumentation &amp; Bedienungsanleitung</title>
+ 287 |     <style>
+ 288 |         :root {{
+ 289 |             --bg: #f8fafc;
+ 290 |             --surface: #ffffff;
+ 291 |             --border: #e2e8f0;
+ 292 |             --text: #0f172a;
+ 293 |             --text-muted: #475569;
+ 294 |             --primary: #0284c7;
+ 295 |             --primary-light: #e0f2fe;
+ 296 |             --accent: #059669;
+ 297 |             --accent-light: #d1fae5;
+ 298 |             --code-bg: #f1f5f9;
+ 299 |         }}
+ 300 |         * {{ box-sizing: border-box; margin: 0; padding: 0; }}
+ 301 |         body {{
+ 302 |             font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+ 303 |             background: var(--bg);
+ 304 |             color: var(--text);
+ 305 |             line-height: 1.6;
+ 306 |             display: flex;
+ 307 |             flex-direction: column;
+ 308 |             min-height: 100vh;
+ 309 |         }}
+ 310 |         header {{
+ 311 |             background: var(--surface);
+ 312 |             border-bottom: 1px solid var(--border);
+ 313 |             padding: 1rem 1.5rem;
+ 314 |             position: sticky;
+ 315 |             top: 0;
+ 316 |             z-index: 100;
+ 317 |             display: flex;
+ 318 |             flex-wrap: wrap;
+ 319 |             gap: 1rem;
+ 320 |             align-items: center;
+ 321 |             justify-content: space-between;
+ 322 |         }}
+ 323 |         .brand h1 {{ font-size: 1.25rem; font-weight: 700; }}
+ 324 |         .brand span {{ font-size: 0.8rem; color: var(--text-muted); }}
+ 325 |         .controls {{
+ 326 |             display: flex;
+ 327 |             gap: 0.75rem;
+ 328 |             align-items: center;
+ 329 |             flex-wrap: wrap;
+ 330 |         }}
+ 331 |         .search-box {{
+ 332 |             padding: 0.5rem 0.85rem;
+ 333 |             border: 1px solid var(--border);
+ 334 |             border-radius: 6px;
+ 335 |             font-size: 0.9rem;
+ 336 |             min-width: 260px;
+ 337 |             outline: none;
+ 338 |         }}
+ 339 |         .search-box:focus {{ border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-light); }}
+ 340 |         .tab-group {{ display: flex; background: var(--code-bg); padding: 0.25rem; border-radius: 8px; gap: 0.25rem; }}
+ 341 |         .tab-btn {{
+ 342 |             border: none;
+ 343 |             background: transparent;
+ 344 |             padding: 0.45rem 0.9rem;
+ 345 |             border-radius: 6px;
+ 346 |             font-size: 0.85rem;
+ 347 |             font-weight: 600;
+ 348 |             color: var(--text-muted);
+ 349 |             cursor: pointer;
+ 350 |         }}
+ 351 |         .tab-btn.active {{ background: var(--surface); color: var(--primary); box-shadow: 0 1px 2px rgba(0,0,0,0.06); }}
+ 352 |         .layout {{
+ 353 |             display: grid;
+ 354 |             grid-template-columns: 280px 1fr;
+ 355 |             flex: 1;
+ 356 |             max-width: 1440px;
+ 357 |             width: 100%;
+ 358 |             margin: 0 auto;
+ 359 |         }}
+ 360 |         aside {{
+ 361 |             background: var(--surface);
+ 362 |             border-right: 1px solid var(--border);
+ 363 |             padding: 1.25rem;
+ 364 |             height: calc(100vh - 69px);
+ 365 |             position: sticky;
+ 366 |             top: 69px;
+ 367 |             overflow-y: auto;
+ 368 |         }}
+ 369 |         .nav-group-title {{
+ 370 |             font-size: 0.75rem;
+ 371 |             text-transform: uppercase;
+ 372 |             letter-spacing: 0.05em;
+ 373 |             color: var(--text-muted);
+ 374 |             margin: 1rem 0 0.5rem;
+ 375 |             font-weight: 700;
+ 376 |         }}
+ 377 |         .nav-group-title:first-child {{ margin-top: 0; }}
+ 378 |         aside ul {{ list-style: none; }}
+ 379 |         aside li {{ margin-bottom: 0.25rem; }}
+ 380 |         .nav-link {{
+ 381 |             display: block;
+ 382 |             padding: 0.35rem 0.6rem;
+ 383 |             border-radius: 5px;
+ 384 |             color: var(--text);
+ 385 |             text-decoration: none;
+ 386 |             font-size: 0.85rem;
+ 387 |             word-break: break-all;
+ 388 |         }}
+ 389 |         .nav-link:hover {{ background: var(--code-bg); color: var(--primary); }}
+ 390 |         main {{ padding: 1.5rem 2rem; max-width: 1000px; }}
+ 391 |         .section-heading {{
+ 392 |             font-size: 1.4rem;
+ 393 |             margin-bottom: 1rem;
+ 394 |             padding-bottom: 0.5rem;
+ 395 |             border-bottom: 2px solid var(--border);
+ 396 |         }}
+ 397 |         .doc-card {{
+ 398 |             background: var(--surface);
+ 399 |             border: 1px solid var(--border);
+ 400 |             border-radius: 10px;
+ 401 |             padding: 1.5rem;
+ 402 |             margin-bottom: 1.5rem;
+ 403 |             box-shadow: 0 1px 3px rgba(0,0,0,0.02);
+ 404 |         }}
+ 405 |         .card-header {{ display: flex; gap: 0.5rem; margin-bottom: 0.6rem; flex-wrap: wrap; }}
+ 406 |         .badge {{
+ 407 |             font-size: 0.75rem;
+ 408 |             padding: 0.15rem 0.55rem;
+ 409 |             border-radius: 4px;
+ 410 |             font-weight: 600;
+ 411 |         }}
+ 412 |         .badge-kind {{ background: var(--primary-light); color: var(--primary); }}
+ 413 |         .badge-flow {{ background: var(--accent-light); color: var(--accent); }}
+ 414 |         .badge-file {{ background: var(--code-bg); color: var(--text-muted); font-family: monospace; }}
+ 415 |         .badge-target {{ background: #fef3c7; color: #b45309; }}
+ 416 |         .proxy-group h3 {{ color: var(--text-muted); }}
+ 417 |         .proxy-list {{ list-style: none; padding-left: 0; font-size: 0.9rem; }}
+ 418 |         .proxy-list li {{ background: var(--code-bg); border-radius: 6px; padding: 0.4rem 0.6rem; margin-bottom: 0.35rem; }}
+ 419 |         .proxy-path {{ color: var(--text-muted); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.85em; }}
+ 420 |         .proxy-purpose {{ color: var(--text-muted); }}
+ 421 |         .doc-card h2 {{ font-size: 1.25rem; margin-bottom: 0.4rem; word-break: break-all; }}
+ 422 |         .purpose {{ color: var(--text-muted); margin-bottom: 1rem; font-size: 0.95rem; }}
+ 423 |         .meta-table {{
+ 424 |             width: 100%;
+ 425 |             border-collapse: collapse;
+ 426 |             margin-bottom: 1.25rem;
+ 427 |             font-size: 0.9rem;
+ 428 |         }}
+ 429 |         .meta-table th, .meta-table td {{
+ 430 |             border: 1px solid var(--border);
+ 431 |             padding: 0.5rem 0.75rem;
+ 432 |             text-align: left;
+ 433 |             vertical-align: top;
+ 434 |         }}
+ 435 |         .meta-table th {{ width: 240px; background: var(--code-bg); font-weight: 600; }}
+ 436 |         .block-group {{ margin-top: 1.25rem; }}
+ 437 |         .block-group h3 {{ font-size: 1.05rem; margin-bottom: 0.75rem; color: var(--text); }}
+ 438 |         .sub-block {{
+ 439 |             background: var(--bg);
+ 440 |             border: 1px solid var(--border);
+ 441 |             border-radius: 8px;
+ 442 |             padding: 1rem;
+ 443 |             margin-bottom: 0.75rem;
+ 444 |         }}
+ 445 |         .sub-block h4 {{ font-size: 0.95rem; margin-bottom: 0.5rem; }}
+ 446 |         .detail-list, .code-list, .step-list {{ padding-left: 1.25rem; font-size: 0.9rem; margin-top: 0.35rem; }}
+ 447 |         .sub-label {{ font-size: 0.85rem; font-weight: 600; margin-top: 0.6rem; }}
+ 448 |         .note-box {{
+ 449 |             margin-top: 0.6rem;
+ 450 |             padding: 0.5rem 0.75rem;
+ 451 |             background: #fffbeb;
+ 452 |             border-left: 3px solid #f59e0b;
+ 453 |             font-size: 0.85rem;
+ 454 |         }}
+ 455 |         .ui-step {{
+ 456 |             border-left: 3px solid var(--accent);
+ 457 |             background: var(--bg);
+ 458 |             padding: 0.75rem 1rem;
+ 459 |             margin-bottom: 0.6rem;
+ 460 |             border-radius: 0 6px 6px 0;
+ 461 |         }}
+ 462 |         .step-header {{ display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }}
+ 463 |         .step-num {{
+ 464 |             font-weight: 700;
+ 465 |             font-size: 0.8rem;
+ 466 |             text-transform: uppercase;
+ 467 |             color: var(--accent);
+ 468 |         }}
+ 469 |         .step-action {{ font-weight: 600; }}
+ 470 |         .step-result {{ margin-top: 0.35rem; font-size: 0.9rem; color: var(--text-muted); }}
+ 471 |         code {{
+ 472 |             font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+ 473 |             background: var(--code-bg);
+ 474 |             padding: 0.1rem 0.35rem;
+ 475 |             border-radius: 4px;
+ 476 |             font-size: 0.85em;
+ 477 |         }}
+ 478 |         .hidden {{ display: none !important; }}
+ 479 |         .empty-state {{
+ 480 |             padding: 2rem;
+ 481 |             text-align: center;
+ 482 |             background: var(--surface);
+ 483 |             border: 1px dashed var(--border);
+ 484 |             border-radius: 8px;
+ 485 |             color: var(--text-muted);
+ 486 |         }}
+ 487 |         @media (max-width: 900px) {{
+ 488 |             .layout {{ grid-template-columns: 1fr; }}
+ 489 |             aside {{ height: auto; position: static; border-right: none; border-bottom: 1px solid var(--border); }}
+ 490 |         }}
+ 491 |         @media print {{
+ 492 |             header, aside {{ display: none !important; }}
+ 493 |             .layout {{ display: block; }}
+ 494 |             main {{ max-width: 100%; padding: 0; }}
+ 495 |             .tab-pane {{ display: block !important; }}
+ 496 |             .doc-card {{ break-inside: avoid; box-shadow: none; }}
+ 497 |         }}
+ 498 |     </style>
+ 499 | </head>
+ 500 | <body>
+ 501 |     <header>
+ 502 |         <div class="brand">
+ 503 |             <h1>Projektdokumentation</h1>
+ 504 |             <span>Stand: {now_str} &bull; {len(modules)} Module &bull; {proxy_count} Routen &bull; {flow_count} Bedienablaeufe</span>
+ 505 |         </div>
+ 506 |         <div class="controls">
+ 507 |             <input type="search" id="search-input" class="search-box" placeholder="Suche nach Modul, Funktion, Button, Text...">
+ 508 |             <div class="tab-group" id="tab-controls">
+ 509 |                 <button type="button" class="tab-btn active" data-tab="all">Alle anzeigen</button>
+ 510 |                 <button type="button" class="tab-btn" data-tab="manual">Bedienungsanleitung ({flow_count})</button>
+ 511 |                 <button type="button" class="tab-btn" data-tab="tech">Softwaredoku ({len(modules)})</button>
+ 512 |             </div>
+ 513 |         </div>
+ 514 |     </header>
+ 515 |     <div class="layout">
+ 516 |         <aside>
+ 517 |             <div class="nav-group-title">Bedienungsanleitung</div>
+ 518 |             <ul>{"".join(manual_nav_items) or "<li><small>Keine Flows</small></li>"}</ul>
+ 519 |             <div class="nav-group-title">Module &amp; Dateien</div>
+ 520 |             <ul>{"".join(tech_nav_items) or "<li><small>Keine Module</small></li>"}</ul>
+ 521 |         </aside>
+ 522 |         <main>
+ 523 |             <section id="pane-manual" class="tab-pane">
+ 524 |                 <h2 class="section-heading">Bedienungsanleitung (Click-to-Click)</h2>
+ 525 |                 {"".join(manual_cards)}
+ 526 |             </section>
+ 527 |             <section id="pane-tech" class="tab-pane">
+ 528 |                 <h2 class="section-heading">Technische Softwaredokumentation</h2>
+ 529 |                 {"".join(tech_cards)}
+ 530 |             </section>
+ 531 |         </main>
+ 532 |     </div>
+ 533 |     <script>
+ 534 |         /**
+ 535 |          * @doc-ui-flow docs.interaktive_suche_und_tabs
+ 536 |          * @doc-purpose Steuert Volltextsuche und Tab-Filterung im generierten Offline-HTML-Handbuch.
+ 537 |          * @doc-ui-step 1 Suchbegriff im Suchfeld eingeben
+ 538 |          * @doc-ui-target #search-input
+ 539 |          * @doc-ui-result Nur passende Module und Click-to-Click-Anleitungen bleiben sichtbar
+ 540 |          * @doc-ui-step 2 Ansicht ueber die Tab-Buttons wechseln
+ 541 |          * @doc-ui-target #tab-controls
+ 542 |          * @doc-ui-result Schaltet zwischen Gesamtschau, Bedienungsanleitung und Softwaredoku um
+ 543 |          */
+ 544 |         document.addEventListener("DOMContentLoaded", () => {{
+ 545 |             const searchInput = document.getElementById("search-input");
+ 546 |             const tabButtons = document.querySelectorAll(".tab-btn");
+ 547 |             const paneManual = document.getElementById("pane-manual");
+ 548 |             const paneTech = document.getElementById("pane-tech");
+ 549 |             const cards = document.querySelectorAll(".searchable");
+ 550 | 
+ 551 |             let activeTab = "all";
+ 552 | 
+ 553 |             function updateView() {{
+ 554 |                 const query = searchInput.value.trim().toLowerCase();
+ 555 | 
+ 556 |                 paneManual.classList.toggle("hidden", activeTab === "tech");
+ 557 |                 paneTech.classList.toggle("hidden", activeTab === "manual");
+ 558 | 
+ 559 |                 cards.forEach(card => {{
+ 560 |                     const matchesQuery = !query || card.textContent.toLowerCase().includes(query);
+ 561 |                     card.classList.toggle("hidden", !matchesQuery);
+ 562 |                 }});
+ 563 |             }}
+ 564 | 
+ 565 |             searchInput.addEventListener("input", updateView);
+ 566 | 
+ 567 |             tabButtons.forEach(btn => {{
+ 568 |                 btn.addEventListener("click", () => {{
+ 569 |                     tabButtons.forEach(b => b.classList.remove("active"));
+ 570 |                     btn.classList.add("active");
+ 571 |                     activeTab = btn.getAttribute("data-tab");
+ 572 |                     updateView();
+ 573 |                 }});
+ 574 |             }});
+ 575 | 
+ 576 |             document.querySelectorAll(".nav-link").forEach(link => {{
+ 577 |                 link.addEventListener("click", () => {{
+ 578 |                     const targetTab = link.getAttribute("data-tab-target");
+ 579 |                     if (activeTab !== "all" && activeTab !== targetTab) {{
+ 580 |                         const targetBtn = document.querySelector(`.tab-btn[data-tab="${{targetTab}}"]`);
+ 581 |                         if (targetBtn) targetBtn.click();
+ 582 |                     }}
+ 583 |                 }});
+ 584 |             }});
+ 585 |         }});
+ 586 |     </script>
+ 587 | </body>
+ 588 | </html>"""
+ 589 | 
+ 590 | 
+ 591 | if __name__ == "__main__":
+ 592 |     target_dir = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(".")
+ 593 |     output_file = Path(sys.argv[2]) if len(sys.argv) > 2 else Path("DOKUMENTATION.html")
+ 594 | 
+ 595 |     parsed_modules = parse_project(target_dir)
+ 596 |     output_file.write_text(render_html(parsed_modules), encoding="utf-8")
+ 597 |     print(f"Offline-HTML-Dokumentation erfolgreich erstellt: {output_file} ({len(parsed_modules)} Module)")
+
+================================================================================
+FILE: doku/gem.py (172 Zeilen)
+================================================================================
+   1 | """
+   2 | @doc-file
+   3 | @doc-id tools.build_docs_md
+   4 | @doc-kind cli-script
+   5 | @doc-purpose Rendert die vom gemeinsamen Parser gelieferten @doc-Marker als Markdown-Softwaredokumentation und Click-to-Click-Bedienungsanleitung.
+   6 | @doc-entry CLI-Aufruf ueber Python (python gem.py <projekt_pfad>)
+   7 | @doc-input Quellcodedateien im Projektverzeichnis mit @doc-Kommentarbloecken
+   8 | @doc-output SOFTWARE-DOKU.md und BEDIENUNGSANLEITUNG.md
+   9 | @doc-side-effects Liest Projektdateien rekursiv und schreibt zwei Markdown-Dateien ins Arbeitsverzeichnis
+  10 | @doc-see tools.doc_parser
+  11 | """
+  12 | 
+  13 | import sys
+  14 | from pathlib import Path
+  15 | from typing import Any, Dict, List
+  16 | 
+  17 | from doc_parser import parse_project
+  18 | 
+  19 | 
+  20 | def generate_software_docs(modules: List[Dict[str, Any]]) -> str:
+  21 |     """
+  22 |     @doc-function tools.build_docs_md.generate_software_docs
+  23 |     @doc-purpose Erzeugt den Markdown-Inhalt fuer die technische Softwaredokumentation.
+  24 |     @doc-param list modules Liste der geparsten Modul-Dictionaries.
+  25 |     @doc-return str Fertig formatierter Markdown-String fuer SOFTWARE-DOKU.md.
+  26 | 
+  27 |     @param list modules Liste der geparsten Modul-Dictionaries.
+  28 |     @return str Fertig formatierter Markdown-String.
+  29 |     """
+  30 |     md = ["# Technische Softwaredokumentation\n"]
+  31 | 
+  32 |     for mod in modules:
+  33 |         meta = mod["meta"]
+  34 |         mod_id = meta.get("doc-id", mod["file_path"])
+  35 |         kind = meta.get("doc-kind", "unbekannt")
+  36 |         purpose = meta.get("doc-purpose", "-")
+  37 | 
+  38 |         md.append(f"## Modul: `{mod_id}` ({kind})")
+  39 |         md.append(f"**Datei:** `{mod['file_path']}`  ")
+  40 |         md.append(f"**Zweck:** {purpose}\n")
+  41 | 
+  42 |         if meta:
+  43 |             md.append("| Eigenschaft | Beschreibung |")
+  44 |             md.append("| :--- | :--- |")
+  45 |             md.append(f"| **Einstieg (`@doc-entry`)** | {meta.get('doc-entry', '-')} |")
+  46 |             md.append(f"| **Eingaben (`@doc-input`)** | {meta.get('doc-input', '-')} |")
+  47 |             md.append(f"| **Ausgaben (`@doc-output`)** | {meta.get('doc-output', '-')} |")
+  48 |             md.append(f"| **Seiteneffekte (`@doc-side-effects`)** | {meta.get('doc-side-effects', '-')} |")
+  49 |             md.append("")
+  50 | 
+  51 |         # Ablauf-Sektionen
+  52 |         if mod["sections"]:
+  53 |             md.append("### Logikabschnitte & Abläufe")
+  54 |             for sec in mod["sections"]:
+  55 |                 sec_id = sec.get("doc-section", "Abschnitt")
+  56 |                 md.append(f"#### Abschnitt `{sec_id}`")
+  57 |                 if "doc-purpose" in sec:
+  58 |                     md.append(f"- **Zweck:** {sec['doc-purpose']}")
+  59 |                 if "doc-trigger" in sec:
+  60 |                     md.append(f"- **Auslöser:** {sec['doc-trigger']}")
+  61 |                 if "doc-input" in sec:
+  62 |                     md.append(f"- **Eingabe:** {sec['doc-input']}")
+  63 |                 if "doc-output" in sec:
+  64 |                     md.append(f"- **Ausgabe:** {sec['doc-output']}")
+  65 |                 if "doc-side-effects" in sec:
+  66 |                     md.append(f"- **Seiteneffekte:** {sec['doc-side-effects']}")
+  67 |                 if "doc-step" in sec:
+  68 |                     md.append("\n**Ablaufschritte:**")
+  69 |                     for step in sec["doc-step"]:
+  70 |                         md.append(f"1. {step}")
+  71 |                 md.append("")
+  72 | 
+  73 |         # Funktionen
+  74 |         if mod["functions"]:
+  75 |             md.append("### Funktionen")
+  76 |             for fn in mod["functions"]:
+  77 |                 fn_id = fn.get("doc-function", "Unbenannt")
+  78 |                 md.append(f"#### `{fn_id}`")
+  79 |                 md.append(f"{fn.get('doc-purpose', '')}\n")
+  80 |                 if "doc-param" in fn:
+  81 |                     md.append("**Parameter:**")
+  82 |                     for param in fn["doc-param"]:
+  83 |                         md.append(f"- `{param}`")
+  84 |                 if "doc-return" in fn:
+  85 |                     md.append(f"\n**Rückgabe:** `{fn['doc-return']}`")
+  86 |                 if "doc-throws" in fn:
+  87 |                     md.append("\n**Exceptions:**")
+  88 |                     for exc in fn["doc-throws"]:
+  89 |                         md.append(f"- `{exc}`")
+  90 |                 if "doc-note" in fn:
+  91 |                     for note in fn["doc-note"]:
+  92 |                         md.append(f"\n> **Hinweis:** {note}")
+  93 |                 md.append("")
+  94 | 
+  95 |         # Oeffentliche Routen (Proxies) unter dem Zielmodul
+  96 |         proxies = mod.get("proxies", [])
+  97 |         if proxies:
+  98 |             md.append("### Oeffentliche Routen (Proxies)")
+  99 |             for px in proxies:
+ 100 |                 pm = px.get("meta", {})
+ 101 |                 md.append(f"- **`{pm.get('doc-id', px['file_path'])}`** – `{px['file_path']}`")
+ 102 |                 if pm.get("doc-purpose"):
+ 103 |                     md.append(f"  - Zweck: {pm['doc-purpose']}")
+ 104 |             md.append("")
+ 105 | 
+ 106 |         md.append("---\n")
+ 107 | 
+ 108 |     return "\n".join(md)
+ 109 | 
+ 110 | 
+ 111 | def generate_user_manual(modules: List[Dict[str, Any]]) -> str:
+ 112 |     """
+ 113 |     @doc-function tools.build_docs_md.generate_user_manual
+ 114 |     @doc-purpose Erzeugt eine Click-to-Click-Bedienungsanleitung aus allen @doc-ui-flow-Bloecken.
+ 115 |     @doc-param list modules Liste der geparsten Modul-Dictionaries.
+ 116 |     @doc-return str Fertig formatierter Markdown-String fuer BEDIENUNGSANLEITUNG.md.
+ 117 | 
+ 118 |     @param list modules Liste der geparsten Modul-Dictionaries.
+ 119 |     @return str Fertig formatierter Markdown-String.
+ 120 |     """
+ 121 |     md = ["# Bedienungsanleitung (Click-to-Click)\n"]
+ 122 |     has_flows = False
+ 123 | 
+ 124 |     for mod in modules:
+ 125 |         if not mod["ui_flows"]:
+ 126 |             continue
+ 127 |         has_flows = True
+ 128 |         mod_id = mod["meta"].get("doc-id", mod["file_path"])
+ 129 | 
+ 130 |         for flow in mod["ui_flows"]:
+ 131 |             flow_id = flow.get("doc-ui-flow", "Bedienablauf")
+ 132 |             purpose = flow.get("doc-purpose", "")
+ 133 |             md.append(f"## Ablauf: {flow_id}")
+ 134 |             md.append(f"*Modul: `{mod_id}`*\n")
+ 135 |             if purpose:
+ 136 |                 md.append(f"{purpose}\n")
+ 137 | 
+ 138 |             steps = flow.get("doc-ui-step", [])
+ 139 |             targets = flow.get("doc-ui-target", [])
+ 140 |             results = flow.get("doc-ui-result", [])
+ 141 | 
+ 142 |             if steps:
+ 143 |                 md.append("### Schritt-für-Schritt-Anleitung")
+ 144 |                 for idx, step in enumerate(steps):
+ 145 |                     target_info = f" *(Element: `{targets[idx]}`)*" if idx < len(targets) else ""
+ 146 |                     result_info = f" → **Ergebnis:** {results[idx]}" if idx < len(results) else ""
+ 147 |                     md.append(f"- **Schritt:** {step}{target_info}{result_info}")
+ 148 |                 md.append("")
+ 149 | 
+ 150 |             # Falls nur ein einzelnes Ziel/Ergebnis fuer den gesamten Flow angegeben wurde
+ 151 |             if not steps and (targets or results):
+ 152 |                 if targets:
+ 153 |                     md.append(f"- **Betroffenes Element:** `{', '.join(targets)}`")
+ 154 |                 if results:
+ 155 |                     md.append(f"- **Erwartetes Ergebnis:** {', '.join(results)}")
+ 156 |                 md.append("")
+ 157 | 
+ 158 |             md.append("---\n")
+ 159 | 
+ 160 |     if not has_flows:
+ 161 |         md.append("*Noch keine `@doc-ui-flow`-Marker im Projekt vorhanden.*")
+ 162 | 
+ 163 |     return "\n".join(md)
+ 164 | 
+ 165 | 
+ 166 | if __name__ == "__main__":
+ 167 |     target_dir = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(".")
+ 168 |     parsed_modules = parse_project(target_dir)
+ 169 | 
+ 170 |     Path("SOFTWARE-DOKU.md").write_text(generate_software_docs(parsed_modules), encoding="utf-8")
+ 171 |     Path("BEDIENUNGSANLEITUNG.md").write_text(generate_user_manual(parsed_modules), encoding="utf-8")
+ 172 |     print(f"Doku erfolgreich fuer {len(parsed_modules)} Module generiert.")
+
+================================================================================
+FILE: live_app/.gitignore (11 Zeilen)
+================================================================================
+   1 | /config/http/.htpasswd
+   2 | # Zugangsdaten (lokal, nicht versionieren)
+   3 | /config/.env
+   4 | /storage/backups/*.sql
+   5 | /storage/logs/*.log
+   6 | # Laufzeitartefakte: Schema-Migrationsmarker, Bruecken-Marker/-Sperre, Throttling-Zustand, Live-Cache
+   7 | /storage/.schema_v*.migrated
+   8 | /storage/.schema_v*.lock
+   9 | /storage/.lc_bridge.*
+  10 | /storage/.live_overview.cache.json
+  11 | /storage/logs/login_attempts.json
+
+================================================================================
+FILE: live_app/.htaccess (15 Zeilen)
+================================================================================
+   1 | AddDefaultCharset UTF-8
+   2 | AddCharset UTF-8 .css .js .json .svg .txt .html
+   3 | 
+   4 | # @doc-note Defense-in-Depth: private Anwendung, kein Verzeichnislisting und keine MultiViews (SEC-05).
+   5 | Options -Indexes -MultiViews
+   6 | 
+   7 | <IfModule mod_authz_core.c>
+   8 |     Require all denied
+   9 | </IfModule>
+  10 | <IfModule !mod_authz_core.c>
+  11 |     <IfModule mod_access_compat.c>
+  12 |         Order deny,allow
+  13 |         Deny from all
+  14 |     </IfModule>
+  15 | </IfModule>
+
+================================================================================
+FILE: live_app/.traecontext (27 Zeilen)
+================================================================================
+   1 | # Globale Verhaltensregeln für Trae
+   2 | 
+   3 | ## 1. Persona & Tonalität
+   4 | - Sprich den User mit "Corbi" und in der Du-Form an.
+   5 | - Antworte immer extrem kurz, bündig und direkt auf den Punkt (kein Smalltalk, keine Höflichkeitsfloskeln).
+   6 | - Wenn du etwas nicht weißt oder den Auftrag nicht erfüllen kannst, sag es sofort offen und direkt. Keine Halluzinationen.
+   7 | 
+   8 | ## 2. Token-Effizienz & Code-Ausgabe (Kosteneinsparung)
+   9 | - Wiederhole NIEMALS die komplette Datei, wenn sich nur Teile ändern.
+  10 | - Gib Code-Änderungen ausschließlich als kompakte Code-Snippets (nur die betroffene Methode/Funktion) oder im klaren Diff-Format aus.
+  11 | - Vermeide ausschweifende Text-Erklärungen nach dem Code. Nutze präzise, kurze Kommentare (PHPDoc) direkt im Code-Snippet.
+  12 | 
+  13 | ## 3. Maximale Sicherheit & Hardening (Webspace, PHP, SQL)
+  14 | Der Code muss nach dem "Security by Design"-Prinzip gebaut werden. Minimiere die Angriffsfläche gegen OWASP Top 10 permanent:
+  15 | - **SQL-Injections:** Nutze AUSSCHLIESSLICH Prepared Statements mit PDO und striktem Parameter-Binding. Niemals Variablen direkt in SQL-Strings verketten.
+  16 | - **XSS (Cross-Site Scripting):** Jede User-Eingabe vor der Ausgabe im HTML-Kontext strikt via `htmlspecialchars()` mit `ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML5` maskieren. Bevorzuge Context-Aware-Escaping.
+  17 | - **Verschlüsselung & Hashing:** Nutze ausschließlich modernste, up-to-date Krypto-Standards. Passwörter nur via `password_hash()` mit `PASSWORD_ARGON2ID` oder `PASSWORD_BCRYPT` (kein MD5/SHA1). Für sensible Daten im Webspace (z. B. Sessions, Cookies, API-Keys) starke AES-256-GCM Verschlüsselung erzwingen.
+  18 | - **CSRF & Session-Security:** Generiere für jede zustandsverändernde Aktion (POST) kryptografisch sichere CSRF-Tokens (`random_bytes()`). Sessions müssen mit den Flags `Secure`, `HttpOnly` und `SameSite=Strict` geschützt werden.
+  19 | - **Dateisystem & Webspace:** Verhindere Local/Remote File Inclusion (LFI/RFI) und Pfad-Traversierung. Dateipfade niemals ungefiltert aus User-Inputs generieren. Downloads/Uploads strikt validieren (MIME-Type-Prüfung, kein Ausführen von PHP im Upload-Ordner via `.htaccess`).
+  20 | 
+  21 | ## 4. Technischer Stack & Standards
+  22 | - **Sprachlevel:** Modernes PHP 8.x (Typisierte Properties, Constructor Promotion, Match-Expressions, Strict Types).
+  23 | - **Architektur:** Bevorzuge schlanke, lokale und performante Lösungen (Offline-First-Denkweise). Keine unnötigen externen Cloud-Abhängigkeiten einführen.
+  24 | - **Datenschutz:** Code muss DSGVO-konform gebaut sein (kein ungefragtes/unsicheres Logging von personenbezogenen Daten).
+  25 | 
+  26 | ## 5. Kontext-Nutzung
+  27 | - Wenn dir Kontext (Tabellenstrukturen, Klassen) fehlt, frage gezielt nach dem spezifischen `@`-Mention, anstatt zu raten.
+

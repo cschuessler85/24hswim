@@ -1,0 +1,110 @@
+CHECK DECK - AUDIT EXPORT INDEX
+Erstellt am: 2026-11-25 18:38:06
+Pakete gesamt: 12 (max. 137 KB pro Datei)
+
+## EXPORTIERTE DATEIEN (88)
+.gitignore                                              |   103 Zeilen | export_01.txt
+.trae/rules/project_rules.md                            |    81 Zeilen | export_01.txt
+AUDIT-TODO-PLAN.md                                      |   221 Zeilen | export_01.txt
+doku/build.py                                           |    46 Zeilen | export_01.txt
+doku/CHECK_DECK_ERSTINBETRIEBNAHME.md                   |   278 Zeilen | export_01.txt
+doku/doc_parser.py                                      |   194 Zeilen | export_01.txt
+doku/docs.py                                            |   597 Zeilen | export_01.txt
+doku/gem.py                                             |   172 Zeilen | export_01.txt
+live_app/.gitignore                                     |    11 Zeilen | export_01.txt
+live_app/.htaccess                                      |    15 Zeilen | export_01.txt
+live_app/.traecontext                                   |    27 Zeilen | export_01.txt
+live_app/admin.php                                      |  1920 Zeilen | export_02.txt
+live_app/backup.php                                     |    92 Zeilen | export_02.txt
+live_app/bridge.php                                     |   269 Zeilen | export_03.txt
+live_app/composer.json                                  |    16 Zeilen | export_03.txt
+live_app/config/.env.example                            |    53 Zeilen | export_03.txt
+live_app/config/event.php                               |    63 Zeilen | export_03.txt
+live_app/dashboard/dashboard.php                        |   382 Zeilen | export_03.txt
+live_app/dashboard/event_live.php                       |   143 Zeilen | export_03.txt
+live_app/dashboard/eventlifkiosk.php                    |    14 Zeilen | export_03.txt
+live_app/dashboard/json_live.php                        |   190 Zeilen | export_03.txt
+live_app/DEPLOY-TEST-PLAN.md                            |   237 Zeilen | export_03.txt
+live_app/diagnose.php                                   |   106 Zeilen | export_03.txt
+live_app/export.php                                     |  1104 Zeilen | export_03.txt
+live_app/impressum.php                                  |   106 Zeilen | export_04.txt
+live_app/includes/admin_audit_endpoints.php             |   247 Zeilen | export_04.txt
+live_app/includes/admin_cashier_endpoints.php           |   230 Zeilen | export_04.txt
+live_app/includes/admin_participant_endpoints.php       |   261 Zeilen | export_04.txt
+live_app/includes/admin_team_endpoints.php              |   247 Zeilen | export_04.txt
+live_app/includes/admin_webauthn_endpoints.php          |   262 Zeilen | export_04.txt
+live_app/includes/auth.php                              |   993 Zeilen | export_04.txt
+live_app/includes/db_connect.php                        |   433 Zeilen | export_04.txt
+live_app/includes/functions.php                         |   224 Zeilen | export_05.txt
+live_app/includes/lc_bridge.php                         |   757 Zeilen | export_05.txt
+live_app/includes/live_analytics.php                    |  1071 Zeilen | export_05.txt
+live_app/includes/registration.php                      |   647 Zeilen | export_05.txt
+live_app/includes/security_bootstrap.php                |   423 Zeilen | export_06.txt
+live_app/includes/webauthn.php                          |   359 Zeilen | export_06.txt
+live_app/index.php                                      |   370 Zeilen | export_06.txt
+live_app/numbers.php                                    |   445 Zeilen | export_06.txt
+live_app/REMAINING-ROADMAP.md                           |    96 Zeilen | export_06.txt
+live_app/scripts/backup.php                             |    14 Zeilen | export_06.txt
+live_app/scripts/create_admin.php                       |    90 Zeilen | export_06.txt
+live_app/scripts/diagnose.php                           |    14 Zeilen | export_06.txt
+live_app/scripts/lc_bridge.php                          |    48 Zeilen | export_06.txt
+live_app/scripts/merge_schwimmerdaten.py                |   613 Zeilen | export_06.txt
+live_app/scripts/migrate.php                            |  1010 Zeilen | export_07.txt
+live_app/scripts/privacy_cleanup.php                    |   132 Zeilen | export_07.txt
+live_app/seed_test_data.php                             |   769 Zeilen | export_07.txt
+live_app/SERVER-SETUP.md                                |    71 Zeilen | export_07.txt
+live_app/setup.sql                                      |   175 Zeilen | export_07.txt
+live_app/timeframes.php                                 |   572 Zeilen | export_08.txt
+live_web/.htaccess                                      |    66 Zeilen | export_08.txt
+live_web/_bootstrap.php                                 |    78 Zeilen | export_08.txt
+live_web/admin.php                                      |    16 Zeilen | export_08.txt
+live_web/assets/admin.css                               |  1632 Zeilen | export_08.txt
+live_web/assets/admin.js                                |  1669 Zeilen | export_09.txt
+live_web/assets/admin-sidebar-init.js                   |    21 Zeilen | export_09.txt
+live_web/assets/app.js                                  |  2515 Zeilen | export_10.txt
+live_web/assets/bridge.css                              |   128 Zeilen | export_10.txt
+live_web/assets/bug-report.css                          |    43 Zeilen | export_10.txt
+live_web/assets/dashboard.css                           |   290 Zeilen | export_10.txt
+live_web/assets/dashboard.js                            |   130 Zeilen | export_10.txt
+live_web/assets/event_live.css                          |   691 Zeilen | export_11.txt
+live_web/assets/event_live.js                           |   919 Zeilen | export_11.txt
+live_web/assets/export.css                              |   306 Zeilen | export_11.txt
+live_web/assets/export.js                               |   182 Zeilen | export_11.txt
+live_web/assets/json_live.css                           |   612 Zeilen | export_11.txt
+live_web/assets/json_live.js                            |   377 Zeilen | export_11.txt
+live_web/assets/numbers.css                             |   319 Zeilen | export_11.txt
+live_web/assets/numbers.js                              |   312 Zeilen | export_11.txt
+live_web/assets/registration_qr.js                      |    45 Zeilen | export_11.txt
+live_web/assets/style.css                               |  2426 Zeilen | export_12.txt
+live_web/assets/theme-init.js                           |    65 Zeilen | export_12.txt
+live_web/assets/theme-toggle.js                         |    61 Zeilen | export_12.txt
+live_web/assets/timeframes.css                          |   457 Zeilen | export_12.txt
+live_web/assets/timeframes.js                           |   224 Zeilen | export_12.txt
+live_web/bridge.php                                     |    16 Zeilen | export_12.txt
+live_web/dashboard/.htaccess                            |    14 Zeilen | export_12.txt
+live_web/dashboard/dashboard.php                        |    16 Zeilen | export_12.txt
+live_web/dashboard/eventlifkiosk.php                    |    16 Zeilen | export_12.txt
+live_web/dashboard/json_live.php                        |    16 Zeilen | export_12.txt
+live_web/eventlifkiosk.php                              |    18 Zeilen | export_12.txt
+live_web/export.php                                     |    16 Zeilen | export_12.txt
+live_web/impressum.php                                  |    16 Zeilen | export_12.txt
+live_web/index.php                                      |    16 Zeilen | export_12.txt
+live_web/numbers.php                                    |    16 Zeilen | export_12.txt
+live_web/timeframes.php                                 |    16 Zeilen | export_12.txt
+
+## MINIFIED / THIRD-PARTY ASSETS (2)
+live_web/static/html5-qrcode.min.js  (375364 Bytes) | Kopf: var __Html5QrcodeLibrary__;(()=>{var t={449:function(t,e,r){!function(t){"use strict";function e(t){return null==t}var n=Object.setPrototypeOf||{__proto__:[]}instanceof Array&&func
+live_web/static/qrcode.min.js  (19927 Bytes) | Kopf: var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this.parsedData=[];for(var b=[],d=0,e=this.data.length;e>d;d++){var f=this.data.charCodeAt(d);f>65536?(b
+
+## UEBERSPRUNGENE DATEIEN (11)
+doku/BEDIENUNGSANLEITUNG.md  [Grund: Generierte Doku]
+doku/DOKUMENTATION.html  [Grund: Generierte Doku]
+doku/funktionsdiagramm.html  [Grund: Generierte Doku]
+doku/SOFTWARE-DOKU.md  [Grund: Generierte Doku]
+live_app/composer.lock  [Grund: Binär/Sonstiges, 17694 Bytes]
+live_app/config/.env  [Grund: Sensibel/Log/Backup]
+live_app/config/http/.htpasswd  [Grund: Sensibel/Log/Backup]
+live_web/assets/check_deck_logo.jpg  [Grund: Binär/Sonstiges, 110623 Bytes]
+live_web/assets/check_deck_logo.webp  [Grund: Binär/Sonstiges, 58472 Bytes]
+live_web/assets/check_deck_logo_dark.webp  [Grund: Binär/Sonstiges, 100380 Bytes]
+live_web/assets/logo.png  [Grund: Binär/Sonstiges, 23592 Bytes]
