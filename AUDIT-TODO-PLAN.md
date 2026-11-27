@@ -64,7 +64,7 @@ Lebendes Arbeitsdokument. Speist sich aus den Trae-Audit-Durchgängen.
 
 **SEC-03 — WebAuthn härten** ✅ erledigt
 - [x] Schema: `sign_count INT UNSIGNED NOT NULL DEFAULT 0` in `setup.sql` + `scripts/migrate.php` (CREATE + idempotente `ALTER`-Nachrüstung in `app_migration_ensure_columns`). Bestandsinstallationen einmalig: `php scripts/migrate.php --force`.
-- [x] `.env.example` **und** `.env`: `APP_ORIGIN=https://dlrg.corbinianschuessler.de` + `WEBAUTHN_RP_ID=dlrg.corbinianschuessler.de` (D-01).
+- [x] `.env.example`: enthält nur noch Platzhalter (`CHANGE_ME_CHECKDECK_DOMAIN`); die echte Domain (`APP_ORIGIN`/`WEBAUTHN_RP_ID`/`BUG_REPORT_EMAIL`) trägt `deploy/vps/prepare-config.sh` bzw. die `.env` ein (D-01).
 - [x] `functions.php`: `webauthn_rp_id()` konfigurationsbasiert; `webauthn_expected_origin()` neu; `webauthn_cbor_decode()` mit Bounds-/Größen-/Tiefenlimit; Origin-`hash_equals`, Längen-Checks (`>= 37`, `>= 55 + credIdLen`, `credIdLen 1…1023`), signCount-Prüfung + Write-back.
 - [x] `admin.php`: Challenge an `user_id` + TTL 120 s gebunden; signCount-Auslese und -Fortschreibung bei Login, `sign_count` beim Insert.
 

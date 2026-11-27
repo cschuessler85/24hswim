@@ -23,7 +23,7 @@
 
 ## Webserver
 
-- Bei Strato zeigt die Subdomain `testing.corbinianschuessler.de` auf `/home/www/testing`
+- Bei Strato zeigt die Subdomain `<test-domain>` auf `/home/www/testing`
 - Die private Anwendung liegt in `/home/www/testing_app`
 - `AuthUserFile` ist aktuell auf `/home/www/testing_app/config/http/.htpasswd` vorbereitet
 

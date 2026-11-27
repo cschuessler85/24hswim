@@ -156,7 +156,7 @@ php scripts/privacy_cleanup.php report
 
 ## Sicherheitschecks
 
-Diese URLs dürfen auf `testing.corbinianschuessler.de` nicht erreichbar sein:
+Diese URLs dürfen auf der Test-Domain nicht erreichbar sein:
 
 - `/config/.env`
 - `/.env`
@@ -164,7 +164,7 @@ Diese URLs dürfen auf `testing.corbinianschuessler.de` nicht erreichbar sein:
 - `/diagnose.php`
 - `/scripts/create_admin.php`
 
-## LaneCounter-Subdomain (`lanecounter.stups.eu`)
+## LaneCounter-Subdomain (`<lanecounter-domain>`)
 
 Der LaneCounter läuft als PHP/MySQL-Variante auf derselben Strato-Datenbank wie CheckDeck.
 
@@ -189,7 +189,7 @@ Der LaneCounter läuft als PHP/MySQL-Variante auf derselben Strato-Datenbank wie
 ### Einrichtung
 
 1. Ganzes Verzeichnis `lane_counter/24h-Schwimmen-main/` nach `/home/www/lanecounter` übertragen (nicht nur `php/`).
-2. In der Strato-Verwaltung die Subdomain `lanecounter.stups.eu` auf den Ordner `/home/www/lanecounter/php` zeigen lassen (DocumentRoot = `php/`, **nicht** der Projektstamm).
+2. In der Strato-Verwaltung die Subdomain `<lanecounter-domain>` auf den Ordner `/home/www/lanecounter/php` zeigen lassen (DocumentRoot = `php/`, **nicht** der Projektstamm).
 3. PHP-Version 8.1+ mit `pdo_mysql` aktivieren, SSL für die Subdomain einschalten.
 4. In `config.json` die **gemeinsame** Datenbank eintragen (dieselben Werte wie auf CheckDeck):
    `db_host=<STRATO_DB_HOST>`, `db_name=<STRATO_DB_NAME>`, `db_user=CHANGE_ME_DB_USER`, `db_pass=<STRATO_DB_PASS>`.
@@ -210,7 +210,7 @@ Danach:
 1. `storage/` in `/home/www/testing_app` muss beschreibbar sein (Marker-/Sperrdatei der Brücke).
 2. Schema prüfen: Die Bindungstabelle `lc_bindung` (inkl. Spalte `letzte_action_id`), die Spalte `teilnehmer.geschwommene_bahnen` (Bahnen-Übertrag), die Tabelle `bahn_ereignisse` (Spiegel der Bahn-Ereignisse) sowie die Beispiel-Zeitfenster in `lane_timeframes` werden durch die Migration automatisch angelegt. Auf Bestandsinstallationen einmalig erzwingen: `cd /home/www/testing_app && php scripts/migrate.php --force` (Markerstand `storage/.schema_v5.migrated`).
 3. Prüfen: `cd /home/www/testing_app && php scripts/diagnose.php` → Zeile `[OK] LC-Bruecke` und `[OK] Verwaiste Schwimmer-Zeilen`.
-4. Testübernahme: Teilnehmer in CheckDeck als bezahlt markieren **und** Startnummer zuweisen → danach in `lanecounter.stups.eu/v2` sichtbar.
+4. Testübernahme: Teilnehmer in CheckDeck als bezahlt markieren **und** Startnummer zuweisen → danach in `<lanecounter-domain>/v2` sichtbar.
 5. Nummernwechsel testen: Startnummer freigeben und dieselbe Nummer einem anderen Teilnehmer zuweisen → die Bahnen in der Zeitnahme müssen auf 0 stehen.
 6. Bahnen-Übertrag testen: Einem Teilnehmer eine Nummer zuweisen, im LaneCounter einige Bahnen zählen lassen, dann die Nummer freigeben → `teilnehmer.geschwommene_bahnen` des Teilnehmers muss sofort den gezählten Stand enthalten (`SELECT id, geschwommene_bahnen FROM teilnehmer WHERE id = …`). Weist man demselben Teilnehmer anschließend eine neue Nummer zu, muss die neue `schwimmer`-Zeile mit diesem Stand starten (z. B. 21 Bahnen).
 7. Bahn-Ereignisse je Zeitfenster testen: Einem Teilnehmer eine Nummer zuweisen, im LaneCounter einige Bahnen zählen lassen, dann die Brücke laufen lassen (`php scripts/lc_bridge.php`) → `bahn_ereignisse` enthält je Bahn eine Zeile mit lokalem `zeitstempel` und `quelle_action_id`; die Nummer erneut zählen und abermals laufen lassen → keine Doppelzeilen (Eindeutigkeit von `quelle_action_id`). Im Admin-Dialog des Teilnehmers muss die Tabelle „Bahnen je Zeitfenster“ die Bahnen dem passenden `lane_timeframes`-Fenster zuordnen (vorher in `timeframes.php` auf das echte Veranstaltungsdatum setzen, da das Beispiel-Fenster nur die Uhrzeiten abbildet).
@@ -218,7 +218,7 @@ Danach:
 
 ### Sicherheitschecks LaneCounter
 
-Auf `lanecounter.stups.eu` dürfen nicht erreichbar sein:
+Auf `<lanecounter-domain>` dürfen nicht erreichbar sein:
 
 - `/config.json`
 - `/.git/config`
@@ -233,4 +233,4 @@ Ein Deployment gilt als sauber, wenn:
 3. Registrierung, Admin, Startnummern, Zeitfenster, Export und Dashboard funktionieren,
 4. keine sensiblen Dateien aus `/home/www/testing_app` per HTTP erreichbar sind,
 5. CLI-Skripte per SSH in `/home/www/testing_app` sauber laufen,
-6. `lanecounter.stups.eu` nur aus `/home/www/lanecounter/php` ausliefert und `/config.json` mit 403 antwortet.
+6. `<lanecounter-domain>` nur aus `/home/www/lanecounter/php` ausliefert und `/config.json` mit 403 antwortet.
