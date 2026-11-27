@@ -55,9 +55,6 @@ live_app/storage/logs/login_attempts.json
 *.sql
 !setup.sql
 
-# --- Lane Counter ---
-lane_counter/
-
 # --- Temporäre Uploads ---
 tmp_uploads/
 live_app/tmp_uploads/
@@ -106,5 +103,6 @@ _audit_export/
 live_app/vendor/
 
 # --- Externe Projekte (nicht im Repo) ---
-lane_counter/
 node_modules
+# LaneCounter (separates Projekt, eigener Webroot; nicht Teil dieses Repos)
+lane_counter/
