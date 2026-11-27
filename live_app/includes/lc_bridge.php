@@ -205,13 +205,16 @@ function lc_bridge_local_datetime(string $raw): ?string
  * @doc-param PDO $readPdo Verbindung mit den LaneCounter-Zugangsdaten (liest actions, schreibt lc_bindung).
  * @doc-param PDO $writePdo CheckDeck-Verbindung (schreibt bahn_ereignisse).
  * @doc-param array<int,array{teilnehmer_id:int,watermark:int}> $bindings Gebundene Nummern samt Wasserzeichen.
- * @doc-param int $actionCeiling Hoechste bereits vorhandene Action-ID; wird als neues Wasserzeichen gesetzt.
+ * @doc-param int $actionCeiling Hoechste bereits vorhandene Action-ID; begrenzt den Lesebereich der actions.
  * @doc-return int Anzahl neu gespiegelter Ereignisse.
  * @doc-note Es werden nur ADD-Aktionen mit id groesser als das jeweilige Wasserzeichen uebernommen. Die
  *           Eindeutigkeit von quelle_action_id verhindert Doppelaufnahmen, daher wird ein bereits gespiegeltes
  *           Ereignis nie einem neuen Inhaber zugeordnet.
- * @doc-note Nach dem Spiegeln wird das Wasserzeichen jeder gebundenen Nummer auf die Obergrenze gezogen,
- *           damit der naechste Lauf nur den neuen Zuwachs liest.
+ * @doc-note Nach dem Spiegeln wird das Wasserzeichen jeder gebundenen Nummer nur bis zur hoechsten
+ *           tatsaechlich erfolgreich gespiegelten Action-ID fortgeschrieben. Schlaegt ein Ereignis fehl
+ *           (oder hat es einen unlesbaren Zeitstempel), bleibt das Wasserzeichen dieser Nummer stehen, damit
+ *           der naechste Lauf das fehlgeschlagene Ereignis erneut verarbeitet und nichts verschluckt. Ohne
+ *           Fehler wird weiterhin die Obergrenze gesetzt, damit nur der neue Zuwachs gelesen wird.
  *
  * @param PDO $readPdo Verbindung mit den LaneCounter-Zugangsdaten.
  * @param PDO $writePdo CheckDeck-Verbindung.
@@ -258,23 +261,29 @@ function lc_bridge_mirror_events(PDO $readPdo, PDO $writePdo, array $bindings, i
     $inserted = 0;
     foreach ($bindings as $nummer => $binding) {
         $watermark = (int)$binding['watermark'];
+        // @doc-note Wasserzeichen nur bis zur hoechsten erfolgreich gespiegelten Action-ID vorruecken.
+        //           Bei Fehler oder unlesbarem Zeitstempel wird fuer diese Nummer abgebrochen, damit der
+        //           naechste Lauf das Ereignis erneut (idempotent ueber quelle_action_id) verarbeitet.
+        $newWatermark = $watermark;
         foreach ($byNumber[$nummer] ?? [] as $event) {
             if ($event['id'] <= $watermark) {
                 continue;
             }
             $zeit = lc_bridge_local_datetime($event['zeitstempel']);
             if ($zeit === null) {
-                error_log('lc_bridge: Bahn-Ereignis ' . $event['id'] . ' hat einen unlesbaren Zeitstempel und wird uebersprungen.');
-                continue;
+                error_log('lc_bridge: Bahn-Ereignis ' . $event['id'] . ' hat einen unlesbaren Zeitstempel; Wasserzeichen fuer Nummer ' . $nummer . ' bleibt bei ' . $newWatermark . '.');
+                break;
             }
             try {
                 $insEvent->execute([(int)$binding['teilnehmer_id'], $nummer, $zeit, $event['bahnen'], $event['id']]);
                 $inserted++;
+                $newWatermark = $event['id'];
             } catch (Throwable $e) {
-                error_log('lc_bridge: Bahn-Ereignis ' . $event['id'] . ' konnte nicht gespiegelt werden: ' . $e->getMessage());
+                error_log('lc_bridge: Bahn-Ereignis ' . $event['id'] . ' konnte nicht gespiegelt werden; Wasserzeichen fuer Nummer ' . $nummer . ' bleibt bei ' . $newWatermark . '. ' . $e->getMessage());
+                break;
             }
         }
-        $updWatermark->execute([$actionCeiling, $nummer]);
+        $updWatermark->execute([$newWatermark, $nummer]);
     }
 
     return $inserted;
@@ -403,7 +412,9 @@ function lc_bridge_sync(PDO $pdo, ?PDO $writebackPdo = null): array
 
     // @doc-note Der Insert ist idempotent (ON DUPLICATE KEY UPDATE), damit ein paralleler Zaehler-Eintrag die
     //           Zeile nicht mit einem Duplikatfehler abbrechen laesst; die Live-Felder bleiben dabei unberuehrt.
-    $insRow   = $pdo->prepare('INSERT INTO schwimmer (nummer, vorname, nachname, istKind, gruppe, bahnanzahl, strecke, auf_bahn, aktiv) VALUES (?, ?, ?, ?, ?, ?, 0, 0, 0) ON DUPLICATE KEY UPDATE vorname = VALUES(vorname), nachname = VALUES(nachname), istKind = VALUES(istKind), gruppe = VALUES(gruppe)');
+    //           erstellt_von_client_id wird explizit NULL uebergeben, damit die Bridge-Zeile nie auf einen
+    //           (ggf. nicht existierenden) LaneCounter-Client verweist und der Fremdschluessel nicht bricht.
+    $insRow   = $pdo->prepare('INSERT INTO schwimmer (nummer, vorname, nachname, istKind, gruppe, bahnanzahl, strecke, auf_bahn, aktiv, erstellt_von_client_id) VALUES (?, ?, ?, ?, ?, ?, 0, 0, 0, NULL) ON DUPLICATE KEY UPDATE vorname = VALUES(vorname), nachname = VALUES(nachname), istKind = VALUES(istKind), gruppe = VALUES(gruppe)');
     $updRow   = $pdo->prepare('UPDATE schwimmer SET vorname = ?, nachname = ?, istKind = ?, gruppe = ? WHERE nummer = ?');
     $adoptRow = $pdo->prepare('UPDATE schwimmer SET vorname = ?, nachname = ?, istKind = ?, gruppe = ?, bahnanzahl = ? WHERE nummer = ?');
     $resetRow = $pdo->prepare('UPDATE schwimmer SET vorname = ?, nachname = ?, istKind = ?, gruppe = ?, bahnanzahl = ?, strecke = 0, auf_bahn = 0, aktiv = 0 WHERE nummer = ?');
