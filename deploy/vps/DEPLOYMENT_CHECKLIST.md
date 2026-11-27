@@ -268,7 +268,9 @@ sudo chmod 0700 /var/www/checkdeck/live_app/storage/sessions
 sudo cp /root/deploy/vps/cron-checkdeck /etc/cron.d/checkdeck
 # Passwörter für Backup/DSGVO in der Datei eintragen (CHANGE_ME_BACKUP, CHANGE_ME_MIGRATOR):
 sudo nano /etc/cron.d/checkdeck
-sudo chmod 0644 /etc/cron.d/checkdeck
+# Datei enthält Klartext-Passwörter -> nur für root lesbar halten:
+sudo chown root:root /etc/cron.d/checkdeck
+sudo chmod 0600 /etc/cron.d/checkdeck
 sudo systemctl restart cron
 ```
 

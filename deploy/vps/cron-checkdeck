@@ -2,7 +2,8 @@
 # Ablage: /etc/cron.d/checkdeck
 #
 # Nach dem Ablegen:
-#   sudo chmod 0644 /etc/cron.d/checkdeck
+#   sudo chown root:root /etc/cron.d/checkdeck
+#   sudo chmod 0600 /etc/cron.d/checkdeck
 #   sudo systemctl restart cron
 #
 # Die Aufgaben laufen als www-data (Webbenutzer). Die Zugangsdaten liest jedes
@@ -10,8 +11,10 @@
 # bei der DSGVO-Bereinigung werden abweichende DB-Benutzer inline vorangestellt
 # (der .env-Loader ueberschreibt bereits gesetzte Umgebungsvariablen bewusst nicht).
 #
-# CHANGE_ME_* vor dem Ablegen durch die echten Passwoerter ersetzen. /etc/cron.d ist
-# nur fuer root lesbar; die Passwoerter gehoeren NICHT zusaetzlich in .env.
+# CHANGE_ME_* vor dem Ablegen durch die echten Passwoerter ersetzen. Diese Datei
+# enthaelt die DB-Passwoerter fuer Backup/DSGVO im Klartext und MUSS daher als
+# root:root mit Rechten 0600 liegen (siehe oben) - sonst sind die Passwoerter fuer
+# jeden lokalen Benutzer lesbar. Die Passwoerter gehoeren NICHT zusaetzlich in .env.
 
 CRON_TZ=Europe/Berlin
 SHELL=/bin/bash
@@ -23,8 +26,11 @@ MAILTO=""
 #    Uebernimmt bezahlte Teilnehmer mit Startnummer nach schwimmer, spiegelt die
 #    Bahn-Ereignisse und pflegt lc_bindung. Zugangsdaten: DB_USER (cd_app) und
 #    LC_DB_USER (cd_bridge) aus .env.
+#    flock -n serialisiert den Lauf ueber DIESELBE Sperrdatei wie der Web-Trigger
+#    (storage/.lc_bridge.lock): laeuft bereits ein Abgleich (Cron oder Web), startet
+#    kein zweiter. Das verhindert parallele Laeufe/Deadlocks auf dem 1-vCPU-VPS.
 # ---------------------------------------------------------------------------
-* * * * * www-data php /var/www/checkdeck/live_app/scripts/lc_bridge.php >> /var/www/checkdeck/live_app/storage/logs/cron-lc_bridge.log 2>&1
+* * * * * www-data flock -n /var/www/checkdeck/live_app/storage/.lc_bridge.lock php /var/www/checkdeck/live_app/scripts/lc_bridge.php >> /var/www/checkdeck/live_app/storage/logs/cron-lc_bridge.log 2>&1
 
 # ---------------------------------------------------------------------------
 # 2) Datenbank-Backup (taeglich 03:15)

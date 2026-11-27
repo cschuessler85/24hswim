@@ -52,8 +52,11 @@ live_app/storage/logs/login_attempts.json
 *.log
 
 # --- SQL-Dumps ---
+# Daten-Dumps generell nicht versionieren; die Schema-/Rechtvorlagen unter deploy/
+# sind bewusst ausgenommen und werden mitversioniert (keine Daten, keine Secrets).
 *.sql
 !setup.sql
+!deploy/vps/*.sql
 
 # --- Temporäre Uploads ---
 tmp_uploads/
