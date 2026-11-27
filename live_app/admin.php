@@ -704,7 +704,7 @@ if ($can_manage_users) {
 // @doc-purpose Rendert die komplette Admin-Oberflaeche inklusive Teilnehmerliste, Teams, Benutzerverwaltung und Audit-Log.
 ?>
 <!doctype html>
-<html lang="de" data-theme="light"<?php echo $is_logged_in ? ' data-view-mode-switch="off"' : ''; ?>>
+<html lang="de" data-theme="light">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -1137,19 +1137,6 @@ if ($can_manage_users) {
               </div>
             </div>
 
-            <div class="panel admin-anchor-target" id="settings_view" data-admin-anchor-label="Ansicht" style="margin-top:12px;">
-              <h3 style="margin:0 0 10px 0;">Ansicht</h3>
-              <div class="field" style="max-width:320px;">
-                <label for="settings_view_mode">Geräteansicht</label>
-                <select id="settings_view_mode" name="settings_view_mode">
-                  <option value="auto">Automatisch</option>
-                  <option value="desktop">Desktop</option>
-                  <option value="mobile">Mobil</option>
-                </select>
-                <p class="muted" style="margin:0;">Legt fest, ob sich die Oberfläche automatisch an das Gerät anpasst oder die Desktop- bzw. Mobilansicht erzwungen wird. Die Auswahl wird lokal gespeichert.</p>
-              </div>
-            </div>
-
             <div class="panel admin-anchor-target" id="settings_language_panel" data-admin-anchor-label="Sprache" style="margin-top:12px;">
               <h3 style="margin:0 0 10px 0;">Sprache</h3>
               <div class="field" style="max-width:320px;">
@@ -1177,7 +1164,7 @@ if ($can_manage_users) {
 
             <div class="panel admin-anchor-target" id="settings_reset" data-admin-anchor-label="App zurücksetzen" style="margin-top:12px;">
               <h3 style="margin:0 0 10px 0;">App zurücksetzen</h3>
-              <p class="muted" style="margin:0 0 10px 0;">Löscht die lokal im Browser gespeicherten Daten (Design-Einstellungen, Ansicht, Sprache, Filter, Sitzungszustand). Die Anmeldung bleibt bestehen – zum Abmelden die Funktion „Abmelden" verwenden. Danach wird die Seite neu geladen.</p>
+              <p class="muted" style="margin:0 0 10px 0;">Löscht die lokal im Browser gespeicherten Daten (Design-Einstellungen, Sprache, Filter, Sitzungszustand). Die Anmeldung bleibt bestehen – zum Abmelden die Funktion „Abmelden" verwenden. Danach wird die Seite neu geladen.</p>
               <div class="actions">
                 <button id="settings_reset_btn" class="btn btn-secondary" type="button" title="Löscht die lokal im Browser gespeicherten Daten und lädt die Seite neu">Alle lokalen Daten löschen</button>
               </div>

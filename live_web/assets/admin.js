@@ -61,7 +61,6 @@ document.addEventListener('DOMContentLoaded', () => {
   // @doc-purpose Verwaltet Designeinstellungen, Sprache, Veranstaltungsart und App-Reset.
   const settingsTheme = document.getElementById('settings_theme');
   const settingsAccent = document.getElementById('settings_accent');
-  const settingsViewMode = document.getElementById('settings_view_mode');
   const settingsLanguage = document.getElementById('settings_language');
   const settingsEventType = document.getElementById('settings_event_type');
   const settingsResetBtn = document.getElementById('settings_reset_btn');
@@ -100,20 +99,6 @@ document.addEventListener('DOMContentLoaded', () => {
       applyAccent(savedAccent);
     }
     settingsAccent.addEventListener('change', () => applyAccent(settingsAccent.value));
-  }
-  if (settingsViewMode) {
-    /* @doc-note Die Ansichtsumschaltung liegt vollstaendig in app.js; dieses Feld spiegelt nur die gespeicherte Wahl. */
-    const syncSettingsViewMode = () => {
-      const current = typeof window.appGetViewMode === 'function' ? window.appGetViewMode() : 'auto';
-      settingsViewMode.value = current;
-    };
-    syncSettingsViewMode();
-    settingsViewMode.addEventListener('change', () => {
-      if (typeof window.appSetViewMode === 'function') {
-        window.appSetViewMode(settingsViewMode.value);
-      }
-    });
-    window.addEventListener('app:view-mode-change', syncSettingsViewMode);
   }
   if (settingsLanguage) {
     const savedLang = (() => { try { return localStorage.getItem('admin_language'); } catch (e) { return null; } })();
@@ -186,13 +171,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const shellBreakpoint = adminShell ? parseInt(adminShell.getAttribute('data-admin-shell-breakpoint') || '1280', 10) || 1280 : 1280;
   const desktopQuery = typeof window.matchMedia === 'function' ? window.matchMedia(`(min-width: ${shellBreakpoint}px)`) : null;
 
-  /* @doc-note Die vom Nutzer manuell gewaehlte Anzeige (app.js) hat Vorrang vor der reinen Viewport-Breite.
-   * Nur im Automatikmodus entscheidet der Breakpoint der Shell. */
+  /* @doc-note Der Breakpoint der Shell entscheidet, ob die Desktop-Shell aktiv ist. */
   const isDesktopShellActive = () => {
-    const preference = typeof window.appGetViewMode === 'function' ? window.appGetViewMode() : 'auto';
-    if (preference === 'desktop' || preference === 'mobile') {
-      return preference === 'desktop';
-    }
     return desktopQuery ? desktopQuery.matches : true;
   };
 
@@ -378,8 +358,7 @@ document.addEventListener('DOMContentLoaded', () => {
       desktopQuery.addListener(syncShellLayout);
     }
 
-    /* @doc-note Auf manuelle Umschaltungen und auf die initiale Modusermittlung von app.js reagiert die Shell sofort. */
-    window.addEventListener('app:view-mode-change', syncShellLayout);
+    /* @doc-note Auf die Modusermittlung von app.js (automatische Anzeige) reagiert die Shell sofort. */
     window.addEventListener('app:display-mode-change', syncShellLayout);
 
     syncShellLayout();

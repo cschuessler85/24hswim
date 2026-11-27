@@ -451,175 +451,45 @@ document.addEventListener('DOMContentLoaded', () => {
   initPasswordToggles();
 
   // @doc-section display-mode
-  // @doc-purpose Erkennt die verfuegbare Anzeigebreite, erlaubt eine jederzeitige manuelle Umschaltung und markiert die Seite explizit als Mobil- oder Desktopmodus.
-  // @doc-ui-flow view-mode
-  // @doc-ui-step 1 Standard ist die Automatik, die die Anzeigebreite auswertet (bis 720px gilt als mobil).
-  // @doc-ui-step 2 Ueber die Umschaltung an Kopf der Seite waehlt der Nutzer dauerhaft Automatik, Desktop oder Mobil.
-  // @doc-ui-step 3 Die Auswahl liegt im Browser-Speicher und wird bei jedem Aufruf erneut angewandt.
-  // @doc-ui-result Die Oberflaeche passt sich automatisch an und bleibt zugleich manuell steuerbar.
-  const VIEW_MODE_KEY = 'app_view_mode';
-  const VIEW_MODE_VALUES = ['auto', 'desktop', 'mobile'];
-  const VIEW_MODE_MOBILE_MAX = 720;
-
-  /**
-   * @doc-function appReadViewModePreference
-   * @doc-purpose Liest die gespeicherte Anzeigewahl aus dem Browser-Speicher und faellt bei unbekannten Werten auf die Automatik zurueck.
-   * @doc-return string Einer der Werte auto, desktop oder mobile.
-   */
-  const readViewModePreference = () => {
-    try {
-      const stored = String(window.localStorage.getItem(VIEW_MODE_KEY) || 'auto');
-      return VIEW_MODE_VALUES.indexOf(stored) !== -1 ? stored : 'auto';
-    } catch (e) {
-      return 'auto';
-    }
-  };
-
-  /**
-   * @doc-function appWriteViewModePreference
-   * @doc-purpose Speichert die manuell gewaehlte Anzeige dauerhaft im Browser.
-   * @doc-param string mode Einer der Werte auto, desktop oder mobile.
-   * @doc-return void
-   */
-  const writeViewModePreference = (mode) => {
-    try {
-      window.localStorage.setItem(VIEW_MODE_KEY, mode);
-    } catch (e) {}
-  };
-
-  /**
-   * @doc-function appIsEmbeddedFrameContext
-   * @doc-purpose Erkennt, ob die Seite als eingebetteter Admin-Frame laeuft und deshalb die Ansicht des Rahmens uebernehmen muss.
-   * @doc-return boolean Wahr, wenn die Seite innerhalb des Admin-Rahmens geladen wurde.
-   */
-  const isEmbeddedFrameContext = () => {
-    try {
-      const params = new URLSearchParams(window.location.search);
-      return params.get('embedded_frame') === 'admin'
-        || document.documentElement.getAttribute('data-admin-embedded-frame') === 'true';
-    } catch (e) {
-      return false;
-    }
-  };
-
-  // @doc-section view-mode-switch
-  // @doc-purpose Baut die sichtbare Umschaltung zwischen Automatik-, Desktop- und Mobilansicht im Kopfbereich der Seite auf.
-  const ensureViewModeSwitch = () => {
-    /* @doc-note Eingebettete Frames erben die Ansicht des Rahmens; eine eigene Umschaltung dort waere doppelt. */
-    if (isEmbeddedFrameContext()) {
-      return null;
-    }
-    /* @doc-note Seiten mit eigener Umschaltung (z.B. das Admin-Einstellungsmenue) koennen die Kopfzeilen-Umschaltung per data-view-mode-switch="off" abschalten. */
-    if (document.documentElement.getAttribute('data-view-mode-switch') === 'off') {
-      return null;
-    }
-    const existing = document.getElementById('view_mode_switch');
-    if (existing) {
-      return existing;
-    }
-    const host = document.querySelector('.reg-header') || document.querySelector('.container') || document.body;
-    if (!host) {
-      return null;
-    }
-    const wrap = document.createElement('div');
-    wrap.className = 'view-mode-switch';
-    wrap.id = 'view_mode_switch';
-    wrap.setAttribute('role', 'group');
-    wrap.setAttribute('aria-label', 'Ansicht umschalten');
-    wrap.innerHTML = [
-      '<span class="view-mode-switch-label">Ansicht</span>',
-      '<button type="button" class="view-mode-btn" data-view-mode-set="auto" aria-pressed="false" title="Passt die Ansicht automatisch an das Geraet an">Auto</button>',
-      '<button type="button" class="view-mode-btn" data-view-mode-set="desktop" aria-pressed="false" title="Erzwingt die Desktop-Ansicht">Desktop</button>',
-      '<button type="button" class="view-mode-btn" data-view-mode-set="mobile" aria-pressed="false" title="Erzwingt die Mobil-Ansicht">Mobil</button>'
-    ].join('');
-    wrap.addEventListener('click', (event) => {
-      const target = event.target && event.target.closest ? event.target.closest('[data-view-mode-set]') : null;
-      if (!target || typeof window.appSetViewMode !== 'function') {
-        return;
-      }
-      window.appSetViewMode(target.getAttribute('data-view-mode-set'));
-    });
-    host.appendChild(wrap);
-    return wrap;
-  };
-
-  const syncViewModeSwitch = () => {
-    const wrap = ensureViewModeSwitch();
-    if (!wrap) {
-      return;
-    }
-    const active = window.appViewMode || 'auto';
-    wrap.querySelectorAll('[data-view-mode-set]').forEach((btn) => {
-      const isActive = btn.getAttribute('data-view-mode-set') === active;
-      btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
-      btn.classList.toggle('is-active', isActive);
-    });
-  };
+  // @doc-purpose Erkennt die verfuegbare Anzeigebreite und markiert die Seite explizit als Mobil- oder Desktopmodus.
+  // @doc-ui-flow display-mode
+  // @doc-ui-step 1 Die Anzeige wird automatisch anhand der Anzeigebreite ermittelt (bis 720px gilt als mobil).
+  // @doc-ui-step 2 Der ermittelte Modus wird am html-Element gesetzt und per Ereignis an die Oberflaeche gemeldet.
+  // @doc-ui-result Die Oberflaeche passt sich automatisch an die Geraetebreite an.
+  const DISPLAY_MODE_MOBILE_MAX = 720;
 
   const initDisplayMode = () => {
     const root = document.documentElement;
     const body = document.body;
-    const mobileQuery = window.matchMedia ? window.matchMedia(`(max-width: ${VIEW_MODE_MOBILE_MAX}px)`) : null;
-    let preference = readViewModePreference();
+    const mobileQuery = window.matchMedia ? window.matchMedia(`(max-width: ${DISPLAY_MODE_MOBILE_MAX}px)`) : null;
 
     /* @doc-note Bewusst window.innerWidth (stabile Layout-Viewport-Breite) statt visualViewport.width:
        Letzteres aendert sich auf Mobilgeraeten beim Ein-/Ausblenden der Adressleiste waehrend des
        Scrollens und wuerde ein wiederholtes Neuberechnen samt Layout-Versatz ausloesen. */
     const resolveMode = () => {
-      if (preference === 'desktop' || preference === 'mobile') {
-        return preference;
-      }
       const viewportWidth = window.innerWidth;
-      return (mobileQuery && mobileQuery.matches) || viewportWidth <= VIEW_MODE_MOBILE_MAX ? 'mobile' : 'desktop';
+      return (mobileQuery && mobileQuery.matches) || viewportWidth <= DISPLAY_MODE_MOBILE_MAX ? 'mobile' : 'desktop';
     };
 
     const applyMode = () => {
       const mode = resolveMode();
-      const previousMode = root.getAttribute('data-display-mode') || '';
 
       /* @doc-note Idempotenz-Guard: bei unveraendertem Modus keine DOM-Schreibvorgaenge.
          Verhindert Layout-Versatz, wenn Resize-/Scroll-Ereignisse mehrfach feuern. */
-      if (previousMode === mode && root.getAttribute('data-view-mode') === preference) {
+      if (root.getAttribute('data-display-mode') === mode) {
         return;
       }
 
-      root.setAttribute('data-view-mode', preference);
       root.setAttribute('data-display-mode', mode);
       body.setAttribute('data-display-mode', mode);
       body.classList.toggle('is-mobile-mode', mode === 'mobile');
       body.classList.toggle('is-desktop-mode', mode === 'desktop');
       window.appDisplayMode = mode;
-      window.appViewMode = preference;
-
-      syncViewModeSwitch();
 
       window.dispatchEvent(new CustomEvent('app:display-mode-change', {
-        detail: { mode, preference }
+        detail: { mode }
       }));
     };
-
-    /**
-     * @doc-function appSetViewMode
-     * @doc-purpose Setzt die Anzeige manuell, speichert die Wahl und informiert alle Hoerer der Oberflaeche.
-     * @doc-param string next Gewuenschter Modus: auto, desktop oder mobile.
-     * @doc-return void
-     */
-    window.appSetViewMode = (next) => {
-      const candidate = String(next);
-      preference = VIEW_MODE_VALUES.indexOf(candidate) !== -1 ? candidate : 'auto';
-      writeViewModePreference(preference);
-      applyMode();
-      window.dispatchEvent(new CustomEvent('app:view-mode-change', {
-        detail: { preference, mode: window.appDisplayMode }
-      }));
-    };
-
-    /**
-     * @doc-function appGetViewMode
-     * @doc-purpose Liefert die aktuell gewaehlte Anzeigeeinstellung.
-     * @doc-return string Einer der Werte auto, desktop oder mobile.
-     */
-    window.appGetViewMode = () => preference;
 
     applyMode();
     window.addEventListener('resize', applyMode, { passive: true });

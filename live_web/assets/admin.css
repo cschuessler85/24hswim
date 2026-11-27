@@ -613,6 +613,34 @@ body.admin-shell-resizing .admin-page-shell .modal-close {
   justify-content: center;
 }
 
+/* @doc-note Der Abmelden-Button liegt in einem <form>-Wrapper, waehrend "Dunkelmodus" direktes Kind
+ * von .admin-session-actions ist. Ohne diese Regeln erhaelt der Wrapper die Button-Box (Padding,
+ * Rundung, Mindesthoehe) und der innere Button wird schmaler/eingerueckt gerendert als seine
+ * Nachbarn. Daher Wrapper neutralisieren und den inneren Button exakt wie die Sibling-Buttons stylen. */
+.admin-shell-panel .admin-session-actions > form {
+  padding: 0;
+  min-width: 0;
+  margin: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  display: flex;
+  align-items: stretch;
+}
+
+.admin-shell-panel .admin-session-actions > form > .btn {
+  width: 100%;
+  flex: 1 1 auto;
+  min-height: 2.375rem;
+  padding: 0.4375rem 0.75rem;
+  gap: 0.625rem;
+  font-family: var(--font-family-ui);
+  font-size: var(--font-size-button);
+  line-height: 1.3;
+  justify-content: center;
+  border-radius: 0.625rem;
+}
+
 .admin-shell-panel .admin-nav-btn,
 .admin-shell-panel .admin-anchor-btn {
   position: relative;
@@ -1474,74 +1502,6 @@ body.admin-page .admin-content-iframe {
   height: auto;
 }
 
-/* @doc-section admin-view-mode-override */
-/* @doc-purpose Setzt eine manuelle Anzeigewahl aus app.js gegen die reine Viewport-Breite durch.
- * So bleibt die linke Navigationsspalte auch auf schmalen Laptops erreichbar bzw. erscheint auf
- * breiten Bildschirmen als Mobilmenue. Die Automatik bleibt von diesen Regeln unberuehrt. */
-/* @doc-ui-flow admin-view-mode-override */
-/* @doc-ui-step 1 data-view-mode am html-Element traegt die manuelle Wahl (auto, desktop oder mobile). */
-/* @doc-ui-step 2 Erzwungenes Desktop zeigt die Sidebar als feste Spalte samt Resizer. */
-/* @doc-ui-step 3 Erzwungenes Mobil zeigt den Umschaltknopf und blendet die Sidebar ein. */
-/* @doc-ui-result Die Admin-Navigation ist in beiden Modi jederzeit vollstaendig bedienbar. */
-html[data-view-mode="desktop"] .admin-page .admin-page-shell {
-  grid-template-columns: minmax(var(--admin-sidebar-min), var(--admin-sidebar-width)) 0.875rem minmax(0, 1fr);
-  gap: 1.25rem;
-  align-items: stretch;
-}
-
-html[data-view-mode="desktop"] .admin-page .admin-page-sidebar {
-  display: block;
-  position: relative;
-  top: auto;
-}
-
-html[data-view-mode="desktop"] .admin-page .admin-page-sidebar .admin-shell-panel {
-  position: static;
-  max-height: none;
-  overflow: visible;
-}
-
-html[data-view-mode="desktop"] .admin-page .admin-mobile-menu-toggle,
-html[data-view-mode="desktop"] .admin-page .admin-page-sidebar-mobile-head {
-  display: none;
-}
-
-html[data-view-mode="desktop"] .admin-page .admin-page-shell-resizer {
-  display: block !important;
-}
-
-html[data-view-mode="mobile"] .admin-page .admin-page-shell {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-html[data-view-mode="mobile"] .admin-page .admin-page-sidebar {
-  display: none;
-}
-
-html[data-view-mode="mobile"] .admin-page .admin-page-shell.is-mobile-menu-open .admin-page-sidebar {
-  display: block;
-}
-
-html[data-view-mode="mobile"] .admin-page .admin-mobile-menu-toggle {
-  display: inline-flex;
-  margin-left: auto;
-  margin-bottom: 0.875rem;
-}
-
-html[data-view-mode="mobile"] .admin-page .admin-page-shell-resizer {
-  display: none !important;
-}
-
-html[data-view-mode="mobile"] .admin-page .admin-page-sidebar-mobile-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding-bottom: 0.875rem;
-  margin-bottom: 0.875rem;
-  border-bottom: 1px solid rgba(40, 50, 70, 0.16);
-}
-
 /* @doc-section admin-sidebar-collapse */
 /* @doc-purpose Klappt die Navigationsspalte auf Wunsch ein, damit der Inhaltsbereich die volle Breite nutzt.
  * Der Zustand liegt als Klasse am html-Element; die Sichtbarkeitsregeln gelten bewusst nur fuer die
@@ -1549,7 +1509,7 @@ html[data-view-mode="mobile"] .admin-page .admin-page-sidebar-mobile-head {
 /* @doc-ui-flow admin-sidebar-collapse */
 /* @doc-ui-step 1 In der Desktop-Shell zeigt der Kopf der Navigation einen Einklappen-Knopf. */
 /* @doc-ui-step 2 Nach dem Einklappen verschwinden Sidebar und Resizer; links erscheint ein schmaler Einblenden-Tab. */
-/* @doc-ui-step 3 Die Wahl bleibt ueber localStorage erhalten und wird bei erzwungener Mobilansicht automatisch ignoriert. */
+/* @doc-ui-step 3 Die Wahl bleibt ueber localStorage erhalten. */
 /* @doc-ui-result Der Inhaltsbereich kann die komplette Breite einnehmen und die Navigation bleibt jederzeit erreichbar. */
 .admin-sidebar-reopen {
   position: fixed;
@@ -1568,42 +1528,23 @@ html[data-view-mode="mobile"] .admin-page .admin-page-sidebar-mobile-head {
   box-shadow: 0 0.875rem 1.875rem rgba(7, 10, 18, 0.16);
 }
 
-/* Erzwungene Desktop-Ansicht: Einklappen unabhaengig von der Fensterbreite. */
-html[data-view-mode="desktop"] .admin-page .admin-sidebar-collapse-btn {
-  display: inline-flex;
-}
-
-html[data-view-mode="desktop"].admin-sidebar-collapsed .admin-page .admin-page-shell {
-  grid-template-columns: minmax(0, 1fr) !important;
-  gap: 0 !important;
-}
-
-html[data-view-mode="desktop"].admin-sidebar-collapsed .admin-page .admin-page-sidebar,
-html[data-view-mode="desktop"].admin-sidebar-collapsed .admin-page .admin-page-shell-resizer {
-  display: none !important;
-}
-
-html[data-view-mode="desktop"].admin-sidebar-collapsed .admin-page .admin-sidebar-reopen {
-  display: inline-flex;
-}
-
-/* Automatik-Ansicht: Einklappen nur ab der Shell-Breite (80rem), darunter bleibt das Mobilmenue zustaendig. */
+/* Einklappen nur ab der Shell-Breite (1280px), darunter bleibt das Mobilmenue zustaendig. */
 @media (min-width: 1280px) {
-  html[data-view-mode="auto"] .admin-page .admin-sidebar-collapse-btn {
+  .admin-page .admin-sidebar-collapse-btn {
     display: inline-flex;
   }
 
-  html[data-view-mode="auto"].admin-sidebar-collapsed .admin-page .admin-page-shell {
+  html.admin-sidebar-collapsed .admin-page .admin-page-shell {
     grid-template-columns: minmax(0, 1fr) !important;
     gap: 0 !important;
   }
 
-  html[data-view-mode="auto"].admin-sidebar-collapsed .admin-page .admin-page-sidebar,
-  html[data-view-mode="auto"].admin-sidebar-collapsed .admin-page .admin-page-shell-resizer {
+  html.admin-sidebar-collapsed .admin-page .admin-page-sidebar,
+  html.admin-sidebar-collapsed .admin-page .admin-page-shell-resizer {
     display: none !important;
   }
 
-  html[data-view-mode="auto"].admin-sidebar-collapsed .admin-page .admin-sidebar-reopen {
+  html.admin-sidebar-collapsed .admin-page .admin-sidebar-reopen {
     display: inline-flex;
   }
 }

@@ -119,76 +119,6 @@ header {
   margin-bottom: 1.125rem;
 }
 
-/* @doc-section view-mode-switch */
-/* @doc-purpose Manuelle Umschaltung zwischen Automatik-, erzwungener Desktop- und erzwungener Mobilansicht. */
-/* @doc-ui-flow view-mode-switch */
-/* @doc-ui-step 1 Der Nutzer waehlt im Kopfbereich Auto, Desktop oder Mobil; die Wahl wird im Browser gespeichert. */
-/* @doc-ui-result Die Ansicht folgt der Geraetebreite oder dauerhaft der manuellen Vorgabe. */
-.view-mode-switch {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  margin-top: 0.75rem;
-  padding: 0.25rem;
-  border: 1px solid var(--border);
-  border-radius: 62.4375rem;
-  background: rgba(34, 34, 34, 0.04);
-}
-
-.view-mode-switch-label {
-  padding: 0 0.625rem;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  color: var(--muted);
-}
-
-.view-mode-btn {
-  border: 1px solid transparent;
-  border-radius: 62.4375rem;
-  padding: 0.375rem 1rem;
-  background: transparent;
-  color: var(--text);
-  font-size: 0.875rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
-}
-
-.view-mode-btn:hover {
-  background: rgba(227, 6, 19, 0.1);
-}
-
-.view-mode-btn:focus-visible {
-  outline: 2px solid var(--dlrg-blau);
-  outline-offset: 2px;
-}
-
-.view-mode-btn[aria-pressed="true"] {
-  background: var(--dlrg-rot);
-  border-color: var(--dlrg-rot);
-  color: #ffffff;
-}
-
-html[data-theme="dark"] .view-mode-switch {
-  background: rgba(255, 255, 255, 0.07);
-}
-
-html[data-theme="dark"] .view-mode-btn:hover {
-  background: rgba(227, 6, 19, 0.28);
-}
-
-/* @doc-note Nur die manuell erzwungene Desktopansicht uebersteuert die Mobil-Regeln schmaler Viewports;
- * die Automatik bleibt unveraendert. Die Admin-Shell steuert ihre Spalten selbst und ist ausgenommen. */
-html[data-view-mode="desktop"] .page-shell:not(.page-shell-standalone):not(.admin-page-shell) {
-  grid-template-columns: minmax(15.625rem, 18.125rem) minmax(0, 1fr);
-}
-
-html[data-view-mode="desktop"] .page-sidebar:not(.admin-page-sidebar) {
-  position: sticky;
-  top: 0.75rem;
-}
-
 /* @doc-note Logo der veranstaltenden DLRG-Ortsgruppe im Kopfbereich des Anmeldescreens. Eigene Klasse, damit es unabhaengig vom Software-Logo skaliert werden kann; aspect-ratio verhindert Layout-Spruenge (CLS). */
 .reg-logo-org {
   width: 100%;
@@ -1990,7 +1920,7 @@ tr:nth-child(even) .participant-actions-cell {
 /* @doc-section participant-card-view */
 /* @doc-purpose Stellt die Teilnehmerliste in der Mobilansicht als Kartenliste dar, damit die breite Tabelle nicht mehr seitlich scrollen muss. */
 /* @doc-ui-flow participant-card-view */
-/* @doc-ui-step 1 app.js setzt data-display-mode="mobile" auf dem html-Element, entweder durch Automatik oder durch manuelle Wahl. */
+/* @doc-ui-step 1 app.js setzt data-display-mode="mobile" auf dem html-Element automatisch anhand der Anzeigebreite. */
 /* @doc-ui-step 2 Kopfzeile und colgroup verschwinden; jede Tabellenzeile wird ohne Markup-Duplikat per CSS zu einer Karte. */
 /* @doc-ui-step 3 Die Zelle mit data-label liefert ihre Beschriftung, Startnummer und Bezahlt-Status stehen prominent. */
 /* @doc-ui-result Die Liste bleibt komplett ohne seitliches Scrollen bedienbar, Filter, Sortierung und Spaltenauswahl wirken weiter. */
