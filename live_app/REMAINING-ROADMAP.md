@@ -90,7 +90,7 @@ Empfehlung:
 
 1. `privacy_cleanup.php report` auf der Zielumgebung ausführen
 2. `privacy_cleanup.php cleanup` nach Backup einmalig ausführen
-3. Deployment mit `DEPLOY-TEST-PLAN.md` durchführen
+3. Deployment nach `deploy/vps/DEPLOYMENT_CHECKLIST.md` durchführen
 4. Live-Funktionstest abschließen
 5. Webserver-Konfiguration final härten
 6. `admin.php` schrittweise modularisieren

@@ -400,8 +400,8 @@ Bei einer angenommenen Teilnehmerzahl von ~500 und einem Startbeitrag von z. B. 
 
 ### 8.5 Dokumentation
 
-- `SERVER-SETUP.md` um PayPal-Installationsschritte erweitern
-- `DEPLOY-TEST-PLAN.md` um PayPal-Testfälle erweitern
+- `deploy/vps/DEPLOYMENT_CHECKLIST.md` um PayPal-Installationsschritte erweitern
+- Abnahme-/Testfälle für PayPal in der Deployment-Checkliste ergänzen
 - Interne Dokumentation für Kassierer:innen: Unterschied Bar-/PayPal-Zahlung in der Admin-Oberfläche
 
 ---

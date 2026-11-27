@@ -151,8 +151,6 @@ Optional (nur für die jeweilige Funktion):
 │   ├── .htaccess                           ✅ Require all denied
 │   ├── .traecontext                        ❌ B11
 │   ├── .gitignore                          ❌ B10
-│   ├── SERVER-SETUP.md                     ❌ B6
-│   ├── DEPLOY-TEST-PLAN.md                 ❌ B6
 │   ├── REMAINING-ROADMAP.md                ❌ B6
 │   ├── setup.sql                           ✅ Referenzschema inkl. teilnehmer
 │   ├── composer.json                       ✅ Abhängigkeitsmanifest
@@ -234,7 +232,7 @@ Optional (nur für die jeweilige Funktion):
 | B3 | `live_app/assets/check_deck_logo_dark.jpg` | ❌ | Weder im HTML noch im CSS referenziert (es wird ausschließlich `check_deck_logo_dark.webp` genutzt). Zusätzlich ~2 MB Ballast. |
 | B4 | `live_app/scripts/merge_schwimmerdaten.py` | ❌ | Reines Entwickler-/Betriebs-Hilfsskript (CSV/JSON-Zusammenführung). Kein Laufzeitbestandteil des Webs. |
 | B5 | `live_app/seed_test_data.php` | ❌ | Erzeugt ausschließlich Testdaten für Entwicklungs-/Testumgebungen. In Produktion bewusst nicht erwünscht (Projekt-Guideline: Deploy-Paket ohne Testdaten-Skripte). |
-| B6 | `live_app/SERVER-SETUP.md`, `live_app/DEPLOY-TEST-PLAN.md`, `live_app/REMAINING-ROADMAP.md` | ❌ | Rein dokumentarische Projektdateien ohne Funktionsbezug zur Laufzeit. |
+| B6 | `live_app/REMAINING-ROADMAP.md` | ❌ | Rein dokumentarische Projektdatei ohne Funktionsbezug zur Laufzeit. |
 | B7 | `docs/` (`docs.py`, `gem.py`, `DOKUMENTATION.html`, `SOFTWARE-DOKU.md`, `BEDIENUNGSANLEITUNG.md`) | ❌ | Python-Generatoren und daraus erzeugte Dokumentation. Nicht Teil der PHP-Laufzeit und nicht im Webroot. |
 | B8 | `lane_counter/` (inkl. `data.sqlite`, `__pycache__/`, `data/serverlog.log`, `testfiles/`, `.vscode/`) | ❌ | Separates Fremdprojekt (LaneCounter, Flask/PHP), per `.gitignore` (`lane_counter/`) ausgeschlossen. Enthält Laufzeitartefakte (SQLite, Logs, `__pycache__`) und Testdaten – für CheckDeck-Erststart irrelevant. |
 | B9 | `live_app/storage/{backups,logs}/.gitkeep` | ❌ | Reine Platzhalterdateien zur Versionierung leerer Ordner. Funktion erforderlich ist nur, dass die **Verzeichnisse** existieren und beschreibbar sind. |
