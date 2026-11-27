@@ -7,7 +7,8 @@
  *             teilnehmer in die LaneCounter-Tabelle schwimmer derselben Datenbank und kapselt den
  *             gedrosselten Hintergrundlauf fuer Umgebungen ohne Cron.
  * @doc-entry Wird von scripts/lc_bridge.php (CLI) und vom Bootstrap includes/db_connect.php genutzt.
- * @doc-input Gemeinsame MySQL-Datenbank; Zugangsdaten ueber LC_DB_USER/LC_DB_PASS (auf dem Webspace identisch mit DB_USER/DB_PASS).
+ * @doc-input Gemeinsame MySQL-Datenbank; die Bruecke verbindet sich mit eigenem DB-Benutzer ueber
+ *            LC_DB_USER/LC_DB_PASS (auf dem VPS cd_bridge).
  * @doc-output Statistikarray mit Kandidaten- und Aenderungszahl.
  * @doc-side-effects Haelt die LaneCounter-Tabelle schwimmer mit den bezahlten Teilnehmern synchron, pflegt
  *                  die Bindungstabelle lc_bindung (Nummer <-> Teilnehmer) und uebertraegt beim Freigeben einer
@@ -30,9 +31,10 @@
  *           Bahnen einer Nummer noch ihrem bisherigen Inhaber zugeordnet werden, bevor die Nummer entfaellt
  *           oder an einen anderen Teilnehmer wechselt. Das Wasserzeichen lc_bindung.letzte_action_id
  *           verhindert, dass ein neuer Inhaber die Bahnen des Vorgaengers erbt.
- * @doc-note Zugangsdaten: Die Bruecke liest ihre Verbindung aus LC_DB_USER/LC_DB_PASS. Auf dem
- *           Strato-Webspace existiert pro Datenbank nur EIN Benutzer, daher tragen beide Variablenpaare
- *           dieselben Werte; eine Rechte-Trennung ueber zwei DB-Benutzer gibt es nicht.
+ * @doc-note Zugangsdaten: Die Bruecke liest ihre Verbindung aus LC_DB_USER/LC_DB_PASS. Auf dem VPS
+ *           nutzt sie den eigenen, minimal berechtigten DB-Benutzer cd_bridge; Check Deck verbindet sich
+ *           ueber DB_USER/DB_PASS (cd_app). Beide teilen dieselbe Datenbank, jedoch mit getrennten Rechten
+ *           (siehe deploy/vps/setup_db_users.sql).
  * @doc-note Ohne gesetzte LC_DB_USER/LC_DB_PASS ist die Bruecke inaktiv.
  * @doc-note Der gedrosselte Lauf haelt Fehler bewusst zurueck und protokolliert sie, damit der
  *           normale Seitenaufruf nicht beeintraechtigt wird.
@@ -243,50 +245,63 @@ function lc_bridge_mirror_events(PDO $readPdo, PDO $writePdo, array $bindings, i
         return 0;
     }
 
-    $stmt = $readPdo->prepare("SELECT id, zeitstempel, parameter FROM actions WHERE kommando = 'ADD' AND id > ? AND id <= ? ORDER BY id ASC");
-    $stmt->execute([$floor, $actionCeiling]);
-
-    $byNumber = [];
-    foreach ($stmt->fetchAll() as $row) {
-        $parsed = lc_bridge_parse_add((string)$row['parameter']);
-        if ($parsed === null) {
-            continue;
-        }
-        $byNumber[$parsed['nummer']][] = [
-            'id'          => (int)$row['id'],
-            'zeitstempel' => (string)$row['zeitstempel'],
-            'bahnen'      => $parsed['bahnen'],
-        ];
-    }
-
     $insEvent = $writePdo->prepare('INSERT INTO bahn_ereignisse (teilnehmer_id, nummer, zeitstempel, bahnen, quelle_action_id) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE id = id');
     $updWatermark = $readPdo->prepare('UPDATE lc_bindung SET letzte_action_id = ? WHERE nummer = ?');
 
-    $inserted = 0;
+    // @doc-note Die actions werden in Chunks gelesen (kein Vollpuffer), damit der Speicherbedarf auf dem
+    //           1-GB-VPS auch nach 24 Stunden Laufzeit begrenzt bleibt. Das Wasserzeichen jeder Nummer wird
+    //           fortlaufend mitgefuehrt.
+    $chunkSize = 500;
+    $batch = $readPdo->prepare("SELECT id, zeitstempel, parameter FROM actions WHERE kommando = 'ADD' AND id > ? AND id <= ? ORDER BY id ASC LIMIT " . (int)$chunkSize);
+
+    $watermarks = [];
     foreach ($bindings as $nummer => $binding) {
-        $watermark = (int)$binding['watermark'];
-        // @doc-note Wasserzeichen nur bis zur hoechsten erfolgreich gespiegelten Action-ID vorruecken.
-        //           Bei Fehler oder unlesbarem Zeitstempel wird fuer diese Nummer abgebrochen, damit der
-        //           naechste Lauf das Ereignis erneut (idempotent ueber quelle_action_id) verarbeitet.
-        $newWatermark = $watermark;
-        foreach ($byNumber[$nummer] ?? [] as $event) {
-            if ($event['id'] <= $watermark) {
+        $watermarks[$nummer] = (int)$binding['watermark'];
+    }
+    // Nummern, fuer die ein Ereignis fehlschlug: ihr Wasserzeichen bleibt stehen, alle weiteren Ereignisse
+    // dieser Nummer werden uebersprungen (idempotenter Retry im naechsten Lauf).
+    $blocked = [];
+
+    $inserted = 0;
+    $cursor = $floor;
+    while ($cursor < $actionCeiling) {
+        $batch->execute([$cursor, $actionCeiling]);
+        $rows = $batch->fetchAll();
+        if ($rows === []) {
+            break;
+        }
+        foreach ($rows as $row) {
+            $id = (int)$row['id'];
+            $cursor = $id;
+            $parsed = lc_bridge_parse_add((string)$row['parameter']);
+            if ($parsed === null) {
                 continue;
             }
-            $zeit = lc_bridge_local_datetime($event['zeitstempel']);
+            $nummer = $parsed['nummer'];
+            // @doc-note Wasserzeichen nur bis zur hoechsten erfolgreich gespiegelten Action-ID vorruecken.
+            //           Bei Fehler oder unlesbarem Zeitstempel bleibt das Wasserzeichen dieser Nummer stehen,
+            //           damit der naechste Lauf das Ereignis erneut (idempotent ueber quelle_action_id) verarbeitet.
+            if (!array_key_exists($nummer, $watermarks) || isset($blocked[$nummer]) || $id <= $watermarks[$nummer]) {
+                continue;
+            }
+            $zeit = lc_bridge_local_datetime((string)$row['zeitstempel']);
             if ($zeit === null) {
-                error_log('lc_bridge: Bahn-Ereignis ' . $event['id'] . ' hat einen unlesbaren Zeitstempel; Wasserzeichen fuer Nummer ' . $nummer . ' bleibt bei ' . $newWatermark . '.');
-                break;
+                error_log('lc_bridge: Bahn-Ereignis ' . $id . ' hat einen unlesbaren Zeitstempel; Wasserzeichen fuer Nummer ' . $nummer . ' bleibt bei ' . $watermarks[$nummer] . '.');
+                $blocked[$nummer] = true;
+                continue;
             }
             try {
-                $insEvent->execute([(int)$binding['teilnehmer_id'], $nummer, $zeit, $event['bahnen'], $event['id']]);
+                $insEvent->execute([(int)$bindings[$nummer]['teilnehmer_id'], $nummer, $zeit, $parsed['bahnen'], $id]);
                 $inserted++;
-                $newWatermark = $event['id'];
+                $watermarks[$nummer] = $id;
             } catch (Throwable $e) {
-                error_log('lc_bridge: Bahn-Ereignis ' . $event['id'] . ' konnte nicht gespiegelt werden; Wasserzeichen fuer Nummer ' . $nummer . ' bleibt bei ' . $newWatermark . '. ' . $e->getMessage());
-                break;
+                error_log('lc_bridge: Bahn-Ereignis ' . $id . ' konnte nicht gespiegelt werden; Wasserzeichen fuer Nummer ' . $nummer . ' bleibt bei ' . $watermarks[$nummer] . '. ' . $e->getMessage());
+                $blocked[$nummer] = true;
             }
         }
+    }
+
+    foreach ($watermarks as $nummer => $newWatermark) {
         $updWatermark->execute([$newWatermark, $nummer]);
     }
 
