@@ -5,7 +5,7 @@
 @doc-purpose Erzeugt mit einem einzigen Aufruf alle Doku-Artefakte (HTML plus beide Markdown-Dateien).
 @doc-entry CLI-Aufruf ueber Python (python build.py [projekt_pfad])
 @doc-input Quellcodedateien mit @doc-Kommentarbloecken
-@doc-output DOKUMENTATION.html, SOFTWARE-DOKU.md und BEDIENUNGSANLEITUNG.md im Ordner doku
+@doc-output DOKUMENTATION.html, SOFTWARE-DOKU.md und BEDIENUNGSANLEITUNG.md im Ordner docs
 @doc-side-effects Liest Projektdateien rekursiv und schreibt drei Dateien ins Dateisystem
 @doc-see tools.doc_parser
 """
@@ -21,11 +21,11 @@ from doc_parser import parse_project
 def main() -> None:
     """
     @doc-function tools.build_all.main
-    @doc-purpose Parst das Projekt einmalig und schreibt HTML- sowie Markdown-Dokumentation in den doku-Ordner.
+    @doc-purpose Parst das Projekt einmalig und schreibt HTML- sowie Markdown-Dokumentation in den docs-Ordner.
     @doc-param Keine.
     @doc-return None
     @doc-side-effects Schreibt die generierten Doku-Dateien ins Dateisystem.
-    @doc-note Ohne Argument wird der Projektordner (Elternverzeichnis von doku) als Wurzel verwendet.
+    @doc-note Ohne Argument wird der Projektordner (Elternverzeichnis von docs) als Wurzel verwendet.
     """
     out_dir = Path(__file__).resolve().parent
     root_dir = Path(sys.argv[1]) if len(sys.argv) > 1 else out_dir.parent

@@ -202,7 +202,7 @@ Optional (nur für die jeweilige Funktion):
 │       ├── backups/.gitkeep                ❌ B9 (Verzeichnis selbst muss existieren)
 │       └── logs/.gitkeep                   ❌ B9 (Verzeichnis selbst muss existieren)
 │
-├── doku/                                   ❌ B7 – gesamte Dokumentation und Generatoren
+├── docs/                                   ❌ B7 – gesamte Dokumentation und Generatoren
 │   ├── BEDIENUNGSANLEITUNG.md              ❌
 │   ├── DOKUMENTATION.html                  ❌
 │   ├── SOFTWARE-DOKU.md                    ❌
@@ -235,7 +235,7 @@ Optional (nur für die jeweilige Funktion):
 | B4 | `live_app/scripts/merge_schwimmerdaten.py` | ❌ | Reines Entwickler-/Betriebs-Hilfsskript (CSV/JSON-Zusammenführung). Kein Laufzeitbestandteil des Webs. |
 | B5 | `live_app/seed_test_data.php` | ❌ | Erzeugt ausschließlich Testdaten für Entwicklungs-/Testumgebungen. In Produktion bewusst nicht erwünscht (Projekt-Guideline: Deploy-Paket ohne Testdaten-Skripte). |
 | B6 | `live_app/SERVER-SETUP.md`, `live_app/DEPLOY-TEST-PLAN.md`, `live_app/REMAINING-ROADMAP.md` | ❌ | Rein dokumentarische Projektdateien ohne Funktionsbezug zur Laufzeit. |
-| B7 | `doku/` (`docs.py`, `gem.py`, `DOKUMENTATION.html`, `SOFTWARE-DOKU.md`, `BEDIENUNGSANLEITUNG.md`) | ❌ | Python-Generatoren und daraus erzeugte Dokumentation. Nicht Teil der PHP-Laufzeit und nicht im Webroot. |
+| B7 | `docs/` (`docs.py`, `gem.py`, `DOKUMENTATION.html`, `SOFTWARE-DOKU.md`, `BEDIENUNGSANLEITUNG.md`) | ❌ | Python-Generatoren und daraus erzeugte Dokumentation. Nicht Teil der PHP-Laufzeit und nicht im Webroot. |
 | B8 | `lane_counter/` (inkl. `data.sqlite`, `__pycache__/`, `data/serverlog.log`, `testfiles/`, `.vscode/`) | ❌ | Separates Fremdprojekt (LaneCounter, Flask/PHP), per `.gitignore` (`lane_counter/`) ausgeschlossen. Enthält Laufzeitartefakte (SQLite, Logs, `__pycache__`) und Testdaten – für CheckDeck-Erststart irrelevant. |
 | B9 | `live_app/storage/{backups,logs}/.gitkeep` | ❌ | Reine Platzhalterdateien zur Versionierung leerer Ordner. Funktion erforderlich ist nur, dass die **Verzeichnisse** existieren und beschreibbar sind. |
 | B10 | `.gitignore` (root), `live_app/.gitignore` | ❌ | Versionskontroll-Konfiguration, ohne Laufzeitfunktion. |

@@ -69,7 +69,7 @@ Lebendes Arbeitsdokument. Speist sich aus den Trae-Audit-Durchgängen.
 - [x] `admin.php`: Challenge an `user_id` + TTL 120 s gebunden; signCount-Auslese und -Fortschreibung bei Login, `sign_count` beim Insert.
 
 **SEC-04 — Seed-Skript sichern** ✅ erledigt
-- [x] `seed_test_data.php`: `PHP_SAPI !== 'cli'` → 404; `!app_security_is_dev()` → Abbruch. Deployment-Ausschluss bereits in `doku/CHECK_DECK_ERSTINBETRIEBNAHME.md` (B5) dokumentiert.
+- [x] `seed_test_data.php`: `PHP_SAPI !== 'cli'` → 404; `!app_security_is_dev()` → Abbruch. Deployment-Ausschluss bereits in `docs/CHECK_DECK_ERSTINBETRIEBNAHME.md` (B5) dokumentiert.
 
 **SEC-10 — Login-Throttling** ✅ erledigt
 - [x] `functions.php`: `auth_login_mutate()` mit `fopen('c+')` + `flock(LOCK_EX)` (atomares Lesen–Ändern–Schreiben).
@@ -93,7 +93,7 @@ Lebendes Arbeitsdokument. Speist sich aus den Trae-Audit-Durchgängen.
 - @doc-note Rest-Kandidat für Durchgang 2: die rein **statischen** Inline-Handler (`switchTab()`, `applyFilter()`, `confirm(...)`, Modal-Schließen) in `numbers.php`, `admin.php`, `export.php`, `bridge.php`, `timeframes.php` wurden bewusst nicht ausgelagert; `'unsafe-inline'` bleibt daher vorerst in der CSP (SEC-05) erhalten.
 
 **SEC-13 / SEC-14**
-- [x] `auth_password_hash()` (bevorzugt ARGON2ID, Fallback `PASSWORD_DEFAULT`); `create_admin.php` auf interaktiven STDIN-Prompt umgestellt (nutzt `auth_password_hash()`), Passwort nicht mehr per argv (Prozessliste/History). Nutzungshinweise in `admin.php`, `SERVER-SETUP.md`, `DEPLOY-TEST-PLAN.md`, `doku/CHECK_DECK_ERSTINBETRIEBNAHME.md` angepasst.
+- [x] `auth_password_hash()` (bevorzugt ARGON2ID, Fallback `PASSWORD_DEFAULT`); `create_admin.php` auf interaktiven STDIN-Prompt umgestellt (nutzt `auth_password_hash()`), Passwort nicht mehr per argv (Prozessliste/History). Nutzungshinweise in `admin.php`, `SERVER-SETUP.md`, `DEPLOY-TEST-PLAN.md`, `docs/CHECK_DECK_ERSTINBETRIEBNAHME.md` angepasst.
 - [x] Zugriffstokens: Widerruf-Button je Zeile + Aktion `revoke_token` (`UPDATE access_tokens SET revoked = 1 WHERE id = ? AND revoked = 0`), CSRF- und Rollenprüfung.
 - [x] `admin.php` profile-update: Session-/Cache-Angleichung erst nach erfolgreichem Commit (`if ($profile_error === '')`); Rollen-SELECT und Admin-Zählung mit `FOR UPDATE` serialisiert.
 - [x] DB-Namen-Validierung in `backup.php`; Tabellennamen-Whitelist + Backtick-Escaping (`SHOW CREATE TABLE`/`SELECT`/`INSERT`).
@@ -172,7 +172,7 @@ Legende: ✅ = Fund bestätigt, ⚠️ = bestätigt mit Abweichung.
 | ARCH-08 | 🟡 | `functions.php:2020-2021`, `index.php`, `impressum.php`, `admin.php` | `live_app/config/event.php` (`EVENT_NAME`, `ORG_NAME`, `POOL_LENGTH_M=100`, `LANE_COUNT=3`) | ✅ erledigt |
 | ARCH-09 | 🟡 | `index.php`, `admin.php`, `numbers.php`, `db_connect.php`, `functions.php:2040-2143,2265-2267` | `registration.php::registration_create_participant()`; Aufruf aus `index.php`, `admin.php` | ✅ erledigt |
 | ARCH-10 | 🟡 | `admin.php:115-844`, `admin_audit_endpoints.php:48-53` | `admin.php:115-844` (86 `app_json_response()`), `admin_audit_endpoints.php` | ✅ erledigt |
-| ARCH-11 | 🔵 | `doku/doc_parser.py:80-88`, `live_web/bridge.php:6-7`, `app.js` | `doc_parser.py` (`<!--`-Kommentarzeilen), `bridge.php`-Kopf korrigiert, `app.js`/`admin.js` mit `@doc-ui-flow` | ✅ erledigt |
+| ARCH-11 | 🔵 | `docs/doc_parser.py:80-88`, `live_web/bridge.php:6-7`, `app.js` | `doc_parser.py` (`<!--`-Kommentarzeilen), `bridge.php`-Kopf korrigiert, `app.js`/`admin.js` mit `@doc-ui-flow` | ✅ erledigt |
 | ARCH-12 | 🔴 | `lc_bridge.php` Nummernwechsel-Zweig (Datenverlust `liveCount`) | [lc_bridge.php:488-503](file:///d:/Coding/DLRG/24h/live_app/includes/lc_bridge.php#L488-L503) | ✅ erledigt |
 | ARCH-13 | 🟠 | `scripts/privacy_cleanup.php` DDL in Transaktion (MySQL Implicit Commit) | [privacy_cleanup.php](file:///d:/Coding/DLRG/24h/live_app/scripts/privacy_cleanup.php) | ✅ erledigt |
 | ARCH-14 | 🟠 | Frontend: fehlender Double-Submit-/In-Flight-Schutz (`mark_paid`, `change_startnummer`, WebAuthn, Feedback) | `admin.php`, `live_web/assets/app.js` | ✅ erledigt |
@@ -211,9 +211,9 @@ Legende: ✅ = umgesetzt/verifiziert · offen = Folgeblöcke (Block 2C bzw. Durc
 - [x] **ARCH-07** `live_app/assets/` vollständig entfernt; CSS/JS/Bilder liegen ausschließlich unter `live_web/assets/` und `live_web/static/` (Single Source of Truth). `declare(strict_types=1);` in allen `live_app`- und `live_web`-PHP-Dateien vorhanden.
 - [x] **ARCH-08** Zentrale White-Label-Konfiguration `live_app/config/event.php`: `EVENT_NAME`, `ORG_NAME`, `POOL_LENGTH_M` (Default 100), `LANE_COUNT` (Default 3) aus `config/.env` mit DLRG-St.-Augustin-Rückfall; `defined()`-Guards, Ganzzahl-Validierung.
 - [x] **ARCH-09** Teilnehmer-Erstellung aus `index.php` und `admin.php` in `registration_create_participant()` zusammengeführt (DRY); Aufrufer angepasst.
-- [x] **ARCH-11** Doku-Pipeline: `doku/doc_parser.py` erkennt HTML-Kommentarzeilen (`<!--`); `live_web/bridge.php`-Kopf (`@doc-purpose`/`@doc-entry`) korrigiert; `live_app/backup.php`/`diagnose.php` als `@doc-kind cli-script` präzisiert; fehlende JSDoc (`escapeHtml`, `appBack`) und `@doc-ui-flow`-Blöcke in `app.js`/`admin.js` ergänzt.
+- [x] **ARCH-11** Doku-Pipeline: `docs/doc_parser.py` erkennt HTML-Kommentarzeilen (`<!--`); `live_web/bridge.php`-Kopf (`@doc-purpose`/`@doc-entry`) korrigiert; `live_app/backup.php`/`diagnose.php` als `@doc-kind cli-script` präzisiert; fehlende JSDoc (`escapeHtml`, `appBack`) und `@doc-ui-flow`-Blöcke in `app.js`/`admin.js` ergänzt.
 - [x] **ARCH-17 (Rest)** `for`/`id`-Paare und semantische Tabellenköpfe (`data-col-key`) in `admin.php`/`style.css` konsolidiert; `setupResizableTable` als geteilter `window.appSetupResizableTable` (`app.js`) — keine Zweitimplementierung in `admin.js`.
-- [x] **Abschluss 2B** `php -l` über alle `live_app`- und `live_web`-PHP-Dateien (0 Fehler), `node --check` über alle `live_web/assets/*.js` (0 Fehler), `py doku/build.py` fehlerfrei (62 Module); Plan aktualisiert.
+- [x] **Abschluss 2B** `php -l` über alle `live_app`- und `live_web`-PHP-Dateien (0 Fehler), `node --check` über alle `live_web/assets/*.js` (0 Fehler), `py docs/build.py` fehlerfrei (62 Module); Plan aktualisiert.
 
 ### 4.4 Durchgang 3/3
 
@@ -232,4 +232,4 @@ Quelle: Nachzügler-Liste aus dem finalen Abnahme-Check (unmittelbar nach Block 
 - [x] **N-04** `live_app/export.php`: 3× `db_escape_like($value)` für die Suchfilter; `live_app/scripts/create_admin.php`: `auth_password_validate($password)` vor dem Insert; `live_app/includes/security_bootstrap.php::app_enforce_request_guards()`: POST-Payload-Limit (`CONTENT_LENGTH > 262144` → 413) und `Sec-Fetch-Site`-Prüfung (erlaubt `same-origin`/`same-site`/`none`; **fehlender Header blockiert bewusst nicht** – CSRF-Token + `SameSite=Strict` bleiben tragend, Kompatibilität mit älteren Browsern/Proxies).
 - [x] **N-05** `live_web/assets/style.css` (Mobile-Ansicht `#participants_list`): `participant_laps` → `order: 8` ergänzt; `registered_at` → 9, `id` → 10, `paid` → 11, `actions` → 12 nachgezogen.
 - [x] **N-06** `live_web/bridge.php:9`: `@doc-output` korrigiert; in `admin_{cashier,participant,team,webauthn}_endpoints.php` bei schreibenden Actions `app_require_post()` vor der CSRF-Prüfung ergänzt (8 Stellen) und die doppelten `header('Content-Type: application/json')` entfernt (lesende `search`-Actions bleiben GET-fähig und behalten kein `app_require_post()`).
-- [x] **Abschluss** `php -l` über die 10 geänderten PHP-Dateien (0 Fehler), `node --check` für `event_live.js`/`json_live.js` (0 Fehler), `py doku/build.py` fehlerfrei; Plan aktualisiert.
+- [x] **Abschluss** `php -l` über die 10 geänderten PHP-Dateien (0 Fehler), `node --check` für `event_live.js`/`json_live.js` (0 Fehler), `py docs/build.py` fehlerfrei; Plan aktualisiert.

@@ -1,8 +1,8 @@
 <#
 .SYNOPSIS
-    Exportiert den Check-Deck-Code (live_app, live_web, doku, .trae) inkl. AUDIT-TODO-PLAN.md
+    Exportiert den Check-Deck-Code (live_app, live_web, docs, .trae) inkl. AUDIT-TODO-PLAN.md
     bereinigt und aufgeteilt in max. 140-KB-Textpakete inkl. Zeilennummern und Datei-Index.
-    Generierte Doku-Artefakte werden automatisch übersprungen.
+    Generierte Doku-Artefakte werden automatisch Ã¼bersprungen.
 #>
 
 $ErrorActionPreference = 'Stop'
@@ -10,7 +10,7 @@ $ErrorActionPreference = 'Stop'
 # --- Konfiguration ---
 $RootDir       = (Get-Location).Path
 $OutDir        = Join-Path $RootDir '_audit_export'
-$TargetDirs    = @('live_app', 'live_web', 'doku', '.trae')
+$TargetDirs    = @('live_app', 'live_web', 'docs', '.trae')
 $RootFiles     = @('.gitignore', '.traecontext', 'AUDIT-TODO-PLAN.md')
 $MaxChunkBytes = 140000  # ~140 KB Sicherheitsgrenze gegen Upload-Truncation
 
@@ -20,7 +20,7 @@ $ExcludeDirs = @(
     '__pycache__', '.venv', 'venv', '_audit_export', 'tmp', 'cache'
 )
 
-# Generierte Doku-Dateien automatisch ausschließen (spart Upload-Pakete)
+# Generierte Doku-Dateien automatisch ausschlieÃŸen (spart Upload-Pakete)
 $GeneratedDocFiles = @(
     'dokumentation.html',
     'software-doku.md',
@@ -52,7 +52,7 @@ function Get-RelativePath([string]$FullPath, [string]$BasePath) {
 
 function Test-ExcludedDir([string]$RelPath) {
     $segments = $RelPath.Split('/')
-    # Letztes Segment ist der Dateiname, nur Ordner prüfen
+    # Letztes Segment ist der Dateiname, nur Ordner prÃ¼fen
     for ($i = 0; $i -lt ($segments.Length - 1); $i++) {
         if ($ExcludeDirs -contains $segments[$i].ToLowerInvariant()) {
             return $true
@@ -125,13 +125,13 @@ foreach ($file in $sortedFiles) {
         continue
     }
 
-    # Generierte Doku-Dateien überspringen
+    # Generierte Doku-Dateien Ã¼berspringen
     if ($GeneratedDocFiles -contains $nameLow) {
         $indexSkipped.Add("$relPath  [Grund: Generierte Doku]")
         continue
     }
 
-    # Minified Third-Party-Assets nur im Index (inkl. Header-Zeile für Versionscheck)
+    # Minified Third-Party-Assets nur im Index (inkl. Header-Zeile fÃ¼r Versionscheck)
     if ($nameLow -match '\.min\.(js|css)$') {
         $preview = ''
         try {
@@ -146,7 +146,7 @@ foreach ($file in $sortedFiles) {
 
     # Nur erlaubte Text-/Code-Dateien exportieren
     if (($AllowedExactNames -notcontains $name) -and ($AllowedExts -notcontains $extLow)) {
-        $indexSkipped.Add("$relPath  [Grund: Binär/Sonstiges, $($file.Length) Bytes]")
+        $indexSkipped.Add("$relPath  [Grund: BinÃ¤r/Sonstiges, $($file.Length) Bytes]")
         continue
     }
 
@@ -154,7 +154,7 @@ foreach ($file in $sortedFiles) {
     $lines = [System.IO.File]::ReadAllLines($file.FullName, [System.Text.Encoding]::UTF8)
     $totalLines = $lines.Length
 
-    # Formatierte Datei komplett aufbauen, um Größe zu bestimmen
+    # Formatierte Datei komplett aufbauen, um GrÃ¶ÃŸe zu bestimmen
     $fileHeader  = "$sep`nFILE: $relPath ($totalLines Zeilen)`n$sep`n"
     $fileBuilder = New-Object System.Text.StringBuilder
     $fileBuilder.Append($fileHeader) | Out-Null
@@ -166,7 +166,7 @@ foreach ($file in $sortedFiles) {
     $fileText  = $fileBuilder.ToString()
     $fileBytes = $utf8NoBom.GetByteCount($fileText)
 
-    # Fall 1: Einzeldatei passt in ein reguläres Paket
+    # Fall 1: Einzeldatei passt in ein regulÃ¤res Paket
     if ($fileBytes -le $MaxChunkBytes) {
         if ($chunkBuilder.Length -gt 0 -and ($chunkBytes + $fileBytes) -gt $MaxChunkBytes) {
             Flush-Chunk
@@ -178,7 +178,7 @@ foreach ($file in $sortedFiles) {
         continue
     }
 
-    # Fall 2: Sehr große Einzeldatei (> 140 KB) sauber an Zeilengrenzen splitten
+    # Fall 2: Sehr groÃŸe Einzeldatei (> 140 KB) sauber an Zeilengrenzen splitten
     Flush-Chunk
     $partIndex     = 1
     $partStartLine = 1

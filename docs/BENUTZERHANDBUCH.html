@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Check Deck – Handbuch für Helfer (24h-Schwimmen)</title>
+<style>
+  :root{
+    --bg:#f5f7fa; --panel:#ffffff; --ink:#12181f; --muted:#4a5568;
+    --line:#c9d2dd; --accent:#0b5cab; --accent-soft:#e3eefc;
+    --ok:#1a7f42; --warn:#8a5a00; --danger:#a1121b;
+    --badge-btn-bg:#0b5cab; --badge-btn-ink:#ffffff;
+    --badge-field-bg:#f0f3f7; --badge-field-ink:#22303f;
+    --radius:10px; --shadow:0 1px 3px rgba(16,24,40,.10);
+    --maxw:1180px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#0f1419; --panel:#161d25; --ink:#eef2f6; --muted:#a9b6c4;
+      --line:#2b3642; --accent:#6cb2ff; --accent-soft:#17293d;
+      --ok:#5bd18b; --warn:#f0c060; --danger:#ff8a8a;
+      --badge-btn-bg:#2b6fd1; --badge-btn-ink:#ffffff;
+      --badge-field-bg:#212c38; --badge-field-ink:#dbe6f1;
+      --shadow:0 1px 3px rgba(0,0,0,.5);
+    }
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    font-size:17px; line-height:1.6;
+  }
+  a{color:var(--accent)}
+  h1,h2,h3{line-height:1.25; margin:0 0 .4em}
+  h1{font-size:1.7rem}
+  h2{font-size:1.35rem; margin-top:0}
+  h3{font-size:1.08rem; margin-top:1.2em}
+
+  /* Kopfbereich */
+  header.top{
+    background:var(--panel); border-bottom:2px solid var(--line);
+    padding:18px 20px; box-shadow:var(--shadow); position:sticky; top:0; z-index:5;
+  }
+  .top-inner{max-width:var(--maxw); margin:0 auto; display:flex; flex-wrap:wrap; gap:10px; align-items:center}
+  .brand{display:flex; flex-direction:column; gap:2px; margin-right:auto}
+  .brand strong{font-size:1.18rem}
+  .brand span{font-size:.86rem; color:var(--muted)}
+  .searchbox{position:relative; flex:1 1 260px; min-width:220px}
+  .searchbox input{
+    width:100%; padding:11px 14px 11px 38px; font-size:1rem;
+    border:2px solid var(--line); border-radius:var(--radius);
+    background:var(--bg); color:var(--ink);
+  }
+  .searchbox input:focus{outline:none; border-color:var(--accent)}
+  .searchbox::before{
+    content:"⌕"; position:absolute; left:12px; top:50%; transform:translateY(-50%);
+    color:var(--muted); font-size:1.2rem;
+  }
+  .hint-clear{font-size:.82rem; color:var(--muted); flex-basis:100%}
+
+  /* Rollen-Filter */
+  .roles{display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:10px; max-width:var(--maxw); margin-inline:auto}
+  .roles .label{font-size:.85rem; color:var(--muted); margin-right:4px}
+  .role-chip{
+    display:inline-flex; align-items:center; gap:6px; cursor:pointer;
+    border:2px solid var(--line); border-radius:999px; padding:5px 12px;
+    font-size:.9rem; background:var(--panel); user-select:none;
+  }
+  .role-chip input{accent-color:var(--accent); width:16px; height:16px}
+  .role-chip.active{border-color:var(--accent); background:var(--accent-soft)}
+  .role-chip.all{border-style:dashed}
+
+  /* Layout */
+  .wrap{max-width:var(--maxw); margin:0 auto; padding:20px; display:grid; grid-template-columns:260px 1fr; gap:24px}
+  nav.sidebar{
+    align-self:start; position:sticky; top:150px;
+    background:var(--panel); border:1px solid var(--line); border-radius:var(--radius);
+    padding:14px; box-shadow:var(--shadow); max-height:calc(100vh - 170px); overflow:auto;
+  }
+  nav.sidebar h2{font-size:.85rem; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); margin:0 0 8px}
+  nav.sidebar a{
+    display:block; padding:7px 9px; border-radius:8px; text-decoration:none;
+    color:var(--ink); font-size:.95rem; border-left:3px solid transparent;
+  }
+  nav.sidebar a:hover{background:var(--accent-soft)}
+  nav.sidebar a.active{background:var(--accent-soft); border-left-color:var(--accent); font-weight:600}
+
+  main{min-width:0}
+  section.card{
+    background:var(--panel); border:1px solid var(--line); border-radius:var(--radius);
+    padding:20px 22px; margin-bottom:22px; box-shadow:var(--shadow); scroll-margin-top:160px;
+  }
+  section.card h2{display:flex; align-items:center; gap:10px; flex-wrap:wrap}
+  .tag{
+    font-size:.72rem; font-weight:700; letter-spacing:.04em; text-transform:uppercase;
+    background:var(--accent-soft); color:var(--accent); padding:3px 8px; border-radius:999px;
+    border:1px solid var(--accent);
+  }
+  .role-tag{
+    font-size:.72rem; font-weight:600; padding:3px 8px; border-radius:999px;
+    border:1px solid var(--line); background:var(--bg); color:var(--muted);
+  }
+  ol.steps{padding-left:22px}
+  ol.steps>li{margin-bottom:.5em}
+  ul.plain{padding-left:20px}
+  ul.plain li{margin-bottom:.35em}
+
+  /* UI-Badges: exakte Bezeichnungen aus der Oberfläche */
+  .btn-badge{
+    display:inline-block; background:var(--badge-btn-bg); color:var(--badge-btn-ink);
+    padding:1px 9px; border-radius:7px; font-weight:700; font-size:.92em; white-space:nowrap;
+  }
+  .field-badge{
+    display:inline-block; background:var(--badge-field-bg); color:var(--badge-field-ink);
+    border:1px solid var(--line); padding:1px 8px; border-radius:7px;
+    font-weight:600; font-size:.92em; white-space:nowrap;
+  }
+  .msg{
+    display:block; border-left:4px solid var(--line); background:var(--bg);
+    padding:8px 12px; border-radius:0 8px 8px 0; margin:.4em 0; font-style:italic;
+  }
+  .msg.ok{border-left-color:var(--ok)}
+  .msg.warn{border-left-color:var(--warn)}
+  .msg.err{border-left-color:var(--danger)}
+
+  .note{
+    border:1px solid var(--line); border-left:5px solid var(--accent);
+    background:var(--accent-soft); padding:10px 14px; border-radius:8px; margin:1em 0;
+  }
+  .note.privacy{border-left-color:var(--ok); background:transparent}
+  .note.danger{border-left-color:var(--danger); background:transparent}
+
+  table.roles-tbl{width:100%; border-collapse:collapse; margin:.6em 0}
+  table.roles-tbl th, table.roles-tbl td{border:1px solid var(--line); padding:8px 10px; text-align:left; font-size:.95rem}
+  table.roles-tbl th{background:var(--accent-soft)}
+
+  .noresult{display:none; padding:14px; border:1px dashed var(--line); border-radius:var(--radius); color:var(--muted)}
+
+  footer{max-width:var(--maxw); margin:0 auto; padding:20px; color:var(--muted); font-size:.85rem}
+
+  /* Druckoptimierung */
+  @media print{
+    :root{--bg:#fff; --panel:#fff; --ink:#000; --muted:#333; --line:#999; --shadow:none}
+    header.top{position:static; box-shadow:none; border-bottom:2px solid #000}
+    .searchbox, .roles, nav.sidebar, footer .noprint{display:none !important}
+    .wrap{display:block; padding:0; max-width:none}
+    section.card{border:1px solid #bbb; break-inside:avoid; page-break-inside:avoid; box-shadow:none; margin-bottom:14px}
+    section.card h2{break-after:avoid}
+    .btn-badge{background:#000; color:#fff}
+    .field-badge{border-color:#000}
+    a{color:#000; text-decoration:none}
+    .tag{background:#eee; color:#000; border-color:#000}
+  }
+  @media (max-width:860px){
+    .wrap{grid-template-columns:1fr}
+    nav.sidebar{position:static; max-height:none; top:auto}
+  }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="top-inner">
+    <div class="brand">
+      <strong>Check Deck – Handbuch für Helfer</strong>
+      <span>24-Stunden-Schwimmen · DLRG Sankt Augustin e.V. · Offline-Handbuch für den Einsatz am Beckenrand</span>
+    </div>
+    <div class="searchbox">
+      <input type="search" id="search" placeholder="Suchen (z. B. Bezahlen, Startnummer, QR)…" aria-label="Handbuch durchsuchen">
+    </div>
+    <span class="hint-clear">Tipp: Tabs, Buttons und Felder sind wie auf dem Bildschirm beschriftet.</span>
+  </div>
+  <div class="roles" id="roleFilter">
+    <span class="label">Deine Rolle:</span>
+    <label class="role-chip all"><input type="checkbox" id="role-all" checked> Alle anzeigen</label>
+    <label class="role-chip" data-role="admin"><input type="checkbox" value="admin"> Admin</label>
+    <label class="role-chip" data-role="cashier"><input type="checkbox" value="cashier"> Kasse</label>
+    <label class="role-chip" data-role="orga"><input type="checkbox" value="orga"> Orga/Bahn</label>
+    <label class="role-chip" data-role="viewer"><input type="checkbox" value="viewer"> Nur Lesen</label>
+  </div>
+</header>
+
+<div class="wrap">
+  <nav class="sidebar" id="sidebar" aria-label="Inhaltsverzeichnis">
+    <h2>Inhalt</h2>
+    <a href="#s-roles">Schnellstart &amp; Rollen</a>
+    <a href="#s-login">Anmelden &amp; Abmelden</a>
+    <a href="#s-anmeldung">Voranmeldung &amp; QR-Code</a>
+    <a href="#s-kasse">Kasse: bezahlen &amp; Startnummer vergeben</a>
+    <a href="#s-nummern">Startnummern reservieren &amp; verwalten</a>
+    <a href="#s-teilnehmer">Teilnehmer suchen &amp; bearbeiten</a>
+    <a href="#s-teams">Teams verwalten</a>
+    <a href="#s-zeitfenster">Zeitfenster pflegen</a>
+    <a href="#s-bruecke">LaneCounter-Brücke (Zeitnahme)</a>
+    <a href="#s-export">Datenexport (CSV)</a>
+    <a href="#s-dashboard">Live-Dashboard &amp; Kiosk</a>
+    <a href="#s-urkunden">Urkunden-Grundlage</a>
+    <a href="#s-benutzer">Benutzerverwaltung</a>
+    <a href="#s-hilfe">Pannen &amp; schnelle Hilfe</a>
+    <a href="#s-glossar">Kurz-Glossar</a>
+  </nav>
+
+  <main>
+
+    <div class="noresult" id="noresult">Kein passender Abschnitt gefunden. Bitte anderen Suchbegriff versuchen.</div>
+
+    <!-- SCHNELLSTART & ROLLEN -->
+    <section class="card" id="s-roles" data-roles="admin cashier orga viewer">
+      <h2>Schnellstart &amp; Rollen <span class="tag">Überblick</span></h2>
+      <p>Check Deck ist unser Helferprogramm für die Anmeldung, die Kasse und die Auswertung des 24-Stunden-Schwimmens. Was Du sehen und tun darfst, hängt von Deiner <strong>Rolle</strong> ab. Deine Rolle bekommst Du von der Turnierleitung.</p>
+      <table class="roles-tbl">
+        <thead><tr><th>Rolle</th><th>Anzeige im Programm</th><th>Du darfst …</th></tr></thead>
+        <tbody>
+          <tr><td><strong>admin</strong></td><td><span class="field-badge">Admin</span></td><td>Alles: Kasse, Startnummern, Teilnehmer, Teams, Zeitfenster, Export, Benutzer und Ereignisprotokoll.</td></tr>
+          <tr><td><strong>cashier</strong></td><td><span class="field-badge">Kasse</span></td><td>Teilnehmer suchen, kassieren und Startnummern zuweisen.</td></tr>
+          <tr><td><strong>orga</strong></td><td><span class="field-badge">Orga/Bahn</span></td><td>Teilnehmer anlegen/bearbeiten, Teams, Startnummern, Export und die Zeitnahme-Brücke. <em>Kein</em> Löschen.</td></tr>
+          <tr><td><strong>viewer</strong></td><td><span class="field-badge">Nur Lesen</span></td><td>Listen, Startnummern und Live-Dashboard ansehen – ohne etwas zu verändern.</td></tr>
+        </tbody>
+      </table>
+      <div class="note">Merksatz: <strong>Kasse</strong> = Geld &amp; Nummer vergeben. <strong>Orga/Bahn</strong> = Stammdaten, Teams und Zeitnahme. <strong>Admin</strong> = alles inklusive Aufräumen und Benutzer.</div>
+    </section>
+
+    <!-- ANMELDEN & ABMELDEN -->
+    <section class="card" id="s-login" data-roles="admin cashier orga viewer">
+      <h2>Anmelden &amp; Abmelden <span class="tag">Pflicht</span></h2>
+      <h3>Anmelden mit Benutzername und Passwort</h3>
+      <ol class="steps">
+        <li>Öffne die Adresse des Helferbereichs (die Turnierleitung gibt sie Dir).</li>
+        <li>Trage unter <span class="field-badge">Benutzername</span> und <span class="field-badge">Passwort</span> Deine Zugangsdaten ein.</li>
+        <li>Klicke auf <span class="btn-badge">Anmelden</span>.</li>
+      </ol>
+      <h3>Anmelden ohne Passwort (Fingerabdruck / Gesicht / Sicherheitsschlüssel)</h3>
+      <ol class="steps">
+        <li>Klicke auf <span class="btn-badge">Mit Passkey anmelden</span>.</li>
+        <li>Bestätige die Abfrage Deines Geräts (Fingerabdruck, Gesicht oder Sicherheitsschlüssel).</li>
+      </ol>
+      <p>Den Passkey richtest Du einmalig selbst ein: Menüpunkt <span class="field-badge">Mein Profil bearbeiten</span> → Bereich „Biometrische Anmeldung" → <span class="field-badge">Name des Schlüssels</span> eintragen (z. B. „Mein Laptop") → <span class="btn-badge">Schlüssel registrieren</span> → Abfrage bestätigen.</p>
+      <h3>Abmelden beim Schichtwechsel</h3>
+      <ol class="steps">
+        <li>Klicke unten in der Seitenspalte auf <span class="btn-badge">Abmelden</span>.</li>
+        <li>Es erscheint der Hinweis: <span class="msg ok">Du wurdest abgemeldet.</span></li>
+      </ol>
+      <div class="note privacy">Datenschutz bei geteilten Geräten: An der Kasse wechseln oft die Helfer. Melde Dich <strong>immer ab</strong>, bevor Du das Gerät weiterreichst, und lasse die Seite nicht offen stehen. So sieht niemand unbemerkt Teilnehmerdaten oder kann in Deinem Namen kassieren.</div>
+      <p>Falls die Anmeldung nicht klappt: <span class="msg err">Benutzername oder Passwort ist falsch.</span> <span class="msg err">Zu viele Fehlversuche. Bitte später erneut versuchen.</span> – kurz warten, dann erneut versuchen.</p>
+    </section>
+
+    <!-- VORANMELDUNG -->
+    <section class="card" id="s-anmeldung" data-roles="admin cashier orga viewer">
+      <h2>Voranmeldung &amp; QR-Code <span class="tag">Startseite / Voranmeldung</span></h2>
+      <p>Schwimmer können sich vorab <strong>selbst</strong> anmelden. Das geht auch von Deinem Gerät, wenn jemand vor Ort mithelfen möchte.</p>
+      <ol class="steps">
+        <li>Öffne die Startseite mit der Überschrift „Anmeldung zum 24-Stunden-Schwimmen".</li>
+        <li>Fülle aus: <span class="field-badge">Vorname</span>, <span class="field-badge">Nachname</span>, <span class="field-badge">Ich bin volljährig</span>, <span class="field-badge">Geschlecht</span>.</li>
+        <li>Team: entweder ein vorhandenes unter <span class="field-badge">Team</span> auswählen oder <span class="field-badge">Neues Team erstellen</span> wählen und den <span class="field-badge">Neuer Teamname</span> eintragen.</li>
+        <li>Haken setzen bei <span class="field-badge">Teilnahmebedingungen akzeptieren</span> und <span class="field-badge">Datenschutzerklärung zustimmen</span> (beides nötig). Die Zustimmung zu Fotos/Ton ist freiwillig.</li>
+        <li>Klicke auf <span class="btn-badge">Anmelden</span>.</li>
+      </ol>
+      <p>Danach erscheint „Anmeldung erfolgreich!" mit einem <strong>Bezahl-Code</strong> und einem <strong>QR-Code</strong>.</p>
+      <div class="note danger">Wichtig für den Schwimmer: Jetzt einen <strong>Screenshot</strong> machen oder den Code aufschreiben. Beides wird an der Kasse zur Bezahlung gebraucht.</div>
+      <ol class="steps" start="6">
+        <li>Für die nächste Person auf <span class="btn-badge">Weitere Person anmelden</span> klicken.</li>
+      </ol>
+    </section>
+
+    <!-- KASSE -->
+    <section class="card" id="s-kasse" data-roles="admin cashier orga">
+      <h2>Kasse: bezahlen &amp; Startnummer vergeben <span class="tag">Kasse</span></h2>
+      <p>Ziel: Ein Schwimmer ist bezahlt und hat eine Startnummer. Das passiert in einem Zug.</p>
+      <ol class="steps">
+        <li>Im Suchfeld den Bezahl-Code eintragen und <span class="btn-badge">Suchen</span> klicken – oder mit <span class="btn-badge">QR Scannen</span> den Code vom Bildschirm/Telefon scannen.</li>
+        <li>In den Treffern prüfen: Name, Team und Status „Offen/Bezahlt".</li>
+        <li>Im Dialog erscheint schon ein Nummernvorschlag. Bei Bedarf mit <span class="btn-badge">Nummer ändern</span> anpassen (Wunschnummer).</li>
+        <li>Klicke auf <span class="btn-badge">Bezahlen &amp; Zuweisen</span>.</li>
+      </ol>
+      <p>Ergebnis: Der Teilnehmer ist als bezahlt markiert und die Startnummer ist vergeben. Die Startnummer wird automatisch an die Zeitnahme (LaneCounter) übergeben.</p>
+      <h3>Auch möglich</h3>
+      <ul class="plain">
+        <li>Nur bezahlen, ohne neue Nummer: <span class="btn-badge">Als bezahlt markieren</span>.</li>
+        <li>Nummer später korrigieren: <span class="btn-badge">Nummer ändern</span>.</li>
+        <li>Abbrechen des Dialogs: <span class="btn-badge">Abbrechen</span>.</li>
+      </ul>
+      <h3>Häufige Meldungen</h3>
+      <span class="msg err">Ungültiger Code.</span>
+      <span class="msg warn">Bereits bezahlt.</span>
+      <span class="msg err">Code nicht in Teilnehmerliste gefunden.</span>
+      <span class="msg err">Gescannter Code ungültig.</span>
+      <span class="msg err">Startnummer konnte nicht zugewiesen werden. Bitte Nummer prüfen.</span>
+      <span class="msg ok">Als bezahlt markiert.</span>
+    </section>
+
+    <!-- NUMMERN -->
+    <section class="card" id="s-nummern" data-roles="admin orga">
+      <h2>Startnummern reservieren &amp; verwalten <span class="tag">Startnummern</span></h2>
+      <p>Hier siehst Du alle Nummern in Blöcken: <span class="field-badge">001 - 200</span>, <span class="field-badge">201 - 400</span>, <span class="field-badge">401 - 600</span>, <span class="field-badge">601 - 800</span>, <span class="field-badge">801 - 999</span>. Farben: Frei (grün), Reserviert (gelb), Vergeben (rot).</p>
+      <h3>Einen Nummernblock reservieren (z. B. für ein Team)</h3>
+      <ol class="steps">
+        <li>Klicke auf <span class="btn-badge">+ Block / Nummer reservieren</span>.</li>
+        <li>Trage <span class="field-badge">Von Nummer</span> und <span class="field-badge">Bis Nummer</span> ein (für eine einzelne Nummer beide Felder gleich).</li>
+        <li>Trage bei <span class="field-badge">Reserviert für</span> den Teamnamen oder die Person ein.</li>
+        <li>Klicke auf <span class="btn-badge">Reservieren</span>.</li>
+      </ol>
+      <span class="msg ok">Nummern X bis Y erfolgreich für „…" reserviert.</span>
+      <span class="msg err">Einige Nummern in diesem Bereich sind bereits reserviert oder vergeben.</span>
+      <h3>Nummer freigeben oder zuweisen</h3>
+      <ol class="steps">
+        <li>Klicke auf eine Nummer im Raster.</li>
+        <li>Im Dialog: <span class="btn-badge">Nummer freigeben</span> (gibt die Nummer wieder frei) oder <span class="btn-badge">Nummer zuweisen</span> (hängt sie an einen Teilnehmer).</li>
+      </ol>
+      <p>Suchen und Einschränken: <span class="field-badge">Filter: Suche (Team, Name, Nr.)</span> und der Statusfilter <span class="field-badge">Alle anzeigen</span> / <span class="field-badge">Nur Freie</span> / <span class="field-badge">Nur Reservierte</span> / <span class="field-badge">Nur Vergebene</span>.</p>
+      <div class="note">Wird eine Nummer freigegeben, werden die bereits gezählten Bahnen dieser Nummer dem Teilnehmer gutgeschrieben – es geht also nichts verloren.</div>
+    </section>
+
+    <!-- TEILNEHMER -->
+    <section class="card" id="s-teilnehmer" data-roles="admin orga">
+      <h2>Teilnehmer suchen &amp; bearbeiten <span class="tag">Teilnehmerliste</span></h2>
+      <ol class="steps">
+        <li>In der Teilnehmerliste die Person suchen und auf <span class="btn-badge">Teilnehmer bearbeiten</span> klicken.</li>
+        <li>Name, Volljährigkeit und Geschlecht sowie die Teamzuordnung anpassen.</li>
+        <li>Änderungen speichern (Dialog bestätigen).</li>
+      </ol>
+      <p>Neuen Teilnehmer direkt vor Ort anlegen: Menüpunkt <span class="field-badge">Teilnehmer anlegen</span> ausfüllen und speichern.</p>
+      <p class="noprint">Löschen ist nur für die Rolle <span class="field-badge">Admin</span> möglich: <span class="btn-badge">Teilnehmer löschen</span> und die Sicherheitsabfrage bestätigen. Mit dem Löschen verschwinden auch die zugehörigen Bahn-Einträge.</p>
+      <div class="note privacy">Bitte nur Daten aufnehmen, die für die Veranstaltung nötig sind, und keine Listen herumliegen lassen oder abfotografieren.</div>
+    </section>
+
+    <!-- TEAMS -->
+    <section class="card" id="s-teams" data-roles="admin orga">
+      <h2>Teams verwalten <span class="tag">Teams</span></h2>
+      <ol class="steps">
+        <li>Menüpunkt <span class="field-badge">Teams</span> öffnen.</li>
+        <li>Neues Team: <span class="field-badge">Teamname</span> eintragen → <span class="btn-badge">Team anlegen</span>.</li>
+        <li>Team bearbeiten: <span class="btn-badge">Mitglieder verwalten</span> – hier siehst Du Mitglieder und Teilnehmer ohne Team.</li>
+        <li>Mitglieder hinzufügen/entfernen, das Team umbenennen oder löschen.</li>
+      </ol>
+      <span class="msg err">Teamname ungültig.</span> <span class="msg warn">Ein Team mit diesem Namen gibt es schon.</span>
+    </section>
+
+    <!-- ZEITFENSTER -->
+    <section class="card" id="s-zeitfenster" data-roles="admin">
+      <h2>Zeitfenster pflegen <span class="tag">Zeitfenster</span></h2>
+      <p>Zeitfenster teilen die 24 Stunden in Abschnitte (z. B. <span class="field-badge">Tag1</span>, <span class="field-badge">Geisterstunde</span>, <span class="field-badge">Gute Nacht</span>, <span class="field-badge">Frühaufsteher</span>, <span class="field-badge">Tag2</span>). Sie sind die Grundlage für die Bahnen-Auswertung je Abschnitt (Urkunden).</p>
+      <ol class="steps">
+        <li>Menüpunkt <span class="field-badge">Zeitfenster</span> öffnen.</li>
+        <li>Anlegen/Bearbeiten: <span class="field-badge">Name</span>, <span class="field-badge">Start</span> (Datum/Uhrzeit), <span class="field-badge">Ende</span> (Datum/Uhrzeit), <span class="field-badge">Sortierung</span>, <span class="field-badge">Aktiv</span>.</li>
+        <li>Speichern mit <span class="btn-badge">Speichern/Anlegen</span>; Einträge lassen sich <span class="btn-badge">Bearbeiten</span>, <span class="btn-badge">Löschen</span> oder <span class="btn-badge">Aktivieren/Deaktivieren</span>.</li>
+      </ol>
+      <div class="note danger">Achtung: Die Zeiten der Beispiel-Fenster sind nur Muster. Vor der Veranstaltung unbedingt auf das echte Datum und die echten Uhrzeiten umstellen.</div>
+    </section>
+
+    <!-- BRÜCKE -->
+    <section class="card" id="s-bruecke" data-roles="admin orga">
+      <h2>LaneCounter-Brücke (Zeitnahme) <span class="tag">Teilnehmer-Sync</span></h2>
+      <p>Die „Brücke" übergibt bezahlte Schwimmer mit Startnummer an das Zeitnahme-Programm (LaneCounter) und holt die gezählten Bahnen zurück.</p>
+      <ol class="steps">
+        <li>Menüpunkt <span class="field-badge">Teilnehmer-Sync (LaneCounter-Brücke)</span> öffnen.</li>
+        <li>Status prüfen: <span class="field-badge">Bezahlt + Startnr.</span>, <span class="field-badge">Zeilen in Zeitnahme</span>, <span class="field-badge">Gebundene Nummern</span>, <span class="field-badge">Verwaiste Zeilen</span>.</li>
+        <li>Abgleich starten: <span class="btn-badge">Jetzt synchronisieren</span>.</li>
+        <li>Harmlose Reste entfernen: <span class="btn-badge">Harmlose Zeilen aufräumen (X)</span>.</li>
+      </ol>
+      <span class="msg ok">Brücke ausgeführt: X angelegt, Y aktualisiert, … Bahn-Ereignisse gespiegelt.</span>
+      <span class="msg err">Verbindung zum LaneCounter fehlgeschlagen.</span>
+      <div class="note">Der Abgleich läuft normalerweise automatisch im Hintergrund. Der Knopf ist für den Fall, dass Du sofort synchronisieren möchtest.</div>
+    </section>
+
+    <!-- EXPORT -->
+    <section class="card" id="s-export" data-roles="admin orga">
+      <h2>Datenexport (CSV) <span class="tag">Datenexport</span></h2>
+      <ol class="steps">
+        <li>Menüpunkt <span class="field-badge">Datenexport</span> öffnen.</li>
+        <li>Datenquelle wählen: <span class="field-badge">Teilnehmer</span>, <span class="field-badge">Teams</span> oder <span class="field-badge">Startnummern</span>.</li>
+        <li>Filter setzen (z. B. <span class="field-badge">Suche</span>, <span class="field-badge">Team</span>, <span class="field-badge">Bezahlt</span>, <span class="field-badge">Volljährig</span>, <span class="field-badge">Startnummer</span>) und Spalten auswählen.</li>
+        <li><span class="btn-badge">Vorschau laden</span> zur Kontrolle, dann <span class="btn-badge">CSV exportieren</span>.</li>
+      </ol>
+      <p>Weitere Knöpfe: <span class="btn-badge">Alle auswählen</span>, <span class="btn-badge">Standard</span>, <span class="btn-badge">Zurücksetzen</span>. Die Datei öffnet sich in Excel &amp; Co. mit Semikolon als Trennzeichen.</p>
+      <div class="note privacy">Exportierte Listen enthalten Namen. Nur dort speichern, wo sie hingehören, und nach Gebrauch wieder löschen.</div>
+    </section>
+
+    <!-- DASHBOARD/KIOSK -->
+    <section class="card" id="s-dashboard" data-roles="admin cashier orga viewer">
+      <h2>Live-Dashboard &amp; Kiosk <span class="tag">Dashboard / Event Kiosk</span></h2>
+      <p><strong>Dashboard</strong> (Menüpunkt <span class="field-badge">Dashboard</span>): schnelle Übersicht mit Teilnehmern gesamt, neuen Anmeldungen der letzten Stunde, Bezahlten, Teams und den letzten Anmeldungen.</p>
+      <p><strong>Event Kiosk</strong> (Menüpunkt <span class="field-badge">Event Kiosk</span>): große Anzeige für Beamer/Monitor. Sie zeigt automatisch wechselnde Ranglisten und lässt sich oben steuern:</p>
+      <ul class="plain">
+        <li>Ansicht wählen: <span class="btn-badge">Publikum</span>, <span class="btn-badge">Alle Teams</span>, <span class="btn-badge">Alle Schwimmer</span>, <span class="btn-badge">Kinderwertung</span>.</li>
+        <li>Rotation einstellen (5s/8s/10s/15s), <span class="field-badge">Rotation</span>, <span class="field-badge">Endlos</span>, <span class="field-badge">Auto-Refresh</span>, Hell/Dunkel.</li>
+        <li>Sofort neu laden: <span class="btn-badge">Jetzt aktualisieren</span>; Vollbild: <span class="btn-badge">Vollbild</span>.</li>
+      </ul>
+      <p>Die Anzeige läuft dauerhaft ohne Neuladen – einfach laufen lassen.</p>
+    </section>
+
+    <!-- URKUNDEN -->
+    <section class="card" id="s-urkunden" data-roles="admin orga">
+      <h2>Urkunden-Grundlage (Bahnen je Abschnitt) <span class="tag">Auswertung</span></h2>
+      <p>Gezählte Bahnen werden mit Zeitstempel gespeichert. Damit kann zu jedem Teilnehmer ausgewertet werden, wie viele Bahnen er in welchem <span class="field-badge">Zeitfenster</span> geschwommen ist.</p>
+      <ol class="steps">
+        <li>In der Teilnehmerliste die Person öffnen.</li>
+        <li>Die Ansicht „Bahn-Zeitfenster" zeigt die Bahnen je Abschnitt – das ist die Grundlage für Urkunden und Wertungen.</li>
+      </ol>
+      <div class="note danger">Wichtig: Diese Auswertung funktioniert nur, wenn die <span class="field-badge">Zeitfenster</span> vor der Veranstaltung auf die echten Zeiten gesetzt wurden.</div>
+    </section>
+
+    <!-- BENUTZER -->
+    <section class="card" id="s-benutzer" data-roles="admin">
+      <h2>Benutzerverwaltung <span class="tag">Admin</span></h2>
+      <p>Nur für die Rolle <span class="field-badge">Admin</span> sichtbar (Menüpunkt <span class="field-badge">Nutzerverwaltung</span>).</p>
+      <ol class="steps">
+        <li>Neuen Zugang: <span class="field-badge">Benutzername</span>, <span class="field-badge">Passwort</span> und <span class="field-badge">Rolle</span> wählen → <span class="btn-badge">Nutzer anlegen</span>.</li>
+        <li>Rolle ändern: neue Rolle wählen → <span class="btn-badge">Speichern</span>.</li>
+        <li>Passwort ändern: neues Passwort eintragen → <span class="btn-badge">Passwort ändern</span>.</li>
+        <li>Zugang löschen: <span class="btn-badge">Nutzer löschen</span> und die Sicherheitsabfrage bestätigen.</li>
+      </ol>
+      <span class="msg err">Der letzte Admin kann nicht gelöscht werden. Es muss mindestens ein Admin existieren.</span>
+      <p>Unter <span class="field-badge">Mein Profil bearbeiten</span> kannst Du Deinen eigenen Namen, Deine Rolle und Dein Passwort ändern – und den Passkey für die biometrische Anmeldung einrichten.</p>
+      <p>Zugriffstoken (für dauerhafte Zugänge) erstellst Du unter <span class="btn-badge">Zugriffstoken erstellen</span>. <span class="msg warn">Bitte sofort kopieren – das Token wird nur einmal angezeigt.</span></p>
+    </section>
+
+    <!-- HILFE -->
+    <section class="card" id="s-hilfe" data-roles="admin cashier orga viewer">
+      <h2>Pannen &amp; schnelle Hilfe – „Was tun, wenn …?" <span class="tag">Hilfe</span></h2>
+
+      <h3>… der Bezahl-Code nicht gefunden wird?</h3>
+      <ul class="plain">
+        <li>Groß-/Kleinschreibung und Bindestriche prüfen, Code neu eintippen.</li>
+        <li>Mit <span class="btn-badge">QR Scannen</span> den Code direkt vom Gerät des Schwimmers scannen.</li>
+        <li>Wenn nichts hilft: Der Schwimmer hat sich vielleicht noch nicht vorangemeldet → dann direkt in der Teilnehmerliste anlegen.</li>
+      </ul>
+
+      <h3>… die Startnummer schon vergeben ist?</h3>
+      <p>Der Vorschlag ist nur ein Vorschlag. Über <span class="btn-badge">Nummer ändern</span> eine andere freie Nummer wählen. Ein belegter Bereich wird mit <span class="msg err">Einige Nummern in diesem Bereich sind bereits reserviert oder vergeben.</span> abgelehnt.</p>
+
+      <h3>… ein Klick doppelt ausgeführt wurde?</h3>
+      <p>Kein Grund zur Panik: Der Knopf arbeitet nur einmal. Erst das prüfen, was auf dem Bildschirm als Ergebnis erscheint (<span class="msg ok">Als bezahlt markiert.</span>), und dann weiterarbeiten.</p>
+
+      <h3>… die Verbindung kurz weg ist (WLAN)?</h3>
+      <ul class="plain">
+        <li>Nichts mehrfach klicken. Kurz warten und die Meldung lesen.</li>
+        <li>Seite einmal neu laden und den letzten Schritt erneut prüfen (Status „Bezahlt?" in der Liste).</li>
+        <li>Erst weiterarbeiten, wenn die Anzeige wieder stimmt.</li>
+      </ul>
+      <span class="msg err">Netzwerkfehler.</span>
+
+      <h3>… der Schwimmer schon bezahlt hat, aber keine Nummer bekam?</h3>
+      <p>In der Kasse nacheinander <span class="btn-badge">Als bezahlt markieren</span> und <span class="btn-badge">Nummer ändern</span> nutzen. Bei <span class="msg warn">Bereits bezahlt.</span> nicht erneut kassieren.</p>
+
+      <h3>… in der Zeitnahme verwaiste Zeilen stehen?</h3>
+      <p>Menüpunkt <span class="field-badge">Teilnehmer-Sync (LaneCounter-Brücke)</span> → <span class="btn-badge">Jetzt synchronisieren</span>, danach <span class="btn-badge">Harmlose Zeilen aufräumen (X)</span>.</p>
+
+      <h3>… die Live-Anzeige steht oder nicht aktualisiert?</h3>
+      <p>Knopf <span class="btn-badge">Jetzt aktualisieren</span> nutzen. Wenn das nicht hilft, Seite neu laden. Die Anzeige erkennt Ausfälle selbst und zeigt einen Hinweis.</p>
+
+      <h3>… die Anmeldung plötzlich nicht mehr geht (längere Pause)?</h3>
+      <p>Aus Sicherheitsgründen meldet das Programm Dich nach längerer Untätigkeit selbst ab. Dann einfach neu anmelden. Deshalb: bei Pausen und Schichtwechsel sauber <span class="btn-badge">Abmelden</span>.</p>
+    </section>
+
+    <!-- GLOSSAR -->
+    <section class="card" id="s-glossar" data-roles="admin cashier orga viewer">
+      <h2>Kurz-Glossar <span class="tag">Begriffe</span></h2>
+      <table class="roles-tbl">
+        <thead><tr><th>Begriff</th><th>Bedeutung</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Bezahl-Code</strong></td><td>Kurzer Code, den ein Schwimmer bei der Voranmeldung bekommt. Damit wird an der Kasse bezahlt und die Startnummer zugewiesen.</td></tr>
+          <tr><td><strong>Startnummer</strong></td><td>Nummer, mit der ein Schwimmer in der Zeitnahme geführt wird.</td></tr>
+          <tr><td><strong>Reserviert / Vergeben / Frei</strong></td><td>Zustände einer Startnummer: noch offen (frei), für jemanden vorgemerkt (reserviert) oder an einen Teilnehmer fest ausgegeben (vergeben).</td></tr>
+          <tr><td><strong>Zeitfenster</strong></td><td>Ein Abschnitt der 24 Stunden (z. B. „Gute Nacht"). Bahnen werden je Zeitfenster ausgewertet.</td></tr>
+          <tr><td><strong>Brücke (LaneCounter)</strong></td><td>Übergabe bezahlter Schwimmer an das Zeitnahme-Programm und Rückholen der gezählten Bahnen.</td></tr>
+          <tr><td><strong>Voranmeldung</strong></td><td>Selbstanmeldung des Schwimmers über die Startseite, inklusive QR-Code für die Kasse.</td></tr>
+          <tr><td><strong>Passkey</strong></td><td>Anmeldung ohne Passwort über Fingerabdruck, Gesicht oder Sicherheitsschlüssel.</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+  </main>
+</div>
+
+<footer>
+  <div class="noprint">Check Deck · Offline-Handbuch für Helfer · Stand: automatisch aus dem Programm erzeugt · Keine externen Inhalte, funktioniert ohne Internet.</div>
+</footer>
+
+<script>
+(function(){
+  "use strict";
+  var search = document.getElementById('search');
+  var noresult = document.getElementById('noresult');
+  var cards = Array.prototype.slice.call(document.querySelectorAll('section.card'));
+  var links = Array.prototype.slice.call(document.querySelectorAll('nav.sidebar a'));
+  var roleAll = document.getElementById('role-all');
+  var roleBoxes = Array.prototype.slice.call(document.querySelectorAll('input[type="checkbox"][value]'));
+  var chips = Array.prototype.slice.call(document.querySelectorAll('.role-chip'));
+
+  var activeRoles = [];
+
+  function roleMatch(card){
+    if (activeRoles.length === 0) { return true; }
+    var list = (card.getAttribute('data-roles') || '').split(/\s+/);
+    return activeRoles.some(function(r){ return list.indexOf(r) !== -1; });
+  }
+
+  function textMatch(card, term){
+    if (!term) { return true; }
+    return card.textContent.toLowerCase().indexOf(term) !== -1;
+  }
+
+  function apply(){
+    var term = (search.value || '').trim().toLowerCase();
+    var anyVisible = false;
+    cards.forEach(function(card){
+      var visible = roleMatch(card) && textMatch(card, term);
+      card.style.display = visible ? '' : 'none';
+      if (visible) { anyVisible = true; }
+    });
+    links.forEach(function(a){
+      var id = a.getAttribute('href').slice(1);
+      var el = document.getElementById(id);
+      a.style.display = (el && el.style.display !== 'none') ? '' : 'none';
+    });
+    noresult.style.display = (term && !anyVisible) ? 'block' : 'none';
+  }
+
+  search.addEventListener('input', apply);
+
+  function syncRoles(){
+    activeRoles = roleBoxes.filter(function(b){ return b.checked; }).map(function(b){ return b.value; });
+    chips.forEach(function(chip){
+      var role = chip.getAttribute('data-role');
+      if (role) { chip.classList.toggle('active', activeRoles.indexOf(role) !== -1); }
+      if (chip.classList.contains('all')) { chip.classList.toggle('active', activeRoles.length === 0); }
+    });
+    apply();
+  }
+
+  roleAll.addEventListener('change', function(){
+    if (roleAll.checked) {
+      roleBoxes.forEach(function(b){ b.checked = false; });
+    } else {
+      roleAll.checked = true;
+      return;
+    }
+    syncRoles();
+  });
+
+  roleBoxes.forEach(function(b){
+    b.addEventListener('change', function(){
+      if (b.checked) { roleAll.checked = false; }
+      if (!roleBoxes.some(function(x){ return x.checked; })) { roleAll.checked = true; }
+      syncRoles();
+    });
+  });
+
+  // Aktiven Abschnitt in der Seitenleiste hervorheben
+  var observer = new IntersectionObserver(function(entries){
+    entries.forEach(function(entry){
+      if (!entry.isIntersecting) { return; }
+      links.forEach(function(a){
+        a.classList.toggle('active', a.getAttribute('href') === '#' + entry.target.id);
+      });
+    });
+  }, { rootMargin: '-150px 0px -70% 0px', threshold: 0 });
+
+  cards.forEach(function(card){ observer.observe(card); });
+
+  syncRoles();
+})();
+</script>
+</body>
+</html>

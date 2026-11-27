@@ -1,36 +1,36 @@
 # Technische Softwaredokumentation
 
 ## Modul: `tools.build_all` (cli-script)
-**Datei:** `doku/build.py`  
+**Datei:** `docs/build.py`  
 **Zweck:** Erzeugt mit einem einzigen Aufruf alle Doku-Artefakte (HTML plus beide Markdown-Dateien).
 
 | Eigenschaft | Beschreibung |
 | :--- | :--- |
 | **Einstieg (`@doc-entry`)** | CLI-Aufruf ueber Python (python build.py [projekt_pfad]) |
 | **Eingaben (`@doc-input`)** | Quellcodedateien mit @doc-Kommentarbloecken |
-| **Ausgaben (`@doc-output`)** | DOKUMENTATION.html, SOFTWARE-DOKU.md und BEDIENUNGSANLEITUNG.md im Ordner doku |
+| **Ausgaben (`@doc-output`)** | DOKUMENTATION.html, SOFTWARE-DOKU.md und BEDIENUNGSANLEITUNG.md im Ordner docs |
 | **Seiteneffekte (`@doc-side-effects`)** | Liest Projektdateien rekursiv und schreibt drei Dateien ins Dateisystem |
 
 ### Funktionen
 #### `tools.build_all.main`
-Parst das Projekt einmalig und schreibt HTML- sowie Markdown-Dokumentation in den doku-Ordner.
+Parst das Projekt einmalig und schreibt HTML- sowie Markdown-Dokumentation in den docs-Ordner.
 
 **Parameter:**
 - `Keine.`
 
 **Rückgabe:** `None`
 
-> **Hinweis:** Ohne Argument wird der Projektordner (Elternverzeichnis von doku) als Wurzel verwendet.
+> **Hinweis:** Ohne Argument wird der Projektordner (Elternverzeichnis von docs) als Wurzel verwendet.
 
 ---
 
 ## Modul: `tools.doc_parser` (shared-library)
-**Datei:** `doku/doc_parser.py`  
+**Datei:** `docs/doc_parser.py`  
 **Zweck:** Zentraler Parser fuer @doc-Marker; liest den Quellcode einmalig und liefert eine einheitliche Modulstruktur fuer alle Renderer.
 
 | Eigenschaft | Beschreibung |
 | :--- | :--- |
-| **Einstieg (`@doc-entry`)** | Import durch doku/docs.py (HTML-Renderer), doku/gem.py (Markdown-Renderer) und doku/build.py. |
+| **Einstieg (`@doc-entry`)** | Import durch docs/docs.py (HTML-Renderer), docs/gem.py (Markdown-Renderer) und docs/build.py. |
 | **Eingaben (`@doc-input`)** | Quellcodedateien (.php, .js, .py, .css, .html) mit @doc-Kommentarbloecken. |
 | **Ausgaben (`@doc-output`)** | Liste normalisierter Modul-Dictionaries inklusive eingeklappter Proxy-Routen. |
 | **Seiteneffekte (`@doc-side-effects`)** | Liest Projektdateien rekursiv vom Dateisystem. |
@@ -77,7 +77,7 @@ Durchsucht das Projektverzeichnis rekursiv und gruppiert Doku-Bloecke nach Modul
 ---
 
 ## Modul: `tools.build_docs` (cli-script)
-**Datei:** `doku/docs.py`  
+**Datei:** `docs/docs.py`  
 **Zweck:** Rendert die vom gemeinsamen Parser gelieferten @doc-Marker als eigenstaendige, offline-faehige Single-File-HTML-Dokumentation mit Suche und Tab-Navigation.
 
 | Eigenschaft | Beschreibung |
@@ -107,7 +107,7 @@ Baut aus den geparsten Modulen ein einzelnes, selbststaendiges HTML5-Dokument mi
 ---
 
 ## Modul: `tools.build_docs_md` (cli-script)
-**Datei:** `doku/gem.py`  
+**Datei:** `docs/gem.py`  
 **Zweck:** Rendert die vom gemeinsamen Parser gelieferten @doc-Marker als Markdown-Softwaredokumentation und Click-to-Click-Bedienungsanleitung.
 
 | Eigenschaft | Beschreibung |
@@ -1265,13 +1265,13 @@ Spiegelt neue LaneCounter-ADD-Ereignisse dauerhaft und personenbezogen nach bahn
 - `PDO $readPdo Verbindung mit den LaneCounter-Zugangsdaten (liest actions, schreibt lc_bindung).`
 - `PDO $writePdo CheckDeck-Verbindung (schreibt bahn_ereignisse).`
 - `array<int,array{teilnehmer_id:int,watermark:int}> $bindings Gebundene Nummern samt Wasserzeichen.`
-- `int $actionCeiling Hoechste bereits vorhandene Action-ID; wird als neues Wasserzeichen gesetzt.`
+- `int $actionCeiling Hoechste bereits vorhandene Action-ID; begrenzt den Lesebereich der actions.`
 
 **Rückgabe:** `int Anzahl neu gespiegelter Ereignisse.`
 
 > **Hinweis:** Es werden nur ADD-Aktionen mit id groesser als das jeweilige Wasserzeichen uebernommen. Die
 
-> **Hinweis:** Nach dem Spiegeln wird das Wasserzeichen jeder gebundenen Nummer auf die Obergrenze gezogen,
+> **Hinweis:** Nach dem Spiegeln wird das Wasserzeichen jeder gebundenen Nummer nur bis zur hoechsten
 
 #### `live_app.includes.lc_bridge.lc_bridge_sync`
 Uebernimmt alle bezahlten Teilnehmer mit Startnummer in die schwimmer-Tabelle, pflegt die
@@ -2457,9 +2457,6 @@ Kapselt das sichere Einbinden privater Zielrouten fuer oeffentliche Wrapper.
 #### Abschnitt `admin-layout-natural-flow */`
 - **Zweck:** Stellt den Admin-Bereich auf natuerlichen Seitenfluss um: Alle Bereiche
 
-#### Abschnitt `admin-view-mode-override */`
-- **Zweck:** Setzt eine manuelle Anzeigewahl aus app.js gegen die reine Viewport-Breite durch.
-
 #### Abschnitt `admin-sidebar-collapse */`
 - **Zweck:** Klappt die Navigationsspalte auf Wunsch ein, damit der Inhaltsbereich die volle Breite nutzt.
 
@@ -2489,6 +2486,9 @@ Kapselt das sichere Einbinden privater Zielrouten fuer oeffentliche Wrapper.
 #### Abschnitt `admin-sidebar-collapse */`
 - **Zweck:** Merkt sich das Ein-/Ausklappen der Navigationsspalte, damit der Inhalt die volle Breite nutzen kann. */
 
+#### Abschnitt `admin-back-navigation`
+- **Zweck:** Stellt bei der System-Zurueck-Geste die vorherige Admin-Ansicht (Sektion, Sprungmarke
+
 #### Abschnitt `webauthn-client`
 - **Zweck:** Steuert die biometrische Anmeldung und Registrierung per WebAuthn.
 
@@ -2506,6 +2506,9 @@ Kapselt das sichere Einbinden privater Zielrouten fuer oeffentliche Wrapper.
 | **Seiteneffekte (`@doc-side-effects`)** | Veraendert DOM, sendet HTTP-Requests und speichert UI-Zustand im Browser. |
 
 ### Logikabschnitte & Abläufe
+#### Abschnitt `app-navigation`
+- **Zweck:** Einheitlicher In-App-Navigationsstack fuer alle Seiten. Die native System-Zurueck-Geste
+
 #### Abschnitt `scroll-to-top`
 - **Zweck:** Setzt beim Laden jeder Seite die Scrollposition auf den oberen Viewport-Rand.
 
@@ -2513,10 +2516,7 @@ Kapselt das sichere Einbinden privater Zielrouten fuer oeffentliche Wrapper.
 - **Zweck:** Steuert das automatische Ausblenden neuer und bestehender Statusmeldungen.
 
 #### Abschnitt `display-mode`
-- **Zweck:** Erkennt die verfuegbare Anzeigebreite, erlaubt eine jederzeitige manuelle Umschaltung und markiert die Seite explizit als Mobil- oder Desktopmodus.
-
-#### Abschnitt `view-mode-switch`
-- **Zweck:** Baut die sichtbare Umschaltung zwischen Automatik-, Desktop- und Mobilansicht im Kopfbereich der Seite auf.
+- **Zweck:** Erkennt die verfuegbare Anzeigebreite und markiert die Seite explizit als Mobil- oder Desktopmodus.
 
 #### Abschnitt `registration-autoscroll`
 - **Zweck:** Scrollt nach dem Laden sanft bis knapp unter das DLRG-Logo, falls der eigentliche Seiteninhalt sonst noch verdeckt waere.
@@ -2567,6 +2567,22 @@ Wandelt einen Wert in HTML-sichere Ausgabe um (Schutz vor XSS bei dynamischem Ma
 Geht einen Schritt in der Browser-Historie zurueck, alternativ per Fallback-URL weiter.
 
 
+#### `live_web.assets.app.appNav.push`
+Legt einen neuen In-App-Navigationseintrag an, damit die System-Zurueck-Geste hierhin zurueckfuehrt.
+
+
+#### `live_web.assets.app.appNav.replace`
+Ersetzt den aktuellen Eintrag (z. B. Basiszustand beim Laden) ohne zusaetzlichen History-Schritt.
+
+
+#### `live_web.assets.app.appNav.registerViewRestorer`
+Registriert eine Rueckruf-Funktion, die bei der System-Zurueck-Geste eine In-Page-Ansicht wiederherstellt.
+
+
+#### `live_web.assets.app.appNav.openLayer`
+Oeffnet eine Overlay-Ebene (z. B. Modal) als eigenen Navigationseintrag; die System-Zurueck-Geste schliesst sie zuerst.
+
+
 #### `live_web.assets.app.appFetchJson`
 Fuehrt einen JSON-Fetch mit AbortController-Timeout und einheitlicher Rueckgabe aus.
 
@@ -2585,40 +2601,6 @@ Macht eine Tabelle per Ziehgriff in der Kopfzeile spaltengenau veraenderbar und 
 - `{Object} [options] Konfiguration mit storageKey und minWidth.`
 
 **Rückgabe:** `{void}`
-
-#### `appReadViewModePreference`
-Liest die gespeicherte Anzeigewahl aus dem Browser-Speicher und faellt bei unbekannten Werten auf die Automatik zurueck.
-
-
-**Rückgabe:** `string Einer der Werte auto, desktop oder mobile.`
-
-#### `appWriteViewModePreference`
-Speichert die manuell gewaehlte Anzeige dauerhaft im Browser.
-
-**Parameter:**
-- `string mode Einer der Werte auto, desktop oder mobile.`
-
-**Rückgabe:** `void`
-
-#### `appIsEmbeddedFrameContext`
-Erkennt, ob die Seite als eingebetteter Admin-Frame laeuft und deshalb die Ansicht des Rahmens uebernehmen muss.
-
-
-**Rückgabe:** `boolean Wahr, wenn die Seite innerhalb des Admin-Rahmens geladen wurde.`
-
-#### `appSetViewMode`
-Setzt die Anzeige manuell, speichert die Wahl und informiert alle Hoerer der Oberflaeche.
-
-**Parameter:**
-- `string next Gewuenschter Modus: auto, desktop oder mobile.`
-
-**Rückgabe:** `void`
-
-#### `appGetViewMode`
-Liefert die aktuell gewaehlte Anzeigeeinstellung.
-
-
-**Rückgabe:** `string Einer der Werte auto, desktop oder mobile.`
 
 #### `normalizeSearchText`
 Vereinheitlicht Suchtexte fuer den Vergleich (Kleinschreibung, einfache Leerzeichen).
@@ -2720,8 +2702,8 @@ Prueft vor dem Neuladen die Erreichbarkeit des Servers und laedt nur dann neu.
 
 | Eigenschaft | Beschreibung |
 | :--- | :--- |
-| **Einstieg (`@doc-entry`)** | Browser laedt das Stylesheet aus live_app/dashboard/event_live.php (nach assets/style.css). |
-| **Eingaben (`@doc-input`)** | HTML-Struktur der Live-Eventseite und die CSS-Variablen aus style.css. |
+| **Einstieg (`@doc-entry`)** | Browser laedt das Stylesheet aus live_app/dashboard/event_live.php (eigenstaendig, ohne assets/style.css). |
+| **Eingaben (`@doc-input`)** | HTML-Struktur der Live-Eventseite, lokale CSS-Variablen und Theme-Attribute. |
 | **Ausgaben (`@doc-output`)** | Gestyltes Kiosk-Layout der Live-Eventansicht. |
 | **Seiteneffekte (`@doc-side-effects`)** | Beeinflusst ausschliesslich die Darstellung dieser Seite. |
 
@@ -2789,8 +2771,8 @@ Rendert die Liste der ausgewaehlten Spalten samt Reihenfolge und aktualisiert da
 
 | Eigenschaft | Beschreibung |
 | :--- | :--- |
-| **Einstieg (`@doc-entry`)** | Browser laedt das Stylesheet aus live_app/dashboard/json_live.php (nach assets/style.css). |
-| **Eingaben (`@doc-input`)** | HTML-Struktur der JSON-Live-Seite und die CSS-Variablen aus style.css. |
+| **Einstieg (`@doc-entry`)** | Browser laedt das Stylesheet aus live_app/dashboard/json_live.php (eigenstaendig, ohne assets/style.css). |
+| **Eingaben (`@doc-input`)** | HTML-Struktur der JSON-Live-Seite und lokale CSS-Variablen. |
 | **Ausgaben (`@doc-output`)** | Gestyltes Layout der Live-Uebersicht. |
 | **Seiteneffekte (`@doc-side-effects`)** | Beeinflusst ausschliesslich die Darstellung dieser Seite. |
 
@@ -2881,9 +2863,6 @@ Verdrahtet nach dem Laden alle Interaktionen (Tabs, Filter, Dialoge, Theme) per 
 | **Seiteneffekte (`@doc-side-effects`)** | Beeinflusst Darstellung, Responsivitaet und visuelle Priorisierung. |
 
 ### Logikabschnitte & Abläufe
-#### Abschnitt `view-mode-switch */`
-- **Zweck:** Manuelle Umschaltung zwischen Automatik-, erzwungener Desktop- und erzwungener Mobilansicht. */
-
 #### Abschnitt `admin-shell-layout */`
 - **Zweck:** Strukturiert den oberen Admin-Rahmen in klar getrennte Bereiche fuer Status, Suche und Navigation. */
 

@@ -221,7 +221,7 @@
     <header>
         <div class="brand">
             <h1>Projektdokumentation</h1>
-            <span>Stand: 25.11.2026 20:01 &bull; 62 Module &bull; 11 Routen &bull; 4 Bedienablaeufe</span>
+            <span>Stand: 27.11.2026 09:07 &bull; 62 Module &bull; 11 Routen &bull; 4 Bedienablaeufe</span>
         </div>
         <div class="controls">
             <input type="search" id="search-input" class="search-box" placeholder="Suche nach Modul, Funktion, Button, Text...">
@@ -370,20 +370,20 @@
             <article class="doc-card searchable" id="mod-tools-build_all-0">
                 <div class="card-header">
                     <span class="badge badge-kind">cli-script</span>
-                    <span class="badge badge-file">doku/build.py</span>
+                    <span class="badge badge-file">docs/build.py</span>
                 </div>
                 <h2>tools.build_all</h2>
                 <p class="purpose">Erzeugt mit einem einzigen Aufruf alle Doku-Artefakte (HTML plus beide Markdown-Dateien).</p>
-                <table class="meta-table"><tbody><tr><th>Einstieg (@doc-entry)</th><td>CLI-Aufruf ueber Python (python build.py [projekt_pfad])</td></tr><tr><th>Eingaben (@doc-input)</th><td>Quellcodedateien mit @doc-Kommentarbloecken</td></tr><tr><th>Ausgaben (@doc-output)</th><td>DOKUMENTATION.html, SOFTWARE-DOKU.md und BEDIENUNGSANLEITUNG.md im Ordner doku</td></tr><tr><th>Seiteneffekte (@doc-side-effects)</th><td>Liest Projektdateien rekursiv und schreibt drei Dateien ins Dateisystem</td></tr><tr><th>Siehe auch (@doc-see)</th><td><code>tools.doc_parser</code></td></tr></tbody></table>
+                <table class="meta-table"><tbody><tr><th>Einstieg (@doc-entry)</th><td>CLI-Aufruf ueber Python (python build.py [projekt_pfad])</td></tr><tr><th>Eingaben (@doc-input)</th><td>Quellcodedateien mit @doc-Kommentarbloecken</td></tr><tr><th>Ausgaben (@doc-output)</th><td>DOKUMENTATION.html, SOFTWARE-DOKU.md und BEDIENUNGSANLEITUNG.md im Ordner docs</td></tr><tr><th>Seiteneffekte (@doc-side-effects)</th><td>Liest Projektdateien rekursiv und schreibt drei Dateien ins Dateisystem</td></tr><tr><th>Siehe auch (@doc-see)</th><td><code>tools.doc_parser</code></td></tr></tbody></table>
                 
                 <div class="block-group"><h3>Funktionen</h3>
                 <div class="sub-block fn-block">
                     <h4>Funktion: <code>tools.build_all.main</code></h4>
-                    <p>Parst das Projekt einmalig und schreibt HTML- sowie Markdown-Dokumentation in den doku-Ordner.</p>
+                    <p>Parst das Projekt einmalig und schreibt HTML- sowie Markdown-Dokumentation in den docs-Ordner.</p>
                     <div class="sub-label">Parameter:</div><ul class="code-list"><li><code>Keine.</code></li></ul>
                     <div class="sub-label">Rueckgabe: <code>None</code></div>
                     
-                    <div class="note-box"><strong>Hinweis:</strong> Ohne Argument wird der Projektordner (Elternverzeichnis von doku) als Wurzel verwendet.</div>
+                    <div class="note-box"><strong>Hinweis:</strong> Ohne Argument wird der Projektordner (Elternverzeichnis von docs) als Wurzel verwendet.</div>
                 </div>
                 </div>
                 
@@ -392,11 +392,11 @@
             <article class="doc-card searchable" id="mod-tools-doc_parser-1">
                 <div class="card-header">
                     <span class="badge badge-kind">shared-library</span>
-                    <span class="badge badge-file">doku/doc_parser.py</span>
+                    <span class="badge badge-file">docs/doc_parser.py</span>
                 </div>
                 <h2>tools.doc_parser</h2>
                 <p class="purpose">Zentraler Parser fuer @doc-Marker; liest den Quellcode einmalig und liefert eine einheitliche Modulstruktur fuer alle Renderer.</p>
-                <table class="meta-table"><tbody><tr><th>Einstieg (@doc-entry)</th><td>Import durch doku/docs.py (HTML-Renderer), doku/gem.py (Markdown-Renderer) und doku/build.py.</td></tr><tr><th>Eingaben (@doc-input)</th><td>Quellcodedateien (.php, .js, .py, .css, .html) mit @doc-Kommentarbloecken.</td></tr><tr><th>Ausgaben (@doc-output)</th><td>Liste normalisierter Modul-Dictionaries inklusive eingeklappter Proxy-Routen.</td></tr><tr><th>Seiteneffekte (@doc-side-effects)</th><td>Liest Projektdateien rekursiv vom Dateisystem.</td></tr></tbody></table>
+                <table class="meta-table"><tbody><tr><th>Einstieg (@doc-entry)</th><td>Import durch docs/docs.py (HTML-Renderer), docs/gem.py (Markdown-Renderer) und docs/build.py.</td></tr><tr><th>Eingaben (@doc-input)</th><td>Quellcodedateien (.php, .js, .py, .css, .html) mit @doc-Kommentarbloecken.</td></tr><tr><th>Ausgaben (@doc-output)</th><td>Liste normalisierter Modul-Dictionaries inklusive eingeklappter Proxy-Routen.</td></tr><tr><th>Seiteneffekte (@doc-side-effects)</th><td>Liest Projektdateien rekursiv vom Dateisystem.</td></tr></tbody></table>
                 <div class="block-group"><h3>Logikabschnitte &amp; Ablaeufe</h3>
                 <div class="sub-block section-block">
                     <h4>Abschnitt: <code>config</code></h4>
@@ -447,7 +447,7 @@
             <article class="doc-card searchable" id="mod-tools-build_docs-2">
                 <div class="card-header">
                     <span class="badge badge-kind">cli-script</span>
-                    <span class="badge badge-file">doku/docs.py</span>
+                    <span class="badge badge-file">docs/docs.py</span>
                 </div>
                 <h2>tools.build_docs</h2>
                 <p class="purpose">Rendert die vom gemeinsamen Parser gelieferten @doc-Marker als eigenstaendige, offline-faehige Single-File-HTML-Dokumentation mit Suche und Tab-Navigation.</p>
@@ -478,7 +478,7 @@
             <article class="doc-card searchable" id="mod-tools-build_docs_md-3">
                 <div class="card-header">
                     <span class="badge badge-kind">cli-script</span>
-                    <span class="badge badge-file">doku/gem.py</span>
+                    <span class="badge badge-file">docs/gem.py</span>
                 </div>
                 <h2>tools.build_docs_md</h2>
                 <p class="purpose">Rendert die vom gemeinsamen Parser gelieferten @doc-Marker als Markdown-Softwaredokumentation und Click-to-Click-Bedienungsanleitung.</p>
@@ -1687,10 +1687,10 @@
                 <div class="sub-block fn-block">
                     <h4>Funktion: <code>live_app.includes.lc_bridge.lc_bridge_mirror_events</code></h4>
                     <p>Spiegelt neue LaneCounter-ADD-Ereignisse dauerhaft und personenbezogen nach bahn_ereignisse.</p>
-                    <div class="sub-label">Parameter:</div><ul class="code-list"><li><code>PDO $readPdo Verbindung mit den LaneCounter-Zugangsdaten (liest actions, schreibt lc_bindung).</code></li><li><code>PDO $writePdo CheckDeck-Verbindung (schreibt bahn_ereignisse).</code></li><li><code>array&lt;int,array{teilnehmer_id:int,watermark:int}&gt; $bindings Gebundene Nummern samt Wasserzeichen.</code></li><li><code>int $actionCeiling Hoechste bereits vorhandene Action-ID; wird als neues Wasserzeichen gesetzt.</code></li></ul>
+                    <div class="sub-label">Parameter:</div><ul class="code-list"><li><code>PDO $readPdo Verbindung mit den LaneCounter-Zugangsdaten (liest actions, schreibt lc_bindung).</code></li><li><code>PDO $writePdo CheckDeck-Verbindung (schreibt bahn_ereignisse).</code></li><li><code>array&lt;int,array{teilnehmer_id:int,watermark:int}&gt; $bindings Gebundene Nummern samt Wasserzeichen.</code></li><li><code>int $actionCeiling Hoechste bereits vorhandene Action-ID; begrenzt den Lesebereich der actions.</code></li></ul>
                     <div class="sub-label">Rueckgabe: <code>int Anzahl neu gespiegelter Ereignisse.</code></div>
                     
-                    <div class="note-box"><strong>Hinweis:</strong> Es werden nur ADD-Aktionen mit id groesser als das jeweilige Wasserzeichen uebernommen. Die</div><div class="note-box"><strong>Hinweis:</strong> Nach dem Spiegeln wird das Wasserzeichen jeder gebundenen Nummer auf die Obergrenze gezogen,</div>
+                    <div class="note-box"><strong>Hinweis:</strong> Es werden nur ADD-Aktionen mit id groesser als das jeweilige Wasserzeichen uebernommen. Die</div><div class="note-box"><strong>Hinweis:</strong> Nach dem Spiegeln wird das Wasserzeichen jeder gebundenen Nummer nur bis zur hoechsten</div>
                 </div>
                 
                 <div class="sub-block fn-block">
@@ -2866,12 +2866,6 @@
                 </div>
                 
                 <div class="sub-block section-block">
-                    <h4>Abschnitt: <code>admin-view-mode-override */</code></h4>
-                    <ul class="detail-list"><li><strong>Zweck:</strong> Setzt eine manuelle Anzeigewahl aus app.js gegen die reine Viewport-Breite durch.</li></ul>
-                    
-                </div>
-                
-                <div class="sub-block section-block">
                     <h4>Abschnitt: <code>admin-sidebar-collapse */</code></h4>
                     <ul class="detail-list"><li><strong>Zweck:</strong> Klappt die Navigationsspalte auf Wunsch ein, damit der Inhaltsbereich die volle Breite nutzt.</li></ul>
                     
@@ -2915,6 +2909,12 @@
                 </div>
                 
                 <div class="sub-block section-block">
+                    <h4>Abschnitt: <code>admin-back-navigation</code></h4>
+                    <ul class="detail-list"><li><strong>Zweck:</strong> Stellt bei der System-Zurueck-Geste die vorherige Admin-Ansicht (Sektion, Sprungmarke</li></ul>
+                    
+                </div>
+                
+                <div class="sub-block section-block">
                     <h4>Abschnitt: <code>webauthn-client</code></h4>
                     <ul class="detail-list"><li><strong>Zweck:</strong> Steuert die biometrische Anmeldung und Registrierung per WebAuthn.</li></ul>
                     
@@ -2934,6 +2934,12 @@
                 <table class="meta-table"><tbody><tr><th>Einstieg (@doc-entry)</th><td>Browser laedt die zentrale Frontend-Datei.</td></tr><tr><th>Eingaben (@doc-input)</th><td>DOM, Fetch-Endpunkte, LocalStorage und CSS-Klassen.</td></tr><tr><th>Ausgaben (@doc-output)</th><td>Interaktive Bedienlogik fuer Admin- und Dashboard-Seiten.</td></tr><tr><th>Seiteneffekte (@doc-side-effects)</th><td>Veraendert DOM, sendet HTTP-Requests und speichert UI-Zustand im Browser.</td></tr></tbody></table>
                 <div class="block-group"><h3>Logikabschnitte &amp; Ablaeufe</h3>
                 <div class="sub-block section-block">
+                    <h4>Abschnitt: <code>app-navigation</code></h4>
+                    <ul class="detail-list"><li><strong>Zweck:</strong> Einheitlicher In-App-Navigationsstack fuer alle Seiten. Die native System-Zurueck-Geste</li></ul>
+                    
+                </div>
+                
+                <div class="sub-block section-block">
                     <h4>Abschnitt: <code>scroll-to-top</code></h4>
                     <ul class="detail-list"><li><strong>Zweck:</strong> Setzt beim Laden jeder Seite die Scrollposition auf den oberen Viewport-Rand.</li></ul>
                     
@@ -2947,13 +2953,7 @@
                 
                 <div class="sub-block section-block">
                     <h4>Abschnitt: <code>display-mode</code></h4>
-                    <ul class="detail-list"><li><strong>Zweck:</strong> Erkennt die verfuegbare Anzeigebreite, erlaubt eine jederzeitige manuelle Umschaltung und markiert die Seite explizit als Mobil- oder Desktopmodus.</li></ul>
-                    
-                </div>
-                
-                <div class="sub-block section-block">
-                    <h4>Abschnitt: <code>view-mode-switch</code></h4>
-                    <ul class="detail-list"><li><strong>Zweck:</strong> Baut die sichtbare Umschaltung zwischen Automatik-, Desktop- und Mobilansicht im Kopfbereich der Seite auf.</li></ul>
+                    <ul class="detail-list"><li><strong>Zweck:</strong> Erkennt die verfuegbare Anzeigebreite und markiert die Seite explizit als Mobil- oder Desktopmodus.</li></ul>
                     
                 </div>
                 
@@ -3055,6 +3055,42 @@
                 </div>
                 
                 <div class="sub-block fn-block">
+                    <h4>Funktion: <code>live_web.assets.app.appNav.push</code></h4>
+                    <p>Legt einen neuen In-App-Navigationseintrag an, damit die System-Zurueck-Geste hierhin zurueckfuehrt.</p>
+                    
+                    
+                    
+                    
+                </div>
+                
+                <div class="sub-block fn-block">
+                    <h4>Funktion: <code>live_web.assets.app.appNav.replace</code></h4>
+                    <p>Ersetzt den aktuellen Eintrag (z. B. Basiszustand beim Laden) ohne zusaetzlichen History-Schritt.</p>
+                    
+                    
+                    
+                    
+                </div>
+                
+                <div class="sub-block fn-block">
+                    <h4>Funktion: <code>live_web.assets.app.appNav.registerViewRestorer</code></h4>
+                    <p>Registriert eine Rueckruf-Funktion, die bei der System-Zurueck-Geste eine In-Page-Ansicht wiederherstellt.</p>
+                    
+                    
+                    
+                    
+                </div>
+                
+                <div class="sub-block fn-block">
+                    <h4>Funktion: <code>live_web.assets.app.appNav.openLayer</code></h4>
+                    <p>Oeffnet eine Overlay-Ebene (z. B. Modal) als eigenen Navigationseintrag; die System-Zurueck-Geste schliesst sie zuerst.</p>
+                    
+                    
+                    
+                    
+                </div>
+                
+                <div class="sub-block fn-block">
                     <h4>Funktion: <code>live_web.assets.app.appFetchJson</code></h4>
                     <p>Fuehrt einen JSON-Fetch mit AbortController-Timeout und einheitlicher Rueckgabe aus.</p>
                     <div class="sub-label">Parameter:</div><ul class="code-list"><li><code>{string} url Ziel-URL des Requests.</code></li><li><code>{Object} [options] Zusaetzliche Fetch-Optionen (werden zusammengefuehrt).</code></li><li><code>{number} [timeoutMs=10000] Timeout in Millisekunden, nach dem der Request abgebrochen wird.</code></li></ul>
@@ -3068,51 +3104,6 @@
                     <p>Macht eine Tabelle per Ziehgriff in der Kopfzeile spaltengenau veraenderbar und merkt</p>
                     <div class="sub-label">Parameter:</div><ul class="code-list"><li><code>{HTMLTableElement} table Die zu aktivierende Tabelle (benoetigt einen thead).</code></li><li><code>{Object} [options] Konfiguration mit storageKey und minWidth.</code></li></ul>
                     <div class="sub-label">Rueckgabe: <code>{void}</code></div>
-                    
-                    
-                </div>
-                
-                <div class="sub-block fn-block">
-                    <h4>Funktion: <code>appReadViewModePreference</code></h4>
-                    <p>Liest die gespeicherte Anzeigewahl aus dem Browser-Speicher und faellt bei unbekannten Werten auf die Automatik zurueck.</p>
-                    
-                    <div class="sub-label">Rueckgabe: <code>string Einer der Werte auto, desktop oder mobile.</code></div>
-                    
-                    
-                </div>
-                
-                <div class="sub-block fn-block">
-                    <h4>Funktion: <code>appWriteViewModePreference</code></h4>
-                    <p>Speichert die manuell gewaehlte Anzeige dauerhaft im Browser.</p>
-                    <div class="sub-label">Parameter:</div><ul class="code-list"><li><code>string mode Einer der Werte auto, desktop oder mobile.</code></li></ul>
-                    <div class="sub-label">Rueckgabe: <code>void</code></div>
-                    
-                    
-                </div>
-                
-                <div class="sub-block fn-block">
-                    <h4>Funktion: <code>appIsEmbeddedFrameContext</code></h4>
-                    <p>Erkennt, ob die Seite als eingebetteter Admin-Frame laeuft und deshalb die Ansicht des Rahmens uebernehmen muss.</p>
-                    
-                    <div class="sub-label">Rueckgabe: <code>boolean Wahr, wenn die Seite innerhalb des Admin-Rahmens geladen wurde.</code></div>
-                    
-                    
-                </div>
-                
-                <div class="sub-block fn-block">
-                    <h4>Funktion: <code>appSetViewMode</code></h4>
-                    <p>Setzt die Anzeige manuell, speichert die Wahl und informiert alle Hoerer der Oberflaeche.</p>
-                    <div class="sub-label">Parameter:</div><ul class="code-list"><li><code>string next Gewuenschter Modus: auto, desktop oder mobile.</code></li></ul>
-                    <div class="sub-label">Rueckgabe: <code>void</code></div>
-                    
-                    
-                </div>
-                
-                <div class="sub-block fn-block">
-                    <h4>Funktion: <code>appGetViewMode</code></h4>
-                    <p>Liefert die aktuell gewaehlte Anzeigeeinstellung.</p>
-                    
-                    <div class="sub-label">Rueckgabe: <code>string Einer der Werte auto, desktop oder mobile.</code></div>
                     
                     
                 </div>
@@ -3233,7 +3224,7 @@
                 </div>
                 <h2>live_web.assets.event_live</h2>
                 <p class="purpose">Enthaelt die seitenspezifischen Styles der Live-Eventansicht (Kiosk-Darstellung, Slides, Vollbild).</p>
-                <table class="meta-table"><tbody><tr><th>Einstieg (@doc-entry)</th><td>Browser laedt das Stylesheet aus live_app/dashboard/event_live.php (nach assets/style.css).</td></tr><tr><th>Eingaben (@doc-input)</th><td>HTML-Struktur der Live-Eventseite und die CSS-Variablen aus style.css.</td></tr><tr><th>Ausgaben (@doc-output)</th><td>Gestyltes Kiosk-Layout der Live-Eventansicht.</td></tr><tr><th>Seiteneffekte (@doc-side-effects)</th><td>Beeinflusst ausschliesslich die Darstellung dieser Seite.</td></tr></tbody></table>
+                <table class="meta-table"><tbody><tr><th>Einstieg (@doc-entry)</th><td>Browser laedt das Stylesheet aus live_app/dashboard/event_live.php (eigenstaendig, ohne assets/style.css).</td></tr><tr><th>Eingaben (@doc-input)</th><td>HTML-Struktur der Live-Eventseite, lokale CSS-Variablen und Theme-Attribute.</td></tr><tr><th>Ausgaben (@doc-output)</th><td>Gestyltes Kiosk-Layout der Live-Eventansicht.</td></tr><tr><th>Seiteneffekte (@doc-side-effects)</th><td>Beeinflusst ausschliesslich die Darstellung dieser Seite.</td></tr></tbody></table>
                 
                 
                 
@@ -3321,7 +3312,7 @@
                 </div>
                 <h2>live_web.assets.json_live</h2>
                 <p class="purpose">Enthaelt die seitenspezifischen Styles der animierten JSON-Live-Uebersicht (Karten, Listen, Diagramme).</p>
-                <table class="meta-table"><tbody><tr><th>Einstieg (@doc-entry)</th><td>Browser laedt das Stylesheet aus live_app/dashboard/json_live.php (nach assets/style.css).</td></tr><tr><th>Eingaben (@doc-input)</th><td>HTML-Struktur der JSON-Live-Seite und die CSS-Variablen aus style.css.</td></tr><tr><th>Ausgaben (@doc-output)</th><td>Gestyltes Layout der Live-Uebersicht.</td></tr><tr><th>Seiteneffekte (@doc-side-effects)</th><td>Beeinflusst ausschliesslich die Darstellung dieser Seite.</td></tr></tbody></table>
+                <table class="meta-table"><tbody><tr><th>Einstieg (@doc-entry)</th><td>Browser laedt das Stylesheet aus live_app/dashboard/json_live.php (eigenstaendig, ohne assets/style.css).</td></tr><tr><th>Eingaben (@doc-input)</th><td>HTML-Struktur der JSON-Live-Seite und lokale CSS-Variablen.</td></tr><tr><th>Ausgaben (@doc-output)</th><td>Gestyltes Layout der Live-Uebersicht.</td></tr><tr><th>Seiteneffekte (@doc-side-effects)</th><td>Beeinflusst ausschliesslich die Darstellung dieser Seite.</td></tr></tbody></table>
                 
                 
                 
@@ -3433,12 +3424,6 @@
                 <p class="purpose">Definiert das visuelle Grundlayout der oeffentlichen und internen Weboberflaeche.</p>
                 <table class="meta-table"><tbody><tr><th>Einstieg (@doc-entry)</th><td>Browser laedt das zentrale Stylesheet.</td></tr><tr><th>Eingaben (@doc-input)</th><td>HTML-Struktur, CSS-Variablen und Komponentenklassen.</td></tr><tr><th>Ausgaben (@doc-output)</th><td>Gestylte Layouts, Formulare, Karten und Tabellen.</td></tr><tr><th>Seiteneffekte (@doc-side-effects)</th><td>Beeinflusst Darstellung, Responsivitaet und visuelle Priorisierung.</td></tr></tbody></table>
                 <div class="block-group"><h3>Logikabschnitte &amp; Ablaeufe</h3>
-                <div class="sub-block section-block">
-                    <h4>Abschnitt: <code>view-mode-switch */</code></h4>
-                    <ul class="detail-list"><li><strong>Zweck:</strong> Manuelle Umschaltung zwischen Automatik-, erzwungener Desktop- und erzwungener Mobilansicht. */</li></ul>
-                    
-                </div>
-                
                 <div class="sub-block section-block">
                     <h4>Abschnitt: <code>admin-shell-layout */</code></h4>
                     <ul class="detail-list"><li><strong>Zweck:</strong> Strukturiert den oberen Admin-Rahmen in klar getrennte Bereiche fuer Status, Suche und Navigation. */</li></ul>

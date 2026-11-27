@@ -3,7 +3,7 @@
 @doc-id tools.doc_parser
 @doc-kind shared-library
 @doc-purpose Zentraler Parser fuer @doc-Marker; liest den Quellcode einmalig und liefert eine einheitliche Modulstruktur fuer alle Renderer.
-@doc-entry Import durch doku/docs.py (HTML-Renderer), doku/gem.py (Markdown-Renderer) und doku/build.py.
+@doc-entry Import durch docs/docs.py (HTML-Renderer), docs/gem.py (Markdown-Renderer) und docs/build.py.
 @doc-input Quellcodedateien (.php, .js, .py, .css, .html) mit @doc-Kommentarbloecken.
 @doc-output Liste normalisierter Modul-Dictionaries inklusive eingeklappter Proxy-Routen.
 @doc-side-effects Liest Projektdateien rekursiv vom Dateisystem.
