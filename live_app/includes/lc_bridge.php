@@ -19,7 +19,9 @@
  *           uebernommen und behaelt ihre Live-Felder.
  * @doc-note Bahnen-Uebertrag: Beim Entfernen einer Nummer geht ihr bisheriger bahnanzahl-Stand an
  *           teilnehmer.geschwommene_bahnen; bindet sich dieselbe Person an eine neue Nummer, startet diese
- *           mit dem uebertragenen Stand. Der Rueckschreib laeuft ueber die CheckDeck-Verbindung (writebackPdo).
+ *           mit dem uebertragenen Stand. Der Rueckschreib laeuft ueber die CheckDeck-Verbindung (writebackPdo)
+ *           und gated das Entfernen/Neubinden: gelingt er nicht, bleibt die Nummer gebunden und wird im
+ *           naechsten Lauf erneut versucht, damit kein Bahnenstand verloren geht.
  * @doc-note Zeitfenster-Bahnen (Urkundengrundlage): LaneCounter protokolliert jede Bahn mit Zeitstempel in
  *           actions. Die Bruecke spiegelt diese ADD-Ereignisse dauerhaft und personenbezogen nach
  *           bahn_ereignisse. Die Zuordnung zu den Zeitfenstern (lane_timeframes) berechnet CheckDeck beim
@@ -210,6 +212,8 @@ function lc_bridge_local_datetime(string $raw): ?string
  * @doc-note Es werden nur ADD-Aktionen mit id groesser als das jeweilige Wasserzeichen uebernommen. Die
  *           Eindeutigkeit von quelle_action_id verhindert Doppelaufnahmen, daher wird ein bereits gespiegeltes
  *           Ereignis nie einem neuen Inhaber zugeordnet.
+ * @doc-note Das INSERT laeuft als INSERT ... ON DUPLICATE KEY UPDATE id = id; MySQL/MariaDB benoetigen dafuer
+ *           auf bahn_ereignisse neben INSERT auch das UPDATE-Recht (siehe deploy/vps/setup_db_users.sql).
  * @doc-note Nach dem Spiegeln wird das Wasserzeichen jeder gebundenen Nummer nur bis zur hoechsten
  *           tatsaechlich erfolgreich gespiegelten Action-ID fortgeschrieben. Schlaegt ein Ereignis fehl
  *           (oder hat es einen unlesbaren Zeitstempel), bleibt das Wasserzeichen dieser Nummer stehen, damit
@@ -447,8 +451,25 @@ function lc_bridge_sync(PDO $pdo, ?PDO $writebackPdo = null): array
         }
     }
 
-    // @doc-note Rueckschreibungen werden gesammelt und erst nach dem Commit ueber die CheckDeck-Verbindung angewendet.
-    $writebacks = [];
+    // @doc-note Der Bahnen-Rueckschreib laeuft ueber die CheckDeck-Verbindung (eigene Verbindung, nicht Teil
+    //           der Bruecken-Transaktion) und wird pro betroffener Nummer sofort vor dem Entfernen/Neubinden
+    //           ausgefuehrt. Gelingt er nicht, wird die Nummer bewusst NICHT aus dem Soll genommen, damit der
+    //           naechste Lauf den Bahnenstand erneut uebertragen kann und nichts verloren geht.
+    $updLedger = ($writebackPdo !== null && $hasLedger)
+        ? $writebackPdo->prepare('UPDATE teilnehmer SET geschwommene_bahnen = ? WHERE id = ?')
+        : null;
+    $writeBack = static function (int $stand, int $tid) use ($updLedger): bool {
+        if ($updLedger === null) {
+            return true;
+        }
+        try {
+            $updLedger->execute([$stand, $tid]);
+            return true;
+        } catch (Throwable $e) {
+            error_log('lc_bridge: Rueckschreib des Bahnenstands fuer Teilnehmer ' . $tid . ' fehlgeschlagen; Nummer bleibt gebunden und wird im naechsten Lauf erneut versucht. ' . $e->getMessage());
+            return false;
+        }
+    };
 
     // @doc-note Ereignis-Spiegel (Flush): Erst die Bahn-Ereignisse der aktuell gebundenen Nummern sichern,
     //           bevor Nummern entfernt oder neu vergeben werden. So wird jede Bahn noch ihrem bisherigen
@@ -503,8 +524,12 @@ function lc_bridge_sync(PDO $pdo, ?PDO $writebackPdo = null): array
                 //           dies gingen die Bahnen des Vorgaengers bei einem Nummernwechsel verloren.
                 $altTid = (int)$ist[$nummer];
                 $stand  = (int)($liveCount[$nummer] ?? 0);
+                // @doc-note Gelingt der Rueckschreib an den Vorgaenger nicht, wird der Wechsel in diesem Lauf
+                //           ausgelassen (Nummer bleibt beim Vorgaenger) und im naechsten Lauf erneut versucht.
+                if (!$writeBack($stand, $altTid)) {
+                    continue;
+                }
                 $ledger[$altTid] = $stand;
-                $writebacks[] = [$stand, $altTid];
                 $stats['carried']++;
                 // @doc-note Erst nach gesichertem Vorgaenger-Stand die Live-Felder auf den Uebertragsstand
                 //           des neuen Inhabers setzen (Ledger wurde in diesem Lauf ggf. bereits aufgefrischt).
@@ -520,8 +545,12 @@ function lc_bridge_sync(PDO $pdo, ?PDO $writebackPdo = null): array
                 if ($inIst) {
                     $altTid = (int)$ist[$nummer];
                     $stand  = (int)($liveCount[$nummer] ?? 0);
+                    // @doc-note Gelingt der Rueckschreib nicht, bleibt die Nummer gebunden (Zeile und Bindung
+                    //           unangetastet) und wird im naechsten Lauf erneut versucht - kein Bahnenverlust.
+                    if (!$writeBack($stand, $altTid)) {
+                        continue;
+                    }
                     $ledger[$altTid] = $stand;
-                    $writebacks[] = [$stand, $altTid];
                     $stats['carried']++;
                 }
                 $delRow->execute([$nummer]);
@@ -537,19 +566,8 @@ function lc_bridge_sync(PDO $pdo, ?PDO $writebackPdo = null): array
         throw $e;
     }
 
-    // @doc-note Nur die CheckDeck-Seite darf teilnehmer fortschreiben; Fehler werden protokolliert, der bereits
-    //           abgeschlossene Live-Abgleich bleibt davon unberuehrt.
-    if ($writebackPdo !== null && $hasLedger && $writebacks !== []) {
-        try {
-            $updLedger = $writebackPdo->prepare('UPDATE teilnehmer SET geschwommene_bahnen = ? WHERE id = ?');
-            foreach ($writebacks as $writeback) {
-                $updLedger->execute([$writeback[0], $writeback[1]]);
-            }
-        } catch (Throwable $e) {
-            error_log('lc_bridge: Rueckschreib des Bahnenstands fehlgeschlagen: ' . $e->getMessage());
-        }
-    }
-
+    // @doc-note Der Bahnen-Rueckschreib wurde bereits je betroffener Nummer vor dem Entfernen/Neubinden
+    //           ausgefuehrt (siehe $writeBack); die Bruecken-Transaktion bleibt damit frei von Fremd-DML.
     $stats['affected'] = $stats['inserted'] + $stats['updated'] + $stats['adopted'] + $stats['reset'] + $stats['removed'];
 
     return $stats;
