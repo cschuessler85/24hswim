@@ -1,0 +1,55 @@
+# MariaDB-Servereinstellungen fuer den Check-Deck-VPS
+# Ablage: /etc/mysql/mariadb.conf.d/99-checkdeck.cnf
+# Zielumgebung: Debian 12, 1 vCPU, 1 GB RAM, MariaDB 10.11/11.x, kein Docker.
+#
+# Nach dem Ablegen MariaDB neu starten:  sudo systemctl restart mariadb
+#
+# Faustregel fuer 1 GB RAM: InnoDB-Bufferpool 256M, Verbindungen knapp halten und
+# Per-Connection-Puffer klein, damit weder MariaDB noch PHP-FPM in den Swap laufen.
+
+[mysqld]
+# --- Bindung ---
+# Nur lokal erreichbar. Die Anwendung verbindet sich ausschliesslich ueber 127.0.0.1.
+bind-address            = 127.0.0.1
+skip-name-resolve       = 1
+
+# --- Arbeitsspeicher ---
+# Groesster Einzelposten. InnoDB-Pufferpool fuer Tabellen-/Indexdaten.
+innodb_buffer_pool_size = 256M
+# Log-Datei fuer die Wiederherstellung; 64M ist fuer diese Groesse ausreichend.
+innodb_log_file_size    = 64M
+innodb_flush_method     = O_DIRECT
+
+# --- Verbindungen und Threads ---
+# Check Deck + LaneCounter erzeugen nur wenige gleichzeitige Verbindungen.
+max_connections         = 40
+thread_cache_size       = 16
+table_open_cache        = 400
+# Kleine Per-Connection-Puffer (sparen RAM bei vielen schnellen Abfragen).
+sort_buffer_size        = 512K
+read_buffer_size        = 256K
+tmp_table_size          = 16M
+max_heap_table_size     = 16M
+
+# --- Zeichensatz ---
+character-set-server    = utf8mb4
+collation-server        = utf8mb4_unicode_ci
+
+# --- Zeit ---
+# Standardzeitzone UTC: Check Deck rechnet Zeitstempel bewusst in PHP um
+# (lc_bridge_local_datetime, LC_BRIDGE_TZ=Europe/Berlin). NOW()/CURRENT_TIMESTAMP
+# werden fuer created_at/updated_at verwendet; UTC haelt die Datenbasis eindeutig.
+default_time_zone       = '+00:00'
+
+# --- Protokollierung ---
+# Keine allgemeinen Query-Logs im Normalbetrieb (Datensparsamkeit, I/O, DSGVO).
+slow_query_log          = 0
+log_error               = /var/log/mysql/error.log
+
+# --- InnoDB-Verhalten ---
+# Barrierefreiheit/Stabilitaet: Standard 1 genuegt; bei reinem SSD-Host kann 2
+# den Durchsatz erhoehen, ist aber bei Stromausfall riskanter. Bewusst bei 1 belassen.
+innodb_flush_log_at_trx_commit = 1
+
+[client]
+default-character-set   = utf8mb4
