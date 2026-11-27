@@ -6,7 +6,8 @@
  * @doc-purpose Verwaltungsseite der LaneCounter-Bruecke: zeigt Status und verwaiste Zeilen der Live-Tabelle
  *             schwimmer und erlaubt einen sofortigen Abgleich sowie das Aufraeumen harmloser Zeilen.
  * @doc-entry HTTP-Aufruf durch berechtigte Benutzer (participants.edit).
- * @doc-input Gemeinsame MySQL-Datenbank; Zugangsdaten ueber LC_DB_USER/LC_DB_PASS (auf dem Webspace identisch mit DB_USER/DB_PASS).
+ * @doc-input Gemeinsame MySQL-Datenbank; die Bruecke nutzt den eigenen DB-Benutzer LC_DB_USER/LC_DB_PASS
+ *            (auf dem VPS cd_bridge).
  * @doc-output Statusuebersicht und Ergebnismeldungen als HTML.
  * @doc-side-effects Loest auf Anforderung lc_bridge_sync() bzw. lc_bridge_cleanup_harmless() aus.
  * @doc-note Mobile-first: die Seite ist ohne Laptop bedienbar (Viewport-Meta, umbruchfaehige Karten/Tabellen).

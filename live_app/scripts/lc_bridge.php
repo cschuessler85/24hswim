@@ -6,7 +6,8 @@
  * @doc-purpose Fuehrt die Uebernahme bezahlter Teilnehmer mit Startnummer aus teilnehmer in die
  *             LaneCounter-Tabelle schwimmer einmalig explizit aus.
  * @doc-entry CLI-Aufruf: php scripts/lc_bridge.php
- * @doc-input Gemeinsame MySQL-Datenbank; Zugangsdaten ueber LC_DB_USER/LC_DB_PASS (auf dem Webspace identisch mit DB_USER/DB_PASS).
+ * @doc-input Gemeinsame MySQL-Datenbank; die Bruecke verbindet sich mit eigenem DB-Benutzer ueber
+ *            LC_DB_USER/LC_DB_PASS (auf dem VPS cd_bridge).
  * @doc-output Statuszeile mit Kandidatenzahl und geschriebenen Zeilen.
  * @doc-side-effects Legt fehlende schwimmer-Zeilen an und aktualisiert Stammdaten bestehender Zeilen;
  *                  die Live-Felder bahnanzahl, strecke, auf_bahn und aktiv bleiben unangetastet.
