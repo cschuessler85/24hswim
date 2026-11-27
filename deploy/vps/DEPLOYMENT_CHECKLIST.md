@@ -7,8 +7,8 @@ Zielstruktur:
 
 | Anwendung    | Pfad                          | Öffentlicher Webroot            | Domain                          |
 | ------------ | ----------------------------- | ------------------------------- | ------------------------------- |
-| Check Deck   | `/var/www/checkdeck/`         | `/var/www/checkdeck/live_web`   | `CHANGE_ME_CHECKDECK_DOMAIN`   |
-| LaneCounter  | `/var/www/lanecounter/`       | `/var/www/lanecounter/php`      | `CHANGE_ME_LANECOUNTER_DOMAIN`     |
+| Check Deck   | `/var/www/checkdeck/`         | `/var/www/checkdeck/live_web`   | `CHANGE_ME_CHECKDECK_DOMAIN`    |
+| LaneCounter  | `/var/www/lanecounter/`       | `/var/www/lanecounter/php`      | `CHANGE_ME_LANECOUNTER_DOMAIN`  |
 
 Beide Anwendungen teilen sich **eine** Datenbank (`dlrg_schwimmen`) und **einen** PHP-FPM-Socket.
 
@@ -19,6 +19,23 @@ Beide Anwendungen teilen sich **eine** Datenbank (`dlrg_schwimmen`) und **einen*
 > und ohne Secrets und wird daher mitversioniert; `.env`, Passwörter und Backups bleiben ignoriert.
 
 Alle Befehle werden als `root` bzw. mit `sudo` ausgeführt, sofern nicht anders angegeben.
+
+---
+
+## Zwei Wege zu den Konfigurationsdateien
+
+Alle Platzhalter lassen sich auf zwei Arten füllen – beide führen zum identischen Ergebnis.
+In den betroffenen Schritten (**3, 7, 8 und 9**) ist jeweils **Weg A** und **Weg B** angegeben.
+
+- **Weg A – Skript (empfohlen, weniger Tippfehler):** `deploy/vps/prepare-config.sh` erzeugt aus den
+  versionierten Vorlagen fertige Dateien in einem Zielverzeichnis (Default `/root/checkdeck-config`),
+  setzt beide Domains ein und ersetzt **jeden** `CHANGE_ME_*`-Platzhalter durch ein frisch generiertes
+  Zufallspasswort. Die Vorlagen im Repo bleiben unangetastet.
+- **Weg B – Handarbeit:** Du kopierst die Vorlagen selbst und ersetzt jeden Platzhalter von Hand
+  (Editor auf dem Server / `nano`). Passwörter z. B. mit `openssl rand -base64 32` erzeugen.
+
+> Beide Wege erzeugen am Ende dieselben Dateien. Weg A ist schneller und schließt Tippfehler aus,
+> Weg B braucht keine Skript-Ausführung und ist vollständig transparent.
 
 ---
 
@@ -69,6 +86,12 @@ sudo mkdir -p /var/www/checkdeck /var/www/lanecounter
 #   /var/www/lanecounter/static/    (Assets)
 #   /var/www/lanecounter/config.json
 #   /var/www/lanecounter/data/      (falls vorhanden)
+
+# Deploy-Vorlagen ebenfalls auf den Server legen (nur Lesen/Kopieren, keine Secrets):
+#   /root/deploy/vps/               -> setup_db_users.sql, nginx-checkdeck.conf,
+#                                      nginx-lanecounter.conf, cron-checkdeck,
+#                                      prepare-config.sh, mariadb-99-checkdeck.cnf,
+#                                      php-fpm-tuning.conf, logrotate-checkdeck
 ```
 
 Schreibrechte für den Webserver-Benutzer (nur die Laufzeitverzeichnisse):
@@ -87,21 +110,49 @@ sudo chmod 0750 /var/www/checkdeck/live_app/storage
 
 ## Schritt 3 – Datenbankbenutzer anlegen (5-User-Modell)
 
-Datei `setup_db_users.sql` auf den Server kopieren, **alle `CHANGE_ME_*` durch echte, lange
-Zufallspasswörter ersetzen** und ausführen:
+### Weg A – Passwörter automatisch erzeugen und einsetzen (empfohlen)
+
+```bash
+# Erzeugt aus den Vorlagen fertige Dateien in /root/checkdeck-config:
+#   - Domains werden eingesetzt
+#   - jeder CHANGE_ME_* wird zu einem frischen Zufallspasswort
+sudo bash /root/deploy/vps/prepare-config.sh <checkdeck-domain> <lanecounter-domain>
+
+# Benutzer samt Rechten anlegen (Passwörter sind bereits eingesetzt):
+sudo mariadb < /root/checkdeck-config/setup_db_users.sql
+```
+
+Erzeugte Dateien in `/root/checkdeck-config/` (Verzeichnis `0700`):
+
+| Datei                      | Inhalt                                                        |
+| -------------------------- | ------------------------------------------------------------- |
+| `setup_db_users.sql`       | 5 Datenbankbenutzer mit gesetzten Passwörtern                 |
+| `nginx-checkdeck.conf`     | Server-Block Check Deck mit echter Domain                      |
+| `nginx-lanecounter.conf`   | Server-Block LaneCounter mit echter Domain                     |
+| `cron-checkdeck`           | Cron mit Backup-/DSGVO-Passwörtern                             |
+| `.env`                     | Check-Deck-Konfiguration (cd_app/cd_bridge, Origin, Bug-Report) |
+| `lanecounter-config.json`  | LaneCounter-Konfiguration (lc_app)                             |
+| `passwords.txt`            | Klartext-Übersicht (`0600`, nur root)                          |
+
+> **Wichtig:** `/root/checkdeck-config/passwords.txt` enthält die Passwörter im Klartext. Nur für
+> root lesbar halten und niemals in Git, Tickets oder einen Chat kopieren.
+
+### Weg B – Passwörter von Hand setzen
 
 ```bash
 # Passwörter sicher erzeugen (je Benutzer ein eigener Wert), z. B.:
 openssl rand -base64 32
 
-# Platzhalter in der Datei ersetzen (Editor), dann:
-sudo mariadb < /root/deploy/vps/setup_db_users.sql
+# Vorlage kopieren, alle CHANGE_ME_* im Editor ersetzen, dann ausführen:
+sudo cp /root/deploy/vps/setup_db_users.sql /root/setup_db_users.sql
+sudo nano /root/setup_db_users.sql
+sudo mariadb < /root/setup_db_users.sql
 ```
+
+### Kontrolle und Passwort-Zuordnung (für beide Wege)
 
 Erwartete Kontrollausgabe am Ende: `SHOW GRANTS` für `cd_migrator`, `cd_backup`, `cd_app`,
 `cd_bridge`, `lc_app` – jeweils beschränkt auf `@'127.0.0.1'`.
-
-Passwort-Zuordnung merken:
 
 | Benutzer      | Verwendung                                   | Ablage                                 |
 | ------------- | -------------------------------------------- | -------------------------------------- |
@@ -168,13 +219,27 @@ ls -l /run/php/php8.3-fpm-checkdeck.sock     # Socket muss existieren
 
 ## Schritt 7 – nginx-Serverblöcke und TLS
 
+### Weg A – fertige Server-Blöcke übernehmen (Domains bereits eingesetzt)
+
+```bash
+sudo cp /root/checkdeck-config/nginx-checkdeck.conf   /etc/nginx/sites-available/checkdeck
+sudo cp /root/checkdeck-config/nginx-lanecounter.conf /etc/nginx/sites-available/lanecounter
+```
+
+### Weg B – Vorlagen kopieren und Domains von Hand ersetzen
+
 ```bash
 sudo cp /root/deploy/vps/nginx-checkdeck.conf   /etc/nginx/sites-available/checkdeck
 sudo cp /root/deploy/vps/nginx-lanecounter.conf /etc/nginx/sites-available/lanecounter
 
-# LaneCounter-Domain in der Datei bestätigen (Standard: CHANGE_ME_LANECOUNTER_DOMAIN):
-sudo nano /etc/nginx/sites-available/lanecounter
+# In beiden Dateien die Domains ersetzen (server_name UND ssl_certificate-Pfade):
+sudo nano /etc/nginx/sites-available/checkdeck     # CHANGE_ME_CHECKDECK_DOMAIN
+sudo nano /etc/nginx/sites-available/lanecounter   # CHANGE_ME_LANECOUNTER_DOMAIN
+```
 
+### Aktivieren (für beide Wege)
+
+```bash
 sudo ln -sf /etc/nginx/sites-available/checkdeck   /etc/nginx/sites-enabled/checkdeck
 sudo ln -sf /etc/nginx/sites-available/lanecounter /etc/nginx/sites-enabled/lanecounter
 
@@ -187,15 +252,15 @@ sudo nginx -t && sudo systemctl reload nginx
 TLS-Zertifikate ausstellen (ergänzt die `ssl_certificate`-Pfade):
 
 ```bash
-sudo certbot --nginx -d CHANGE_ME_CHECKDECK_DOMAIN -d CHANGE_ME_LANECOUNTER_DOMAIN
+sudo certbot --nginx -d <checkdeck-domain> -d <lanecounter-domain>
 sudo systemctl reload nginx
 ```
 
 Prüfen:
 
 ```bash
-curl -sI https://CHANGE_ME_CHECKDECK_DOMAIN | head -n 20   # HTTP/2 200/302, HSTS-Header
-curl -sI https://CHANGE_ME_LANECOUNTER_DOMAIN | head -n 20
+curl -sI https://<checkdeck-domain> | head -n 20   # HTTP/2 200/302, HSTS-Header
+curl -sI https://<lanecounter-domain> | head -n 20
 ```
 
 ---
@@ -204,20 +269,26 @@ curl -sI https://CHANGE_ME_LANECOUNTER_DOMAIN | head -n 20
 
 ### Check Deck (`/var/www/checkdeck/live_app/config/.env`)
 
+**Weg A** – fertige `.env` direkt übernehmen:
+
+```bash
+sudo cp /root/checkdeck-config/.env /var/www/checkdeck/live_app/config/.env
+```
+
+**Weg B** – Vorlage kopieren und Werte von Hand eintragen:
+
 ```bash
 sudo cp /var/www/checkdeck/live_app/config/.env.example /var/www/checkdeck/live_app/config/.env
 sudo nano /var/www/checkdeck/live_app/config/.env
-sudo chown www-data:www-data /var/www/checkdeck/live_app/config/.env
-sudo chmod 0640 /var/www/checkdeck/live_app/config/.env
 ```
 
-In der `.env` **zwingend** setzen:
+In der `.env` **zwingend** setzen (Weg B; bei Weg A bereits enthalten):
 
 ```
 APP_ENV=production
 APP_DEBUG=0
-APP_ORIGIN=https://CHANGE_ME_CHECKDECK_DOMAIN
-WEBAUTHN_RP_ID=CHANGE_ME_CHECKDECK_DOMAIN
+APP_ORIGIN=https://<checkdeck-domain>
+WEBAUTHN_RP_ID=<checkdeck-domain>
 DB_HOST=127.0.0.1
 DB_NAME=dlrg_schwimmen
 DB_USER=cd_app
@@ -231,10 +302,16 @@ LC_DB_PASS=<Passwort cd_bridge>
 
 ### LaneCounter (`/var/www/lanecounter/config.json`)
 
+**Weg A** – fertige Datei übernehmen:
+
+```bash
+sudo cp /root/checkdeck-config/lanecounter-config.json /var/www/lanecounter/config.json
+```
+
+**Weg B** – Datei anlegen und Werte eintragen:
+
 ```bash
 sudo nano /var/www/lanecounter/config.json
-sudo chown www-data:www-data /var/www/lanecounter/config.json
-sudo chmod 0640 /var/www/lanecounter/config.json
 ```
 
 Relevante Schlüssel (Format der JSON-Datei):
@@ -263,15 +340,36 @@ sudo find /var/www/checkdeck /var/www/lanecounter -type f -exec chmod 0640 {} \;
 sudo chmod 0700 /var/www/checkdeck/live_app/storage/sessions
 ```
 
+### Erst-Admin anlegen (Pflicht)
+
+Ohne Nutzer ist der Login gesperrt. Das Passwort wird interaktiv abgefragt, nie als Argument:
+
+```bash
+cd /var/www/checkdeck/live_app
+sudo -u www-data php scripts/create_admin.php <benutzername> admin
+```
+
 ---
 
 ## Schritt 9 – Cron einrichten und Funktion prüfen
+
+**Weg A** – fertige Cron-Datei übernehmen (Passwörter bereits gesetzt):
+
+```bash
+sudo cp /root/checkdeck-config/cron-checkdeck /etc/cron.d/checkdeck
+```
+
+**Weg B** – Vorlage kopieren und Passwörter von Hand eintragen:
 
 ```bash
 sudo cp /root/deploy/vps/cron-checkdeck /etc/cron.d/checkdeck
 # Passwörter für Backup/DSGVO in der Datei eintragen (CHANGE_ME_BACKUP, CHANGE_ME_MIGRATOR):
 sudo nano /etc/cron.d/checkdeck
-# Datei enthält Klartext-Passwörter -> nur für root lesbar halten:
+```
+
+Rechte setzen (für beide Wege – die Datei enthält Klartext-Passwörter):
+
+```bash
 sudo chown root:root /etc/cron.d/checkdeck
 sudo chmod 0600 /etc/cron.d/checkdeck
 sudo systemctl restart cron
@@ -294,8 +392,8 @@ ls -l storage/backups/
 
 Abnahme-Checks:
 
-- [ ] `https://CHANGE_ME_CHECKDECK_DOMAIN` lädt Check Deck, Login möglich.
-- [ ] `https://CHANGE_ME_LANECOUNTER_DOMAIN` lädt LaneCounter.
+- [ ] `https://<checkdeck-domain>` lädt Check Deck, Login möglich (nach Schritt 8 – Erst-Admin).
+- [ ] `https://<lanecounter-domain>` lädt LaneCounter.
 - [ ] `storage/`, `.env`, `config.json` sind über die Domains **nicht** abrufbar.
 - [ ] `cron-lc_bridge.log` zeigt minütliche erfolgreiche Läufe.
 - [ ] `storage/backups/` erhält täglich eine neue Sicherung.
