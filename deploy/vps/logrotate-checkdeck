@@ -1,0 +1,24 @@
+# Logrotation fuer Check Deck (VPS)
+# Ablage: /etc/logrotate.d/checkdeck
+#
+# Rotiert die Laufzeit-Logs der Cron-Skripte (Bruecke, Backup, DSGVO-Bereinigung)
+# auf dem 10-GB-SSD, damit sie nicht unbegrenzt wachsen. copytruncate, weil der
+# schreibende Prozess die Datei offen haelt und sonst in die bereits rotierte
+# Datei weiterschreiben wuerde.
+#
+# Nach dem Ablegen pruefen:
+#   sudo logrotate -d /etc/logrotate.d/checkdeck   # Dry-Run (nichts aendern)
+#   sudo logrotate -f /etc/logrotate.d/checkdeck   # einmal erzwingen
+#
+# su www-data www-data: die Log-Dateien gehoeren dem Web-Benutzer (storage/logs).
+
+/var/www/checkdeck/live_app/storage/logs/*.log {
+    size 10M
+    rotate 4
+    compress
+    delaycompress
+    missingok
+    notifempty
+    copytruncate
+    su www-data www-data
+}

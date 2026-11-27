@@ -22,14 +22,14 @@ innodb_flush_method     = O_DIRECT
 
 # --- Verbindungen und Threads ---
 # Check Deck + LaneCounter erzeugen nur wenige gleichzeitige Verbindungen.
-max_connections         = 40
+max_connections         = 24
 thread_cache_size       = 16
 table_open_cache        = 400
 # Kleine Per-Connection-Puffer (sparen RAM bei vielen schnellen Abfragen).
 sort_buffer_size        = 512K
 read_buffer_size        = 256K
-tmp_table_size          = 16M
-max_heap_table_size     = 16M
+tmp_table_size          = 12M
+max_heap_table_size     = 12M
 
 # --- Zeichensatz ---
 character-set-server    = utf8mb4

@@ -7,14 +7,16 @@ Zielstruktur:
 
 | Anwendung    | Pfad                          | Öffentlicher Webroot            | Domain                          |
 | ------------ | ----------------------------- | ------------------------------- | ------------------------------- |
-| Check Deck   | `/var/www/checkdeck/`         | `/var/www/checkdeck/live_web`   | `dlrg.corbinianschuessler.de`   |
-| LaneCounter  | `/var/www/lanecounter/`       | `/var/www/lanecounter/php`      | `lc.corbinianschuessler.de`     |
+| Check Deck   | `/var/www/checkdeck/`         | `/var/www/checkdeck/live_web`   | `CHANGE_ME_CHECKDECK_DOMAIN`   |
+| LaneCounter  | `/var/www/lanecounter/`       | `/var/www/lanecounter/php`      | `CHANGE_ME_LANECOUNTER_DOMAIN`     |
 
 Beide Anwendungen teilen sich **eine** Datenbank (`dlrg_schwimmen`) und **einen** PHP-FPM-Socket.
 
 > **Sicherheit:** In allen hier beschriebenen Schritten werden ausschließlich Platzhalter
-> (`CHANGE_ME_*`) verwendet. Echte Passwörter trägst du erst auf dem Server ein – niemals in
-> Dateien, Tickets oder Git. Die Datei `deploy/` wird bewusst nicht versioniert (siehe `.gitignore`).
+> (`CHANGE_ME_*`) verwendet – auch für die Domains (`CHANGE_ME_CHECKDECK_DOMAIN` und
+> `CHANGE_ME_LANECOUNTER_DOMAIN`). Echte Passwörter und Hostnamen trägst du erst auf dem Server ein –
+> niemals in Dateien, Tickets oder Git. `deploy/` enthält nur Schema- und Recht-Vorlagen ohne Daten
+> und ohne Secrets und wird daher mitversioniert; `.env`, Passwörter und Backups bleiben ignoriert.
 
 Alle Befehle werden als `root` bzw. mit `sudo` ausgeführt, sofern nicht anders angegeben.
 
@@ -143,7 +145,7 @@ sudo mariadb -u cd_migrator -p dlrg_schwimmen -e "SHOW TABLES;"
 sudo cp /root/deploy/vps/mariadb-99-checkdeck.cnf /etc/mysql/mariadb.conf.d/99-checkdeck.cnf
 sudo systemctl restart mariadb
 sudo mariadb -e "SELECT @@bind_address, @@innodb_buffer_pool_size, @@max_connections, @@time_zone;"
-# Erwartet: 127.0.0.1 | 268435456 | 40 | +00:00
+# Erwartet: 127.0.0.1 | 268435456 | 24 | +00:00
 ```
 
 ---
@@ -160,6 +162,7 @@ ls -l /run/php/php8.3-fpm-checkdeck.sock     # Socket muss existieren
 
 > **Urkunden:** Im Live-Betrieb gilt `memory_limit = 64M`. Erst für die mPDF-Urkundenerzeugung
 > (`export.php`) nach der Veranstaltung im Pool auf `256M` anheben und `sudo systemctl reload php8.3-fpm`.
+> Mit `pm.max_children = 3` bleibt auch dann `3 × 256M = 768M` unter dem 1-GB-Limit.
 
 ---
 
@@ -169,7 +172,7 @@ ls -l /run/php/php8.3-fpm-checkdeck.sock     # Socket muss existieren
 sudo cp /root/deploy/vps/nginx-checkdeck.conf   /etc/nginx/sites-available/checkdeck
 sudo cp /root/deploy/vps/nginx-lanecounter.conf /etc/nginx/sites-available/lanecounter
 
-# LaneCounter-Domain in der Datei bestätigen (Standard: lc.corbinianschuessler.de):
+# LaneCounter-Domain in der Datei bestätigen (Standard: CHANGE_ME_LANECOUNTER_DOMAIN):
 sudo nano /etc/nginx/sites-available/lanecounter
 
 sudo ln -sf /etc/nginx/sites-available/checkdeck   /etc/nginx/sites-enabled/checkdeck
@@ -184,15 +187,15 @@ sudo nginx -t && sudo systemctl reload nginx
 TLS-Zertifikate ausstellen (ergänzt die `ssl_certificate`-Pfade):
 
 ```bash
-sudo certbot --nginx -d dlrg.corbinianschuessler.de -d lc.corbinianschuessler.de
+sudo certbot --nginx -d CHANGE_ME_CHECKDECK_DOMAIN -d CHANGE_ME_LANECOUNTER_DOMAIN
 sudo systemctl reload nginx
 ```
 
 Prüfen:
 
 ```bash
-curl -sI https://dlrg.corbinianschuessler.de | head -n 20   # HTTP/2 200/302, HSTS-Header
-curl -sI https://lc.corbinianschuessler.de | head -n 20
+curl -sI https://CHANGE_ME_CHECKDECK_DOMAIN | head -n 20   # HTTP/2 200/302, HSTS-Header
+curl -sI https://CHANGE_ME_LANECOUNTER_DOMAIN | head -n 20
 ```
 
 ---
@@ -213,8 +216,8 @@ In der `.env` **zwingend** setzen:
 ```
 APP_ENV=production
 APP_DEBUG=0
-APP_ORIGIN=https://dlrg.corbinianschuessler.de
-WEBAUTHN_RP_ID=dlrg.corbinianschuessler.de
+APP_ORIGIN=https://CHANGE_ME_CHECKDECK_DOMAIN
+WEBAUTHN_RP_ID=CHANGE_ME_CHECKDECK_DOMAIN
 DB_HOST=127.0.0.1
 DB_NAME=dlrg_schwimmen
 DB_USER=cd_app
@@ -291,9 +294,26 @@ ls -l storage/backups/
 
 Abnahme-Checks:
 
-- [ ] `https://dlrg.corbinianschuessler.de` lädt Check Deck, Login möglich.
-- [ ] `https://lc.corbinianschuessler.de` lädt LaneCounter.
+- [ ] `https://CHANGE_ME_CHECKDECK_DOMAIN` lädt Check Deck, Login möglich.
+- [ ] `https://CHANGE_ME_LANECOUNTER_DOMAIN` lädt LaneCounter.
 - [ ] `storage/`, `.env`, `config.json` sind über die Domains **nicht** abrufbar.
 - [ ] `cron-lc_bridge.log` zeigt minütliche erfolgreiche Läufe.
 - [ ] `storage/backups/` erhält täglich eine neue Sicherung.
 - [ ] Kein `.env`/Secret in `git status --ignored` als zu committende Datei.
+
+---
+
+## Schritt 10 – Logrotation einrichten
+
+Damit die Laufzeit-Logs (Brücke, Backup, DSGVO-Bereinigung) das 10-GB-SSD nicht füllen:
+
+```bash
+sudo cp /root/deploy/vps/logrotate-checkdeck /etc/logrotate.d/checkdeck
+sudo logrotate -d /etc/logrotate.d/checkdeck   # Dry-Run: zeigt nur die geplanten Aktionen
+sudo logrotate -f /etc/logrotate.d/checkdeck   # einmal erzwingen und Ergebnis prüfen
+ls -l /var/www/checkdeck/live_app/storage/logs/
+```
+
+Abnahme-Check:
+
+- [ ] `logrotate -f` rotiert `*.log` ab 10 MB und behält die letzten 4 Stände (komprimiert).
