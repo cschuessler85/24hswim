@@ -2,7 +2,8 @@
 
 > **Projekt:** Check Deck – Event- und Teilnehmerverwaltung für das 24h-Schwimmen der DLRG Sankt Augustin e.V.
 > **Stack:** PHP ≥ 8.2 (`declare(strict_types=1)`, PSR-12) · MySQL/MariaDB (PDO, `pdo_mysql`) · Vanilla JS (Zero-CDN)
-> **Stand der Doku:** automatisch aus dem Quellcode abgeleitet. Alle Angaben stammen aus `live_app/`, `live_web/`, `setup.sql` und den `@doc-*`-, PHPDoc- und JSDoc-Blöcken.
+> **Betrieb:** VPS (Debian 12, nginx + PHP-FPM 8.3 + MariaDB) mit Split-Webroot und 5-User-Datenbankmodell; historisch auch Strato-Webspace.
+> **Stand der Doku:** automatisch aus dem Quellcode abgeleitet. Alle Angaben stammen aus `live_app/`, `live_web/`, `deploy/vps/`, `setup.sql` und den `@doc-*`-, PHPDoc- und JSDoc-Blöcken.
 > **Hinweis:** Diese Referenz enthält ausschließlich Platzhalter. Sie enthält bewusst **keine** echten Zugangsdaten, Hosts, Personen- oder Kontaktdaten.
 
 **Inhaltsverzeichnis**
@@ -40,9 +41,11 @@ live_app/                     ← privat (nicht über HTTP erreichbar)
 └─ .htaccess                  ← „Require all denied"
 ```
 
-**Ablauf eines Aufrufs:** Der öffentliche Wrapper (z. B. `live_web/admin.php`) bindet `live_web/_bootstrap.php` ein. `app_private_root()` lokalisiert das private Wurzelverzeichnis (über `APP_PRIVATE_ROOT` oder bekannte Kandidatenpfade), `app_require_private()` lädt die zugehörige private Datei aus `live_app/`. Fehlt die Datei oder die Wurzel, antwortet der Loader mit HTTP 500 und Klartextmeldung (kein Stacktrace).
+**Ablauf eines Aufrufs:** Der öffentliche Wrapper (z. B. `live_web/admin.php`) bindet `live_web/_bootstrap.php` ein. `app_private_root()` lokalisiert das private Wurzelverzeichnis (zuerst über die Umgebungsvariable `APP_PRIVATE_ROOT`, danach über bekannte Kandidatenpfade), `app_require_private()` lädt die zugehörige private Datei aus `live_app/`. Fehlt die Datei oder die Wurzel, antwortet der Loader mit HTTP 500 und Klartextmeldung (kein Stacktrace).
 
-Bekannte Wrapper-Routen (Auswahl): `index.php`, `admin.php`, `numbers.php`, `export.php`, `timeframes.php`, `bridge.php`, `impressum.php`, `eventlifkiosk.php` sowie `dashboard/{dashboard,json_live,eventlifkiosk}.php`. Jeder Wrapper ist ein reiner `entrypoint-proxy` ohne eigene Geschäftslogik.
+Bekannte Wrapper-Routen (Auswahl): `index.php`, `admin.php`, `numbers.php`, `export.php`, `timeframes.php`, `bridge.php`, `impressum.php`, `eventlifkiosk.php` sowie `dashboard/{dashboard,eventlifkiosk,json_live}.php`. Jeder Wrapper ist ein reiner `entrypoint-proxy` ohne eigene Geschäftslogik.
+
+**VPS-Pfade (Split-Webroot):** Auf dem VPS liegt der öffentliche Webroot unter `/var/www/checkdeck/live_web` (DocumentRoot), der private Code unter `/var/www/checkdeck/live_app`. nginx reicht das private Wurzelverzeichnis über `fastcgi_param APP_PRIVATE_ROOT /var/www/checkdeck/live_app` an PHP weiter. Der LaneCounter läuft parallel unter `/var/www/lanecounter` mit dem Webroot `/var/www/lanecounter/php` (siehe 5.1).
 
 ### 1.2 Asset-Struktur
 
@@ -54,7 +57,19 @@ Bekannte Wrapper-Routen (Auswahl): `index.php`, `admin.php`, `numbers.php`, `exp
 
 ### 1.3 LaneCounter-Integration
 
-Check Deck und der LaneCounter (Bahn-Zählung) teilen sich **eine gemeinsame MySQL-Datenbank mit einem gemeinsamen DB-Benutzer** (Strato-Webspace: pro Datenbank nur ein Benutzer). Es gibt bewusst **keine** Rechte-Trennung über zwei DB-User.
+Check Deck und der LaneCounter (Bahn-Zählung) laufen auf demselben Server und teilen sich **eine gemeinsame MySQL-Datenbank** (`dlrg_schwimmen`). Es gibt keine HTTP-Schnittstelle zwischen den Anwendungen; der Datenaustausch läuft ausschließlich über Tabellen (Detail-Spezifikation: `docs/SCHNITTSTELLE_LANECOUNTER.md`).
+
+**Datenbankbenutzer (Least Privilege, VPS):** Beide Anwendungen greifen mit **getrennten, minimal berechtigten DB-Benutzern** auf dieselbe Datenbank zu (angelegt über `deploy/vps/setup_db_users.sql`; alle `@'127.0.0.1'`):
+
+| Benutzer | Verwendung | Ablage der Zugangsdaten | Rechte (Kurzfassung) |
+|---|---|---|---|
+| `cd_app` | Check Deck Anwendung | `.env` (`DB_USER`/`DB_PASS`) | CRUD auf `teilnehmer`, `teams`, `startnummern`, `users`, `lane_timeframes`, `access_tokens`, `webauthn_credentials`; `bahn_ereignisse` SELECT/INSERT/UPDATE; `audit_log` SELECT/INSERT/DELETE/DROP; **kein** Zugriff auf `schwimmer`/`actions`/`lc_bindung` |
+| `cd_bridge` | Brücke Check Deck ↔ LaneCounter | `.env` (`LC_DB_USER`/`LC_DB_PASS`) | `SELECT` auf `teilnehmer`, `actions`, `bahn_ereignisse`; CRUD auf `schwimmer` und `lc_bindung` |
+| `lc_app` | LaneCounter Anwendung | `config.json` | CRUD auf `benutzer`, `clients`, `schwimmer`, `actions` |
+| `cd_migrator` | CLI-Migration/DSGVO (nur CLI) | nicht in `.env` | `ALL PRIVILEGES` innerhalb `dlrg_schwimmen` |
+| `cd_backup` | Backup-Cron | inline in der Cron-Datei | `SELECT`, `LOCK TABLES` |
+
+**Historischer Webspace:** In der früheren Strato-Webspace-Umgebung teilten sich beide Anwendungen **einen** gemeinsamen DB-Benutzer (`LC_DB_USER` = `DB_USER`). Auf dem VPS gilt das oben beschriebene Rechtetrennungsmodell (siehe 5.1).
 
 **Beteiligte Tabellen**
 
@@ -66,21 +81,24 @@ Check Deck und der LaneCounter (Bahn-Zählung) teilen sich **eine gemeinsame MyS
 | `lc_bindung` | Check Deck | Bindungs-/Wasserzeichentabelle: `nummer` ↔ `teilnehmer_id` plus `letzte_action_id` |
 | `bahn_ereignisse` | Check Deck | dauerhafter, personenbezogener Spiegel der ADD-Ereignisse (Urkundengrundlage je Zeitfenster) |
 
-**Brücke (`live_app/includes/lc_bridge.php`, CLI: `live_app/scripts/lc_bridge.php`)**
+**Brücke (`live_app/includes/lc_bridge.php`, CLI/cron: `live_app/scripts/lc_bridge.php`)**
 
-- `lc_bridge_sync()` gleicht das **Soll** (alle bezahlten Teilnehmer mit `startnummer > 0`) mit dem **Ist** (`schwimmer`) ab und pflegt `lc_bindung`.
-- Wechselt die Nummer ihren Inhaber, werden die Live-Felder der `schwimmer`-Zeile zurückgesetzt, damit Bahnen nicht „vererbt" werden. Fällt eine Nummer aus dem Soll (Freigabe oder entzogene Zahlung), wird die Zeile entfernt; ihr `bahnanzahl`-Stand wandert nach `teilnehmer.geschwommene_bahnen` (Rückschreib über die CheckDeck-Verbindung).
-- `actions`-Ereignisse werden **vor** dem Bindungsabgleich nach `bahn_ereignisse` gespiegelt; `lc_bindung.letzte_action_id` dient als Wasserzeichen und verhindert Doppelübernahme (`ON DUPLICATE KEY UPDATE` auf `quelle_action_id`).
-- Zeitstempel aus `actions` (üblicherweise UTC/ISO-8601) werden in `Europe/Berlin` umgerechnet.
-- **Konfiguration:** Zugangsdaten kommen aus `LC_DB_USER`/`LC_DB_PASS` (auf dem Webspace identisch mit `DB_USER`/`DB_PASS`). Ohne diese Werte ist die Brücke inaktiv.
-- **Trigger-Politik:** `lc_bridge_maybe_run()` läuft gedrosselt (`LC_BRIDGE_INTERVAL_S`, Default 60 s) **nur im authentifizierten Admin-/Dashboard-Kontext** — nie bei öffentlichen Seitenaufrufen. `lc_bridge_run_now()` erzwingt einen Lauf (Verwaltungsseite `bridge.php`). Fehler werden protokolliert, nicht nach außen gereicht.
+- `lc_bridge_sync()` gleicht das **Soll** (alle bezahlten Teilnehmer mit `startnummer > 0`) mit dem **Ist** (`schwimmer`) ab und pflegt `lc_bindung`. `startnummer` ist durch `uniq_teilnehmer_startnummer` eindeutig, daher gehört jede Nummer höchstens einem Teilnehmer.
+- **Anlegen/Übernehmen:** Fehlt eine Bindung, wird die `schwimmer`-Zeile neu angelegt oder eine bereits vom Zähler erzeugte Zeile übernommen (deren Live-Felder `bahnanzahl`/`strecke`/`auf_bahn`/`aktiv` bleiben dabei erhalten).
+- **Nummernwechsel:** Wechselt eine Nummer zu einem anderen Teilnehmer, werden die Live-Felder zurückgesetzt, damit Bahnen nicht „vererbt" werden. Vor dem Reset wird zwingend der bisherige `bahnanzahl`-Stand des Vorgängers in den Übertragsstand (Ledger) und per Rückschreib gesichert (ARCH-12). Gelingt der Rückschreib nicht, wird der Wechsel in diesem Lauf ausgelassen.
+- **Freigabe/Zahlung entzogen:** Fällt eine Nummer aus dem Soll, wird ihre `schwimmer`-Zeile entfernt und ihr `bahnanzahl`-Stand nach `teilnehmer.geschwommene_bahnen` übertragen (Rückschreib über die **CheckDeck-Verbindung** `cd_app`, Überschreiben statt Addieren). Schlägt der Rückschreib fehl, bleibt die Nummer gebunden und wird im nächsten Lauf erneut versucht — kein Bahnenverlust.
+- **Ereignis-Spiegel:** `actions`-`ADD`-Ereignisse werden **vor** dem Bindungsabgleich personenbezogen nach `bahn_ereignisse` gespiegelt, damit jede Bahn noch ihrem bisherigen Inhaber zugeordnet wird. Zeitstempel (UTC/ISO-8601, erzeugt per `new Date().toISOString()`) werden in `Europe/Berlin` (`LC_BRIDGE_TZ`) umgerechnet. Die `actions` werden in 500er-Chunks gelesen (RAM-Schonung im 1-GB-VPS).
+- **Wasserzeichen:** `lc_bindung.letzte_action_id` verhindert die Doppelübernahme; neue oder neu vergebene Bindungen starten mit dem aktuellen `MAX(actions.id)`, damit ein neuer Inhaber keine Bahnen des Vorgängers erbt. Nach dem Spiegeln wird je Nummer nur bis zur höchsten **erfolgreich** gespiegelten `action_id` vorgerückt; scheitert ein Ereignis (oder hat es einen unlesbaren Zeitstempel), bleibt das Wasserzeichen dieser Nummer stehen und der nächste Lauf verarbeitet es erneut — idempotent über das UNIQUE `bahn_ereignisse.quelle_action_id` (`INSERT ... ON DUPLICATE KEY UPDATE`).
+- **Konfiguration:** Zugangsdaten kommen aus `LC_DB_USER`/`LC_DB_PASS` (auf dem VPS `cd_bridge`). Ohne diese Werte ist die Brücke inaktiv.
+- **Trigger-Politik:** Zwei Wege — (a) **Cron** jede Minute (`flock -n` auf `storage/.lc_bridge.lock`, das mit dem Web-Trigger dieselbe Sperrdatei nutzt) und (b) gedrosselter Hintergrundlauf `lc_bridge_maybe_run()` (`LC_BRIDGE_INTERVAL_S`, Default 60 s) **nur im authentifizierten Admin-/Dashboard-Kontext** — nie bei öffentlichen Seitenaufrufen. `lc_bridge_run_now()` erzwingt einen Lauf (Verwaltungsseite `bridge.php`). Fehler werden protokolliert, nicht nach außen gereicht.
 
 **Datenfluss (Kurzform)**
 
 ```
 Kasse (admin.php) ── mark_paid ─▶ teilnehmer (bezahlt, startnummer)
                                       │
-                         lc_bridge_sync() (gedrosselt/POST/CLI)
+   Cron (jede Minute) bzw. lc_bridge_maybe_run() [nur authentifiziert]
+                          lc_bridge_sync()
                                       ▼
                      schwimmer (LaneCounter) + lc_bindung
                                       │
@@ -94,13 +112,13 @@ Kasse (admin.php) ── mark_paid ─▶ teilnehmer (bezahlt, startnummer)
 - Jede private Route bindet `includes/db_connect.php` (lädt `includes/security_bootstrap.php`, Session-Härtung, Session-Pfad, PDO).
 - Gemeinsame Helfer: `auth_can()` (Deny-by-Default), `csrf_token_get()`/`csrf_token_verify()`, `app_require_post()`, `app_json_response()` (JSON + Status + `never`), `escape()`, `app_csv_safe()`, `app_log_error()`.
 - Fehler werden in Produktion nie im Klartext ausgeliefert; Details gehen in `storage/logs/app-error.log`.
-- Public-Webroot-`.htaccess`: HTTPS-Erzwingung, CSP (Zero-CDN), `X-Frame-Options: SAMEORIGIN`, `nosniff`, HSTS, Sperre für `.sql/.env/.ini/.log/.py/.sh/.md` u. a.
+- **HTTP-Härtung:** Auf dem VPS übernimmt nginx die Header (HTTPS-Redirect, CSP Zero-CDN, `X-Frame-Options: SAMEORIGIN`, `nosniff`, HSTS, `Permissions-Policy`), ergänzt um Zugriffssperren für Dotfiles und `.sql/.env/.ini/.log/.py/.sh/.md/.json` u. a. (`deploy/vps/nginx-checkdeck.conf`). Auf Apache/Webspace spiegelt die Datei `live_web/.htaccess` dieselben Regeln.
 
 ---
 
 ## 2. Datenbank-Schema
 
-**Quellen:** `live_app/setup.sql` (Basisschema, einmalig) und `live_app/scripts/migrate.php` (idempotente Migration inkl. Trigger).
+**Quellen:** `live_app/setup.sql` (Basisschema, einmalig) und `live_app/scripts/migrate.php` (idempotente Migration inkl. Trigger) für die Check-Deck-Tabellen; `deploy/vps/lanecounter_schema.sql` für die LaneCounter-Tabellen (identische Abschrift aus `init_db()`).
 `setup.sql` ist die fachliche „Single Source of Truth" der Struktur; `migrate.php` stellt dieselbe Struktur für Bestandsinstallationen her und ist zusätzlich für Audit-Trigger und Nachrüstungen zuständig. Beide Dateien sind inhaltlich synchron zu halten.
 Zeichenkodierung durchgängig `utf8mb4` / `utf8mb4_unicode_ci`, Engine InnoDB (Transaktionen, FKs).
 
@@ -278,6 +296,19 @@ Marker-Datei `storage/.schema_v5.migrated`, Serialisierung über Datei-Lock `sto
 
 Optionen: `--force` (auch bei vorhandenem Marker), `--force-triggers` (Trigger neu). Exit-Codes: `0` Erfolg/übersprungen, `1` Fehler, `2` unbekannte Option.
 
+### 2.13 LaneCounter-Tabellen (gemeinsame Datenbank)
+
+Diese Tabellen gehören dem LaneCounter und liegen in derselben Datenbank. Auf dem VPS werden sie einmalig über `deploy/vps/lanecounter_schema.sql` (identische Abschrift von `init_db()` aus `php/db.php`) vorab angelegt; im Requestpfad legt LaneCounter sie nur noch idempotent per `CREATE TABLE IF NOT EXISTS` an.
+
+| Tabelle | Zweck | Kernspalten |
+|---|---|---|
+| `benutzer` | LaneCounter-Bediener | `id`, `name`, `benutzername` (UNIQUE), `passwort`, `admin` |
+| `clients` | Zähler-Clients | `id`, `ip`, `benutzer_id` (FK→`benutzer`), `zeitpunkt_letzte_aktion` |
+| `schwimmer` | Live-Zähl-Zeile je Startnummer | `nummer` (PK), `erstellt_von_client_id` (FK→`clients`, nullable), `vorname`, `nachname`, `istKind`, `gruppe`, `bahnanzahl`, `strecke`, `auf_bahn`, `aktiv` |
+| `actions` | Ereignisprotokoll | `id` (PK, AUTO_INCREMENT), `benutzer_id` (FK), `client_id` (FK), `zeitstempel`, `kommando`, `parameter` |
+
+Hinweise: In `schwimmer.erstellt_von_client_id` muss bei fehlendem Client **`NULL`** (nicht `0`) geschrieben werden (FK). `actions.parameter` trägt bei `kommando = 'ADD'` den JSON-Text `[nummer, anzahl, bahnnr]` (Bahnenzahl vorzeichenbehaftet, Rücknahmen als `-1`).
+
 ---
 
 ## 3. Routen-, AJAX- & API-Referenz
@@ -301,6 +332,8 @@ Alle delegieren per `app_require_private()` an die korrespondierende Datei in `l
 | `live_web/dashboard/dashboard.php` | `live_app/dashboard/dashboard.php` | `participants.read` |
 | `live_web/dashboard/eventlifkiosk.php` | `live_app/dashboard/eventlifkiosk.php` | `participants.read` |
 | `live_web/dashboard/json_live.php` | `live_app/dashboard/json_live.php` | `participants.read` |
+
+Hinweis: Die Kiosk-Wrapper delegieren an `live_app/dashboard/eventlifkiosk.php`, das seinerseits die kanonische Datei `live_app/dashboard/event_live.php` per `require` rendert.
 
 ### 3.2 `live_app/index.php` — Voranmeldung (öffentlich)
 
@@ -411,9 +444,9 @@ Grundberechtigung `participants.edit`.
 
 | Aktion | Methode | Parameter | Antwort |
 |---|---|---|---|
-| Status | GET | `standalone=1` (optional) | HTML-Statusübersicht + verwaiste Zeilen |
-| `action=run` | POST | `csrf_token` | HTML-Statistik (angelegt/aktualisiert/übernommen/…) |
-| `action=cleanup` | POST | `csrf_token` | HTML (Anzahl entfernter Zeilen) |
+| Status | GET | `standalone=1` (optional) | HTML-Statusübersicht (Karten: „Bezahlt + Startnr.", „Zeilen in Zeitnahme", „Gebundene Nummern", „Verwaiste Zeilen") + verwaiste Zeilen |
+| `action=run` | POST | `csrf_token` | HTML-Statistik (angelegt/aktualisiert/übernommen/zurückgesetzt/entfernt/Bahnenstand übertragen/Bahn-Ereignisse gespiegelt) |
+| `action=cleanup` | POST | `csrf_token` | HTML (Anzahl entfernter harmloser Zeilen ohne Bahnen) |
 
 ### 3.12 Export — `live_app/export.php`
 
@@ -430,8 +463,8 @@ Grundberechtigung `exports.participants`.
 | Route | Methode | Berechtigung | Parameter | Antwort |
 |---|---|---|---|---|
 | `dashboard/dashboard.php` | GET | `participants.read` | – | HTML-KPI-Übersicht |
-| `dashboard/event_live.php` | GET | `participants.read` | `standalone=1`, `format=json` | HTML-Kiosk bzw. JSON-Übersicht |
-| `dashboard/eventlifkiosk.php` | GET | `participants.read` | – | Wrapper → `event_live.php` |
+| `dashboard/event_live.php` (privat; öffentlich über `eventlifkiosk.php`) | GET | `participants.read` | `standalone=1`, `format=json` | HTML-Kiosk bzw. JSON-Übersicht |
+| `dashboard/eventlifkiosk.php` | GET | `participants.read` | – | Kioskansicht (rendert `event_live.php`) |
 | `dashboard/json_live.php` | GET | `participants.read` | `format=json`, `full=1` | HTML bzw. JSON; `*_full`-Toplisten nur mit `full=1` (Datensparsamkeit) |
 | `impressum.php` | GET | öffentlich | – | HTML-Impressum |
 
@@ -458,7 +491,7 @@ Grundberechtigung `exports.participants`.
 | `app_csv_safe` | `(string $value): string` | Formel-Injektion entschärfen |
 | `app_json_response` | `(array $payload, int $status = 200): never` | JSON-Antwort + Status + `exit` |
 
-**`db_connect.php`** — *bootstrap* · Initialisiert Umgebung, Session, DB-Verbindung, Audit-Kontext.
+**`db_connect.php`** — *bootstrap* · Initialisiert Umgebung, Session, DB-Verbindung, Audit-Kontext und stößt im authentifizierten Admin-/Dashboard-Kontext den gedrosselten Brückenlauf an (auf öffentlichen Seiten wie `index.php` entfällt er).
 
 | Funktion | Signatur | Zweck |
 |---|---|---|
@@ -518,14 +551,18 @@ Grundberechtigung `exports.participants`.
 |---|---|---|
 | `lc_bridge_env` | `(string $key): ?string` | Konfigwert lesen |
 | `lc_bridge_configured` | `(): bool` | Zugangsdaten vollständig? |
-| `lc_bridge_connect` | `(): PDO` | PDO-Verbindung (LC-Zugangsdaten) |
+| `lc_bridge_connect` | `(): PDO` | PDO-Verbindung (LC-/Brücken-Zugangsdaten `cd_bridge`) |
 | `lc_bridge_table_exists` | `(PDO $pdo, string $table): bool` | Tabellenexistenz prüfen |
 | `lc_bridge_column_exists` | `(PDO $pdo, string $table, string $column): bool` | Spaltenexistenz prüfen |
+| `lc_bridge_parse_add` | `(string $parameter): ?array` | JSON-`parameter` (`[nummer, anzahl, bahnnr]`) → `{nummer, bahnen}`; ausgewertet werden nur Feld 0 (Nummer) und 1 (Bahnenzahl, vorzeichenbehaftet) |
+| `lc_bridge_local_datetime` | `(string $raw): ?string` | UTC-Zeitstempel → lokale Ereigniszeit (`Europe/Berlin`) |
+| `lc_bridge_mirror_events` | `(PDO $readPdo, PDO $writePdo, array $bindings, int $actionCeiling): int` | Neue ADD-Ereignisse personenbezogen nach `bahn_ereignisse` spiegeln (Chunk-Read, Wasserzeichen) |
 | `lc_bridge_sync` | `(PDO $pdo, ?PDO $writebackPdo = null): array` | Soll/Ist-Abgleich, Bindung, Ereignis-Spiegelung, Bahnenübertrag |
-| `lc_bridge_maybe_run` | `(?PDO $writebackPdo = null): void` | Gedrosselter Lauf (Intervall) |
-| `lc_bridge_run_now` | `(?PDO $writebackPdo = null): void` | Erzwungener Lauf |
 | `lc_bridge_overview` | `(PDO $pdo): array` | Kennzahlen + verwaiste `schwimmer`-Zeilen |
 | `lc_bridge_cleanup_harmless` | `(PDO $pdo): int` | Verwaiste Zeilen ohne Bahnen entfernen |
+| `lc_bridge_paths` | `(): ?array` | Marker- und Sperrdateipfade (bzw. `null`, wenn kein Lauf zulässig) |
+| `lc_bridge_maybe_run` | `(?PDO $writebackPdo = null): void` | Gedrosselter Lauf (Intervall, `flock`) |
+| `lc_bridge_run_now` | `(?PDO $writebackPdo = null): void` | Erzwungener Lauf (ignoriert Drosselung) |
 
 **`webauthn.php`** — *shared-library* · Passkey-Login (CBOR/COSE-Dekodierung, Signaturprüfung).
 
@@ -590,26 +627,40 @@ Grundberechtigung `exports.participants`.
 
 ## 5. Betrieb, Konfiguration, CLI & Doku-Lücken
 
-### 5.1 Benötigte Umgebung
+### 5.1 VPS-Betriebsmodell
 
-- **PHP ≥ 8.2** (Produktion aktueller Patchstand), Erweiterungen: `pdo_mysql`, `mbstring`, `json`, `openssl` (WebAuthn), `fileinfo` (Backup).
+Zielumgebung ist ein **Strato-Linux-VPS (Debian 12, 1 vCPU, 1 GB RAM, kein Docker)** mit LEMP-Stack:
+
+- **Webserver:** nginx; **PHP:** PHP-FPM 8.3 aus dem Sury-Repo; **DB:** MariaDB auf `127.0.0.1:3306` (nur lokal).
+- **Zwei getrennte Anwendungen, eine Datenbank:** Check Deck (`/var/www/checkdeck`, Webroot `live_web`) und LaneCounter (`/var/www/lanecounter`, Webroot `php`). Beide teilen sich die Datenbank `dlrg_schwimmen` und **einen** PHP-FPM-Socket (`/run/php/php8.3-fpm-checkdeck.sock`).
+- **PHP-FPM-Tuning:** `pm.max_children = 3`, `memory_limit = 64M` im Live-Betrieb (für die mPDF-Urkundenerzeugung `export.php` nach dem Event temporär auf `256M` anheben → `reload`), `display_errors = Off`, Session-Härtung als zweites Netz, OPcache aktiv (`deploy/vps/php-fpm-tuning.conf`).
+- **MariaDB-Tuning:** `innodb_buffer_pool_size = 256M`, `max_connections = 24`, kleine Per-Connection-Puffer, `bind-address = 127.0.0.1`, `default_time_zone = '+00:00'`, `utf8mb4` (`deploy/vps/mariadb-99-checkdeck.cnf`). UTC als Datenbasis ist gewollt; die lokale Umrechnung erfolgt in PHP (`lc_bridge_local_datetime`, `LC_BRIDGE_TZ = Europe/Berlin`).
+- **Datenbankbenutzer (5-User-Modell):** `cd_migrator` (DDL/CLI), `cd_backup` (Backup), `cd_app` (Check Deck), `cd_bridge` (Brücke), `lc_app` (LaneCounter) — alle `@'127.0.0.1'`, angelegt über `deploy/vps/setup_db_users.sql` (siehe Rechte-Übersicht in 1.3).
+- **Cron (`/etc/cron.d/checkdeck`, `0600`, `root:root`):** Brücke jede Minute (`flock -n` auf `storage/.lc_bridge.lock`); Backup täglich 03:15 als `cd_backup`; DSGVO-Bereinigung täglich 04:15 als `cd_migrator` – in der Vorlage **auskommentiert**, also erst nach dem Einkommentieren aktiv und dann zusätzlich nur bei gesetztem `PRIVACY_BAHN_RETENTION_DATUM`. Laufzeit-Logs unter `storage/logs/`.
+- **Logrotation (`/etc/logrotate.d/checkdeck`):** `size 10M`, `rotate 4`, `compress`, `copytruncate`, `su www-data www-data` für `storage/logs/*.log` (10-GB-SSD-Schutz).
+- **Deploy-Artefakte (`deploy/vps/`, versioniert, ohne Daten/Secrets):** `DEPLOYMENT_CHECKLIST.md`, `setup_db_users.sql`, `lanecounter_schema.sql`, `nginx-checkdeck.conf`, `nginx-lanecounter.conf`, `php-fpm-tuning.conf`, `mariadb-99-checkdeck.cnf`, `cron-checkdeck`, `logrotate-checkdeck`, `prepare-config.sh` (erzeugt aus den Vorlagen fertige Dateien mit frisch generierten Passwörtern).
+- **Migration Webspace → VPS:** `.env` auf `DB_USER=cd_app` / `LC_DB_USER=cd_bridge` umstellen; LaneCounter `config.json` auf `127.0.0.1` / `lc_app`. Der frühere Webspace-Betrieb mit einem einzigen gemeinsamen DB-Benutzer gilt nicht mehr.
+
+### 5.2 Benötigte Umgebung
+
+- **PHP ≥ 8.2** (Produktion aktueller Patchstand; VPS: 8.3), Erweiterungen: `pdo_mysql`, `mbstring`, `json`, `openssl` (WebAuthn), `fileinfo` (Backup).
 - **MySQL/MariaDB** mit InnoDB (Transaktionen, FKs). Zugriff ausschließlich über PDO Prepared Statements.
-- **Webserver** Apache mit `mod_rewrite`/`mod_headers` (siehe `.htaccess`), DocumentRoot = `live_web/`.
+- **Webserver:** nginx (VPS, siehe 5.1) oder Apache mit `mod_rewrite`/`mod_headers` (Webspace, `live_web/.htaccess`). DocumentRoot = `live_web/`.
 - Optional: lokale Bibliotheken unter `live_web/static/` (QR-Erzeugung/-Scan). Kein Internet/CDN nötig.
 - **Kein Framework/Composer-Dependency:** `composer.json` fordert nur `php >=8.2`.
 
-### 5.2 Konfiguration (`live_app/config/.env`, Vorlage `.env.example`)
+### 5.3 Konfiguration (`live_app/config/.env`, Vorlage `.env.example`)
 
 | Schlüssel | Zweck | Platzhalter-Beispiel |
 |---|---|---|
 | `APP_ENV` | Laufzeitumgebung (`development`/`production`) | `production` |
 | `APP_DEBUG` | Debug-Modus (Produktion: `0`) | `0` |
-| `APP_ORIGIN` | Kanonische Origin (WebAuthn-Origin/RP-ID) | `https://example.org` |
-| `WEBAUTHN_RP_ID` | Relying-Party-ID (Domain ohne Schema/Port) | `example.org` |
+| `APP_ORIGIN` | Kanonische Origin (WebAuthn-Origin) | `https://checkdeck.example.org` |
+| `WEBAUTHN_RP_ID` | Relying-Party-ID (Domain ohne Schema/Port; leer = aus `APP_ORIGIN` abgeleitet) | `checkdeck.example.org` |
 | `DB_HOST` | MySQL-Host | `127.0.0.1` |
 | `DB_NAME` | Datenbankname | `dlrg_schwimmen` |
-| `DB_USER` / `DB_PASS` | DB-Zugang | `CHANGE_ME` |
-| `LC_DB_USER` / `LC_DB_PASS` | Brücken-Zugang (auf Webspace = `DB_USER`/`DB_PASS`; leer = Brücke inaktiv) | `CHANGE_ME` |
+| `DB_USER` / `DB_PASS` | Check-Deck-Zugang (VPS: `cd_app`) | `cd_app` / `CHANGE_ME` |
+| `LC_DB_USER` / `LC_DB_PASS` | Brücken-Zugang (VPS: `cd_bridge`; leer = Brücke inaktiv) | `cd_bridge` / `CHANGE_ME` |
 | `EVENT_NAME` / `ORG_NAME` | White-Label-Namen | `DLRG 24-Stunden-Schwimmen` / `DLRG Ortsgruppe …` |
 | `POOL_LENGTH_M` / `LANE_COUNT` | Beckenlänge / Bahnanzahl (int > 0) | `100` / `3` |
 | `ALLOW_SETUP_PASSWORD` | Setup-Passwort-Flow erlauben | `0` |
@@ -617,32 +668,32 @@ Grundberechtigung `exports.participants`.
 | `AUDIT_INCLUDE_REQUEST_HASHES` | Request-Hashes ins Audit-Log | `0` |
 | `PRIVACY_BAHN_RETENTION_DATUM` | Aufbewahrungsdatum Bahn-Ereignisse (`YYYY-MM-DD`, leer = keine Löschung) | `2026-12-31` |
 | `BUG_REPORT_EMAIL` / `BUG_REPORT_ENABLED` | Empfänger / Sichtbarkeit „Bug melden" | `bugreport@example.org` / `1` |
-| `APP_PRIVATE_ROOT` (Umgebungsvariable) | Alternativer Pfad zum privaten Wurzelverzeichnis | `/pfad/zu/live_app` |
+| `APP_PRIVATE_ROOT` (Umgebungsvariable, VPS über `fastcgi_param`) | Pfad zum privaten Wurzelverzeichnis | `/var/www/checkdeck/live_app` |
 
-Konstanten aus `config/event.php`: `EVENT_NAME`, `ORG_NAME`, `POOL_LENGTH_M` (Default 100), `LANE_COUNT` (Default 3); ungültige/fehlende Werte fallen auf die Defaults zurück.
+Konstanten aus `config/event.php`: `EVENT_NAME`, `ORG_NAME`, `POOL_LENGTH_M` (Default 100), `LANE_COUNT` (Default 3); ungültige/fehlende Werte fallen auf die Defaults zurück. `LC_DB_USER`/`LC_DB_PASS` liegen bewusst **nicht** als separate Datei vor, sondern in derselben `.env`; LaneCounter-Zugang (`lc_app`) steht in `/var/www/lanecounter/config.json`.
 
-### 5.3 CLI-Skripte
+### 5.4 CLI-Skripte
 
 | Skript | Aufruf | Zweck | Exit |
 |---|---|---|---|
-| `scripts/migrate.php` | `php live_app/scripts/migrate.php [--force] [--force-triggers]` | Schema/Trigger idempotent herstellen | 0/1/2 |
+| `scripts/migrate.php` | `php live_app/scripts/migrate.php [--force] [--force-triggers]` | Schema/Trigger idempotent herstellen (als `cd_migrator`) | 0/1/2 |
 | `scripts/create_admin.php` | `php live_app/scripts/create_admin.php <benutzer> [rolle]` | Admin/Benutzer anlegen (Passwort via STDIN) | 0/1 |
-| `scripts/backup.php` → `backup.php` | `php live_app/scripts/backup.php` | SQL-Dump nach `storage/backups/`, Rotation 7 Tage | 0/1 |
+| `scripts/backup.php` → `backup.php` | `DB_USER=cd_backup DB_PASS=… php live_app/backup.php` | SQL-Dump nach `storage/backups/`, Rotation 7 Tage | 0/1 |
 | `scripts/diagnose.php` → `diagnose.php` | `php live_app/scripts/diagnose.php` | Betriebs-/Config-/Brücken-Check (`[OK]/[WARN]/[FAIL]`) | 0/1 |
-| `scripts/privacy_cleanup.php` | `php live_app/scripts/privacy_cleanup.php [report\|cleanup]` | DSGVO-Bereinigung (Legacy-Metadaten, Bahn-Retention) | 0/1 |
-| `scripts/lc_bridge.php` | `php live_app/scripts/lc_bridge.php` | Brücke einmalig explizit ausführen (idempotent) | 0/1 |
+| `scripts/privacy_cleanup.php` | `php live_app/scripts/privacy_cleanup.php [report\|cleanup]` | DSGVO-Bereinigung (Legacy-Metadaten, Bahn-Retention; `cleanup` mit DDL-Rechten als `cd_migrator`) | 0/1 |
+| `scripts/lc_bridge.php` | `php live_app/scripts/lc_bridge.php` | Brücke einmalig ausführen (idempotent); im Cron jede Minute mit `flock` | 0/1 |
 | `seed_test_data.php` | `php live_app/seed_test_data.php [--truncate]` | Testdaten (nur `APP_ENV=development`) | 0/1 |
 
-Hinweise: CLI-Skripte sind gegen HTTP-Aufruf abgesichert (`backup.php`/`diagnose.php`/`seed_test_data.php` → 404, `scripts/lc_bridge.php` → 403). Sensible Eingaben kommen über STDIN, nie über Argumente. `migrate.php` setzt bei Aufruf aus der Web-Anwendung ein Auto-Run; die CLI deaktiviert dies (`APP_MIGRATION_AUTORUN_DISABLED`).
+Hinweise: CLI-Skripte sind gegen HTTP-Aufruf abgesichert (`backup.php`/`diagnose.php`/`seed_test_data.php` → 404, `scripts/lc_bridge.php` → 403). Sensible Eingaben kommen über STDIN, nie über Argumente. `migrate.php` setzt bei Aufruf aus der Web-Anwendung ein Auto-Run; die CLI deaktiviert dies (`APP_MIGRATION_AUTORUN_DISABLED`). Der Cron übergibt die abweichenden DB-Benutzer (`cd_backup`, `cd_migrator`) inline — der `.env`-Loader überschreibt bereits gesetzte Umgebungsvariablen bewusst nicht.
 
-### 5.4 Aufbewahrung & Backup
+### 5.5 Aufbewahrung, Backup & Logs
 
-- Backups: `live_app/storage/backups/`, Dateiname `{DB_NAME}_{YYYY-MM-DD_His}.sql`, Rechte `0640`, Rotation 7 Tage.
-- Logs: `live_app/storage/logs/app-error.log`.
-- Schema-Marker: `live_app/storage/.schema_v5.migrated`; Live-Cache: `storage/.live_overview.cache.json`.
-- `.gitignore` hält `.env`, `.htpasswd`, `storage/`, Backups (`*.sql` außer `setup.sql`), Logs u. a. aus dem Repo.
+- Backups: `live_app/storage/backups/`, Dateiname `{DB_NAME}_{YYYY-MM-DD_His}.sql`, Rechte `0640`, Rotation 7 Tage (kein zusätzlicher 14-Tage-Lauf nötig).
+- Logs: `live_app/storage/logs/app-error.log` sowie Cron-Logs `cron-lc_bridge.log`, `cron-backup.log`, `cron-privacy.log` (Rotation siehe 5.1).
+- Schema-Marker: `live_app/storage/.schema_v5.migrated`; Brücken-Marker/-Lock: `storage/.lc_bridge.last` / `storage/.lc_bridge.lock`; Live-Cache: `storage/.live_overview.cache.json`.
+- `.gitignore` hält `.env`, `.htpasswd`, `storage/`, Backups (`*.sql` außer `setup.sql` und `deploy/vps/*.sql`), Logs, `lane_counter/` u. a. aus dem Repo.
 
-### 5.5 Rechte-Matrix (`auth_role_permissions()`)
+### 5.6 Rechte-Matrix (`auth_role_permissions()`)
 
 | Rolle | Berechtigungen |
 |---|---|
@@ -654,18 +705,20 @@ Hinweise: CLI-Skripte sind gegen HTTP-Aufruf abgesichert (`backup.php`/`diagnose
 
 **Abgeleitete Bereichszugriffe:** Zeitfenster (`timeframes.manage`) → nur `admin`. Audit-Log und Benutzerverwaltung (`users.manage`) → nur `admin`. Teilnehmer löschen → nur `admin` (harter Rollencheck). Brücke (`participants.edit`) → `orga`/`admin`. Export (`exports.participants`) → `orga`/`admin`.
 
-### 5.6 Offene Doku-Lücken
+### 5.7 Offene Doku-Lücken
 
-> Beim Doku-Lauf gefundene Abweichungen zwischen Code, Kommentaren und Schema. Keine Fehlerkorrektur vorgenommen (read-only Doku-Lauf).
+> Beim Doku-Lauf gefundene Abweichungen zwischen Code, Kommentaren, Schema und Deploy-Artefakten. Keine Fehlerkorrektur vorgenommen (read-only Doku-Lauf).
 
-1. **Rolle `numbers` ohne DB-Enum:** `auth_role_permissions()` definiert fünf Rollen inkl. `numbers`, das Datenbank-Enum in `users.role` (setup.sql & migrate.php) kennt jedoch nur `admin`, `cashier`, `orga`, `viewer`. Für `numbers` gibt es keine wählbare Rolle im Benutzerformular → Widerspruch zwischen Code-Matrix und Schema.
+1. **Rolle `numbers` ohne DB-Enum:** `auth_role_permissions()` definiert fünf Rollen inkl. `numbers`, das Datenbank-Enum in `users.role` (`setup.sql` & `migrate.php`) kennt jedoch nur `admin`, `cashier`, `orga`, `viewer`. Für `numbers` gibt es keine wählbare Rolle im Benutzerformular → Widerspruch zwischen Code-Matrix und Schema. `db_connect.php` bildet `numbers` im Audit-Kontext auf `orga` ab.
 2. **`admin.js` ohne `@doc-function`-Tags:** Die zentrale Kassen-/Scan-Logik (u. a. Bezahl-/Zuweisungsdialog, QR-Scan) ist nicht mit `@doc-function`/`@doc-purpose` ausgezeichnet; Abläufe mussten aus dem Code rekonstruiert werden.
 3. **`app.js` – unvollständige JSDoc:** Interne Helfer (`normalizeSearchText`, `wordMatchesTerm`) haben keine `@doc-function`-Tags.
-4. **`config/event.php` `@doc-file`-ID:** vorhanden, aber `@doc-kind`/`@doc-entry` beschreiben die Einbindung nur indirekt; Hinweis auf Sonderfall der isolierten Einbindung sollte im Kopf auftauchen.
+4. **`config/event.php` `@doc-file`-ID:** vorhanden, aber `@doc-kind`/`@doc-entry` beschreiben die Einbindung nur indirekt.
 5. **`bridge.php`/`numbers.php` – HTML-Fehlertexte vs. JSON:** Fachliche Meldungen (z. B. „Startnummer konnte nicht zugewiesen werden. Bitte Nummer prüfen.") existieren teils redundant in PHP-Templates und JS; eine kanonische Quelle fehlt (Konsistenzrisiko bei Textänderungen).
-6. **`seed_test_data.php` – Beispiel-Zugangsdaten:** Dokumentation verweist auf Testbenutzer mit Beispielpasswörtern; diese dürfen nie in Produktion verwendet werden (nur `APP_ENV=development`). Im Code vorhanden, in Doku bewusst nur als Platzhalter.
-7. **Fehlende `@doc-ui-*`-Tags:** Für die Helfer-Abläufe (Kasse, Reservierung, Kiosk) fehlen durchgängig `@doc-ui-flow`/`@doc-ui-step`/`@doc-ui-target`/`@doc-ui-result`-Blöcke; die Ablaufdoku in `docs/BENUTZERHANDBUCH.html` wurde daher aus Template- und JS-Logik abgeleitet.
-8. **`times.php`-ähnliche Randfälle:** Zeitfenster-Datumsplatzhalter (`2000-01-01/02`) sind absichtlich gesetzt, müssen aber vor jeder Veranstaltung manuell gesetzt werden — kein Automatismus im Code.
+6. **`seed_test_data.php` – Beispiel-Zugangsdaten:** Dokumentation verweist auf Testbenutzer mit Beispielpasswörtern; diese dürfen nie in Produktion verwendet werden (nur `APP_ENV=development`).
+7. **Fehlende `@doc-ui-*`-Tags:** Für die Helfer-Abläufe (Kasse, Reservierung, Kiosk, Brücke) fehlen durchgängig `@doc-ui-flow`/`@doc-ui-step`/`@doc-ui-target`/`@doc-ui-result`-Blöcke; die Ablaufdoku in `docs/BENUTZERHANDBUCH.html` wurde daher aus Template- und JS-Logik abgeleitet.
+8. **Zeitfenster-Datumsplatzhalter:** Die Beispiel-Fenster (`2000-01-01/02`) sind absichtlich gesetzt, müssen aber vor jeder Veranstaltung manuell in `timeframes.php` gesetzt werden — kein Automatismus im Code.
+9. **LaneCounter `init_db()` im Requestpfad:** Solange der LaneCounter `init_db()` bei jedem Request aufruft, protokolliert er mit `lc_app` (bewusst **ohne** `CREATE`) pro Aufruf einen harmlosen Rechte-Fehler, weil die Tabellen auf dem VPS bereits über `lanecounter_schema.sql` vorab angelegt wurden. Empfehlung an LaneCounter: automatische Schema-Anlage im Requestpfad abschalten.
+10. **LaneCounter `erstellt_von_client_id`:** `insertOrUpdateSchwimmer()` in `php/db.php` verwendet `(int)($kwargs['erstellt_von_client_id'] ?? 0)`; der Wert `0` verletzt den Fremdschlüssel auf `clients(id)`. Empfehlung: bei fehlendem Client `NULL` statt `0` schreiben. Die Brücke selbst übergibt für ihre Zeilen bereits explizit `NULL`.
 
 ---
 
