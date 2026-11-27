@@ -122,6 +122,7 @@ replace_env_line "${OUT_DIR}/.env" "LC_DB_USER"     "cd_bridge"
 replace_env_line "${OUT_DIR}/.env" "LC_DB_PASS"     "$PW_BRIDGE"
 replace_env_line "${OUT_DIR}/.env" "APP_ORIGIN"     "https://${DOMAIN_CD}"
 replace_env_line "${OUT_DIR}/.env" "WEBAUTHN_RP_ID" "${DOMAIN_CD}"
+replace_env_line "${OUT_DIR}/.env" "BUG_REPORT_EMAIL" "bugreport@${DOMAIN_CD}"
 
 # --- LaneCounter-Konfiguration ---
 cat > "${OUT_DIR}/lanecounter-config.json" <<EOF

@@ -163,8 +163,9 @@ require_once __DIR__ . '/live_analytics.php';
  */
 function bug_report_fab(): string
 {
-    // @doc-note Empfaenger: per Umgebungsvariable ueberschreibbar, Vorbelegung ist die Bug-Report-Adresse des Entwicklers.
-    $defaultEmail = 'bugreport@dlrg.corbinianschuessler.de';
+    // @doc-note Empfaenger: per Umgebungsvariable ueberschreibbar; die Rueckfalladresse ist ein
+    //           neutraler Platzhalter, damit keine echte Adresse im Code steht.
+    $defaultEmail = 'bugreport@example.org';
 
     // @doc-note SEC-16: Opt-in (explizit aktiv) und Dev-only. Ohne gesetztes Flag oder ausserhalb der
     //           Entwicklungsumgebung wird nichts ausgegeben, damit der Melde-Button nie in Produktion erscheint.
