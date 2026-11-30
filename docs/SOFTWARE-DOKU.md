@@ -224,7 +224,7 @@ Erzeugt eine Click-to-Click-Bedienungsanleitung aus allen @doc-ui-flow-Bloecken.
 | Eigenschaft | Beschreibung |
 | :--- | :--- |
 | **Einstieg (`@doc-entry`)** | HTTP-Aufruf durch berechtigte Benutzer (participants.edit). |
-| **Eingaben (`@doc-input`)** | Gemeinsame MySQL-Datenbank; Zugangsdaten ueber LC_DB_USER/LC_DB_PASS (auf dem Webspace identisch mit DB_USER/DB_PASS). |
+| **Eingaben (`@doc-input`)** | Gemeinsame MySQL-Datenbank; die Bruecke nutzt den eigenen DB-Benutzer LC_DB_USER/LC_DB_PASS |
 | **Ausgaben (`@doc-output`)** | Statusuebersicht und Ergebnismeldungen als HTML. |
 | **Seiteneffekte (`@doc-side-effects`)** | Loest auf Anforderung lc_bridge_sync() bzw. lc_bridge_cleanup_harmless() aus. |
 
@@ -1191,7 +1191,7 @@ Erzeugt eine cachebare Versionskennung aus dem Aenderungszeitpunkt eines Assets.
 | Eigenschaft | Beschreibung |
 | :--- | :--- |
 | **Einstieg (`@doc-entry`)** | Wird von scripts/lc_bridge.php (CLI) und vom Bootstrap includes/db_connect.php genutzt. |
-| **Eingaben (`@doc-input`)** | Gemeinsame MySQL-Datenbank; Zugangsdaten ueber LC_DB_USER/LC_DB_PASS (auf dem Webspace identisch mit DB_USER/DB_PASS). |
+| **Eingaben (`@doc-input`)** | Gemeinsame MySQL-Datenbank; die Bruecke verbindet sich mit eigenem DB-Benutzer ueber |
 | **Ausgaben (`@doc-output`)** | Statistikarray mit Kandidaten- und Aenderungszahl. |
 | **Seiteneffekte (`@doc-side-effects`)** | Haelt die LaneCounter-Tabelle schwimmer mit den bezahlten Teilnehmern synchron, pflegt |
 
@@ -1270,6 +1270,8 @@ Spiegelt neue LaneCounter-ADD-Ereignisse dauerhaft und personenbezogen nach bahn
 **Rückgabe:** `int Anzahl neu gespiegelter Ereignisse.`
 
 > **Hinweis:** Es werden nur ADD-Aktionen mit id groesser als das jeweilige Wasserzeichen uebernommen. Die
+
+> **Hinweis:** Das INSERT laeuft als INSERT ... ON DUPLICATE KEY UPDATE id = id; MySQL/MariaDB benoetigen dafuer
 
 > **Hinweis:** Nach dem Spiegeln wird das Wasserzeichen jeder gebundenen Nummer nur bis zur hoechsten
 
@@ -1985,7 +1987,7 @@ Liest ein Passwort interaktiv von der Standardeingabe und verbirgt es nach Moegl
 | Eigenschaft | Beschreibung |
 | :--- | :--- |
 | **Einstieg (`@doc-entry`)** | CLI-Aufruf: php scripts/lc_bridge.php |
-| **Eingaben (`@doc-input`)** | Gemeinsame MySQL-Datenbank; Zugangsdaten ueber LC_DB_USER/LC_DB_PASS (auf dem Webspace identisch mit DB_USER/DB_PASS). |
+| **Eingaben (`@doc-input`)** | Gemeinsame MySQL-Datenbank; die Bruecke verbindet sich mit eigenem DB-Benutzer ueber |
 | **Ausgaben (`@doc-output`)** | Statuszeile mit Kandidatenzahl und geschriebenen Zeilen. |
 | **Seiteneffekte (`@doc-side-effects`)** | Legt fehlende schwimmer-Zeilen an und aktualisiert Stammdaten bestehender Zeilen; |
 
@@ -2684,6 +2686,12 @@ Blendet Zeilen aus und ein, die zu lokaler und globaler Suche passen, und pflegt
 | **Seiteneffekte (`@doc-side-effects`)** | Schreibt LocalStorage-Schluessel dash_auto und laedt die Seite bei Bedarf neu. |
 
 ### Funktionen
+#### `live_app.dashboard.dashboard.applyProgress`
+Setzt die Breite des Bezahlstatus-Fortschrittsbalkens CSP-konform per CSSOM.
+
+
+> **Hinweis:** DA-SEC-01: Der Prozentwert kommt aus dem data-Attribut; die Breite wird ueber die
+
 #### `live_app.dashboard.dashboard.setOfflineState`
 Markiert den Dashboard-Status als offline, ohne die Seite hart neu zu laden.
 
@@ -2969,5 +2977,852 @@ Filtert die Tabellenzeilen anhand des Suchfelds.
 #### `live_web.assets.timeframes.applyColumnVisibility`
 Blendet Spalten anhand der Umschalter ein/aus und speichert optional den Zustand.
 
+
+---
+
+## Modul: `tests.functional.01_auth_login_throttle` (test-suite)
+**Datei:** `tests/functional/01_auth_login_throttle.php`  
+**Zweck:** Funktionale Pruefung von Login, CSRF-Schutz am Login und Login-Throttling (Brute-Force).
+
+| Eigenschaft | Beschreibung |
+| :--- | :--- |
+| **Einstieg (`@doc-entry`)** | CLI: php tests/functional/01_auth_login_throttle.php |
+| **Eingaben (`@doc-input`)** | TH_BASE_URL, Testkonten (TH_USER_ADMIN/TH_PASS_ADMIN). |
+| **Ausgaben (`@doc-output`)** | PM3-Ergebnis (tests/_results/...json) inkl. Findings. |
+| **Seiteneffekte (`@doc-side-effects`)** | Erzeugt fehlgeschlagene Login-Versuche fuer einen Wegwerf-Benutzer (Throttling-Zaehler). |
+
+### Funktionen
+#### `tests.functional.01.th_is_logged_in`
+Erkennt den angemeldeten Zustand anhand der Admin-Seite.
+
+
+---
+
+## Modul: `tests.functional.02_participant_team` (test-suite)
+**Datei:** `tests/functional/02_participant_team.php`  
+**Zweck:** Funktionale Pruefung der Teilnehmer- und Teamverwaltung ueber die Admin-AJAX-Endpunkte:
+
+| Eigenschaft | Beschreibung |
+| :--- | :--- |
+| **Einstieg (`@doc-entry`)** | CLI: php tests/functional/02_participant_team.php |
+| **Eingaben (`@doc-input`)** | TH_BASE_URL, Testkonten (TH_USER_ORGA/TH_PASS_ORGA, TH_USER_VIEWER/TH_PASS_VIEWER), Test-DB. |
+| **Ausgaben (`@doc-output`)** | JSON-Ergebnis (tests/_results/...) inkl. Findings. |
+| **Seiteneffekte (`@doc-side-effects`)** | Legt einen Testteilnehmer und ein Testteam in der (geguardeten) Test-DB an und entfernt sie wieder. |
+
+### Funktionen
+#### `tests.functional.02.th02_json`
+Wandelt den Body einer JSON-Antwort in ein Array um (leer bei ungueltigem JSON).
+
+**Parameter:**
+- `string $body Antwortbody der AJAX-Antwort.`
+
+**Rückgabe:** `array Assoziatives Array oder leeres Array.`
+
+#### `tests.functional.02.th02_ajax_get`
+Ruft einen lesenden Admin-AJAX-Endpunkt auf und liefert HTTP- und JSON-Ergebnis.
+
+**Parameter:**
+- `string $base Basis-URL.`
+- `string $cookies Cookie-Jar der Session.`
+- `string $action Wert fuer ajax_action.`
+- `array<string,mixed> $params Zusaetzliche Query-Parameter.`
+
+**Rückgabe:** `array{http:array,json:array} HTTP-Ergebnis und dekodierter JSON-Body.`
+
+#### `tests.functional.02.th02_ajax_post`
+Ruft einen schreibenden Admin-AJAX-Endpunkt auf und liefert HTTP- und JSON-Ergebnis.
+
+**Parameter:**
+- `string $base Basis-URL.`
+- `string $cookies Cookie-Jar der Session.`
+- `string $action Wert fuer ajax_action.`
+- `array<string,mixed> $fields Zusaetzliche Formularfelder.`
+- `string|null $csrf CSRF-Token; null laesst das Feld bewusst weg (Negativtest).`
+
+---
+
+## Modul: `tests.functional.03_numbers_reserve_free` (test-suite)
+**Datei:** `tests/functional/03_numbers_reserve_free.php`  
+**Zweck:** Funktionale Pruefung der Startnummern-Verwaltung ueber numbers.php: Bereich reservieren,
+
+| Eigenschaft | Beschreibung |
+| :--- | :--- |
+| **Einstieg (`@doc-entry`)** | CLI: php tests/functional/03_numbers_reserve_free.php |
+| **Eingaben (`@doc-input`)** | TH_BASE_URL, Testkonten (TH_USER_ADMIN/TH_PASS_ADMIN, TH_USER_VIEWER/TH_PASS_VIEWER), Test-DB. |
+| **Ausgaben (`@doc-output`)** | JSON-Ergebnis (tests/_results/...) inkl. Findings. |
+| **Seiteneffekte (`@doc-side-effects`)** | Reserviert und gibt Startnummern in einem Testbereich der (guarded) Test-DB frei. |
+
+### Funktionen
+#### `tests.functional.03.th03_reset_range`
+Stellt einen Testbereich konsistent frei, damit Reservierungen reproduzierbar laufen.
+
+**Parameter:**
+- `PDO $pdo Datenbankverbindung.`
+- `int $start Erste Nummer des Bereichs.`
+- `int $end Letzte Nummer des Bereichs.`
+
+> **Hinweis:** Direkter Testdaten-Reset nur gegen die gegardete Test-DB.
+
+---
+
+## Modul: `tests.functional.04_cashier_mark_paid` (test-suite)
+**Datei:** `tests/functional/04_cashier_mark_paid.php`  
+**Zweck:** Funktionale Pruefung des Kassenflusses ueber die Admin-AJAX-Endpunkte: Bezahltmarkierung mit
+
+| Eigenschaft | Beschreibung |
+| :--- | :--- |
+| **Einstieg (`@doc-entry`)** | CLI: php tests/functional/04_cashier_mark_paid.php |
+| **Eingaben (`@doc-input`)** | TH_BASE_URL, Testkonto (TH_USER_CASHIER/TH_PASS_CASHIER), Test-DB. |
+| **Ausgaben (`@doc-output`)** | JSON-Ergebnis (tests/_results/...) inkl. Findings. |
+| **Seiteneffekte (`@doc-side-effects`)** | Legt einen Testteilnehmer an, markiert ihn als bezahlt und entfernt ihn nebst Nummernbindung wieder. |
+
+### Funktionen
+#### `tests.functional.04.th04_json`
+Wandelt den Body einer JSON-Antwort in ein Array um (leer bei ungueltigem JSON).
+
+**Parameter:**
+- `string $body Antwortbody der AJAX-Antwort.`
+
+**Rückgabe:** `array Assoziatives Array oder leeres Array.`
+
+#### `tests.functional.04.th04_ajax_post`
+Ruft einen schreibenden Kassen-AJAX-Endpunkt auf und liefert HTTP- und JSON-Ergebnis.
+
+**Parameter:**
+- `string $base Basis-URL.`
+- `string $cookies Cookie-Jar der Session.`
+- `array<string,mixed> $fields Formularfelder inkl. ajax_action.`
+
+**Rückgabe:** `array{http:array,json:array} HTTP-Ergebnis und dekodierter JSON-Body.`
+
+---
+
+## Modul: `tests.functional.05_registration_consent` (test-suite)
+**Datei:** `tests/functional/05_registration_consent.php`  
+**Zweck:** Funktionale Pruefung der oeffentlichen Registrierung auf index.php: Formularauslieferung,
+
+| Eigenschaft | Beschreibung |
+| :--- | :--- |
+| **Einstieg (`@doc-entry`)** | CLI: php tests/functional/05_registration_consent.php |
+| **Eingaben (`@doc-input`)** | TH_BASE_URL, optionale Test-DB (TH_DB_*). |
+| **Ausgaben (`@doc-output`)** | JSON-Ergebnis (tests/_results/...) inkl. Findings. |
+| **Seiteneffekte (`@doc-side-effects`)** | Sendet eine Testregistrierung (ohne echte Personendaten); schreibt nur bei akzeptierter |
+
+---
+
+## Modul: `tests.functional.06_export_csv_pdf` (test-suite)
+**Datei:** `tests/functional/06_export_csv_pdf.php`  
+**Zweck:** Funktionale Pruefung des Datenexports: CSV-Vorschau, CSV-Download-Header, UTF-8-BOM,
+
+| Eigenschaft | Beschreibung |
+| :--- | :--- |
+| **Einstieg (`@doc-entry`)** | CLI: php tests/functional/06_export_csv_pdf.php |
+| **Eingaben (`@doc-input`)** | TH_BASE_URL, Testkonto mit Exportrecht (TH_USER_ORGA/TH_PASS_ORGA) sowie optional TH_DB_* |
+| **Ausgaben (`@doc-output`)** | PM3-Ergebnis (tests/_results/...json) inkl. Findings. |
+| **Seiteneffekte (`@doc-side-effects`)** | Legt bei verfuegbarer Testdatenbank einen Teilnehmer-Fixture an und entfernt ihn wieder. |
+
+### Funktionen
+#### `tests.functional.06.th_export_csv_row`
+Liest die erste Datenzeile eines CSV-Exports fuer gezielte Zellpruefungen.
+
+**Parameter:**
+- `string $body Roh-CSV-Body.`
+- `int $index Zeilenindex der Datenzeile (0 = erste nach der Kopfzeile).`
+
+**Rückgabe:** `array<int,string> Zellen der Zeile oder leeres Array.`
+
+---
+
+## Modul: `tests.functional.07_kiosk_json_live` (test-suite)
+**Datei:** `tests/functional/07_kiosk_json_live.php`  
+**Zweck:** Funktionale Pruefung des Live-JSON-Endpunkts und der Kiosk-Ansicht: gueltiges JSON,
+
+| Eigenschaft | Beschreibung |
+| :--- | :--- |
+| **Einstieg (`@doc-entry`)** | CLI: php tests/functional/07_kiosk_json_live.php |
+| **Eingaben (`@doc-input`)** | TH_BASE_URL, Testkonto mit participants.read_full (TH_USER_ORGA/TH_PASS_ORGA). |
+| **Ausgaben (`@doc-output`)** | PM3-Ergebnis (tests/_results/...json) inkl. Findings und Latenzmetriken. |
+| **Seiteneffekte (`@doc-side-effects`)** | Ausschliesslich lesende HTTP-Aufrufe. |
+
+---
+
+## Modul: `tests.functional.08_timeframes` (test-suite)
+**Datei:** `tests/functional/08_timeframes.php`  
+**Zweck:** Funktionale Pruefung der Zeitfensterverwaltung: Anlegen (action=save), Umschalten
+
+| Eigenschaft | Beschreibung |
+| :--- | :--- |
+| **Einstieg (`@doc-entry`)** | CLI: php tests/functional/08_timeframes.php |
+| **Eingaben (`@doc-input`)** | TH_BASE_URL, Testkonto mit timeframes.manage (TH_USER_ORGA/TH_PASS_ORGA) und ein |
+| **Ausgaben (`@doc-output`)** | PM3-Ergebnis (tests/_results/...json) inkl. Findings. |
+| **Seiteneffekte (`@doc-side-effects`)** | Legt ein Test-Zeitfenster an, schaltet es um und loescht es wieder. |
+
+### Funktionen
+#### `tests.functional.08.th_tf_list`
+Verifiziert Zeitfenster-Aenderungen unabhaengig von der HTML-Ausgabe.
+
+**Parameter:**
+- `string $base Basis-URL.`
+- `string $cookies Cookie-Jar der Session.`
+- `bool $includeInactive true liefert auch inaktive Zeitfenster (active=0).`
+
+**Rückgabe:** `array<int,array<string,mixed>> Zeitfenster-Zeilen oder leeres Array.`
+
+#### `tests.functional.08.th_tf_find`
+Findet die Test-Zeile in der JSON-Liste unabhaengig von der ID.
+
+
+---
+
+## Modul: `tests.functional.09_bridge_e2e` (test-suite)
+**Datei:** `tests/functional/09_bridge_e2e.php`  
+**Zweck:** End-to-End-Pruefung der LaneCounter-Bruecke: Anlegen einer Bindung fuer einen neuen
+
+| Eigenschaft | Beschreibung |
+| :--- | :--- |
+| **Einstieg (`@doc-entry`)** | CLI: php tests/functional/09_bridge_e2e.php |
+| **Eingaben (`@doc-input`)** | TH_BASE_URL, Testkonto mit participants.edit (TH_USER_ORGA/TH_PASS_ORGA) sowie TH_DB_* |
+| **Ausgaben (`@doc-output`)** | PM3-Ergebnis (tests/_results/...json) inkl. Findings. |
+| **Seiteneffekte (`@doc-side-effects`)** | Legt einen Teilnehmer-Fixture sowie eine ADD-Action an, loest zwei Brueckenlaeufe |
+
+### Funktionen
+#### `tests.functional.09.th_bridge_table`
+Stellt die fuer den Brueckentest noetigen Tabellen sicher.
+
+
+---
+
+## Modul: `tests.functional.10_lanecounter_php` (test-suite)
+**Datei:** `tests/functional/10_lanecounter_php.php`  
+**Zweck:** Funktionale Pruefung der LaneCounter-PHP-Variante rein lesend: erreichbare Login-Seite
+
+| Eigenschaft | Beschreibung |
+| :--- | :--- |
+| **Einstieg (`@doc-entry`)** | CLI: php tests/functional/10_lanecounter_php.php |
+| **Eingaben (`@doc-input`)** | TH_LC_URL (LaneCounter-PHP-Testinstanz) sowie optional TH_LC_PY_URL (Python-Legacy). |
+| **Ausgaben (`@doc-output`)** | PM3-Ergebnis (tests/_results/...json) inkl. Findings und Resilience-Ampel. |
+| **Seiteneffekte (`@doc-side-effects`)** | Ausschliesslich lesende HTTP-GET-Anfragen; keine schreibenden Zugriffe. |
+
+---
+
+## Modul: `tests.infra.i1_nginx_headers` (test-suite)
+**Datei:** `tests/infra/i1_nginx_headers.php`  
+**Zweck:** Prueft die HTTP-Header-Hygiene des Webservers (Nginx/Proxy) am oeffentlichen Einstieg:
+
+| Eigenschaft | Beschreibung |
+| :--- | :--- |
+| **Einstieg (`@doc-entry`)** | CLI: php tests/infra/i1_nginx_headers.php |
+| **Eingaben (`@doc-input`)** | TH_BASE_URL (Test-/Staging-Instanz). |
+| **Ausgaben (`@doc-output`)** | JSON-Ergebnis (tests/_results/...) inkl. Findings, Metriken und Resilience-Ampel; |
+| **Seiteneffekte (`@doc-side-effects`)** | Nur lesende HTTP-GET-Anfragen; keine Aenderungen am Zielsystem. |
+
+---
+
+## Modul: `tests.infra.i2_php_fpm` (test-suite)
+**Datei:** `tests/infra/i2_php_fpm.php`  
+**Zweck:** Prueft, ob sensitive Dateien/Verzeichnisse (.env, .git, composer.*, phpinfo, setup.sql,
+
+| Eigenschaft | Beschreibung |
+| :--- | :--- |
+| **Einstieg (`@doc-entry`)** | CLI: php tests/infra/i2_php_fpm.php |
+| **Eingaben (`@doc-input`)** | TH_BASE_URL (Test-/Staging-Instanz). |
+| **Ausgaben (`@doc-output`)** | JSON-Ergebnis (tests/_results/...) inkl. Findings, Metriken und Resilience-Ampel; |
+| **Seiteneffekte (`@doc-side-effects`)** | Nur lesende HTTP-GET-Anfragen; keine Aenderungen am Zielsystem. |
+
+---
+
+## Modul: `tests.infra.i3_mariadb_limits` (test-suite)
+**Datei:** `tests/infra/i3_mariadb_limits.php`  
+**Zweck:** Prueft zentrale MariaDB-Servervariablen (max_connections, innodb_buffer_pool_size,
+
+| Eigenschaft | Beschreibung |
+| :--- | :--- |
+| **Einstieg (`@doc-entry`)** | CLI: php tests/infra/i3_mariadb_limits.php |
+| **Eingaben (`@doc-input`)** | TH_DB_HOST/TH_DB_NAME/TH_DB_USER/TH_DB_PASS (Testdatenbank). |
+| **Ausgaben (`@doc-output`)** | JSON-Ergebnis (tests/_results/...) inkl. Findings, Metriken und Resilience-Ampel; |
+| **Seiteneffekte (`@doc-side-effects`)** | Nur lesende Abfragen (SHOW VARIABLES, information_schema); keine Aenderungen. |
+
+---
+
+## Modul: `tests.infra.i4_logrotate` (test-suite)
+**Datei:** `tests/infra/i4_logrotate.php`  
+**Zweck:** Prueft, dass Log- und Storage-Pfade (storage/, storage/logs/, login_attempts.json) nicht
+
+| Eigenschaft | Beschreibung |
+| :--- | :--- |
+| **Einstieg (`@doc-entry`)** | CLI: php tests/infra/i4_logrotate.php |
+| **Eingaben (`@doc-input`)** | TH_BASE_URL (Test-/Staging-Instanz). |
+| **Ausgaben (`@doc-output`)** | JSON-Ergebnis (tests/_results/...) inkl. Findings, Metriken und Resilience-Ampel; |
+| **Seiteneffekte (`@doc-side-effects`)** | Nur lesende HTTP-GET-Anfragen; keine Aenderungen am Zielsystem. |
+
+---
+
+## Modul: `tests.infra.i5_disk_budget` (test-suite)
+**Datei:** `tests/infra/i5_disk_budget.php`  
+**Zweck:** Ueberwacht das Speicher-Budget: freier/belegter Platz des lokalen Test-Verzeichnisses,
+
+| Eigenschaft | Beschreibung |
+| :--- | :--- |
+| **Einstieg (`@doc-entry`)** | CLI: php tests/infra/i5_disk_budget.php |
+| **Eingaben (`@doc-input`)** | TH_TESTS_ROOT (lokaler Pfad) sowie optional TH_DB_* (Zieldatenbank); Deckelungen via TH_CFG. |
+| **Ausgaben (`@doc-output`)** | JSON-Ergebnis (tests/_results/...) inkl. Findings, Metriken und Resilience-Ampel; |
+| **Seiteneffekte (`@doc-side-effects`)** | Nur lesende Messungen (Dateisystem, information_schema); keine Aenderungen. |
+
+---
+
+## Modul: `tests.infra.i6_lanecounter_infra` (test-suite)
+**Datei:** `tests/infra/i6_lanecounter_infra.php`  
+**Zweck:** Prueft die LaneCounter-Infrastruktur (PHP-Variante) rein lesend: Erreichbarkeit und
+
+| Eigenschaft | Beschreibung |
+| :--- | :--- |
+| **Einstieg (`@doc-entry`)** | CLI: php tests/infra/i6_lanecounter_infra.php |
+| **Eingaben (`@doc-input`)** | TH_LC_URL (LaneCounter-Testinstanz). |
+| **Ausgaben (`@doc-output`)** | JSON-Ergebnis (tests/_results/...) inkl. Findings, Metriken und Resilience-Ampel; |
+| **Seiteneffekte (`@doc-side-effects`)** | Nur lesende HTTP-GET-Anfragen; keine schreibenden Zugriffe auf LaneCounter. |
+
+---
+
+## Modul: `tests.lib.db` (test-library)
+**Datei:** `tests/lib/db.php`  
+**Zweck:** Testdatenbank-Zugriff und Fixture-Helfer: stellt eine PDO-Verbindung zur Test-DB her,
+
+| Eigenschaft | Beschreibung |
+| :--- | :--- |
+| **Einstieg (`@doc-entry`)** | Wird von lib/harness.php eingebunden. |
+| **Eingaben (`@doc-input`)** | Test-DB-Zugangsdaten (TH_DB_* bzw. DB_*) aus Umgebung/tests/.env.test. |
+| **Ausgaben (`@doc-output`)** | PDO-Verbindung sowie Fixture-IDs. |
+| **Seiteneffekte (`@doc-side-effects`)** | Liest und schreibt ausschliesslich in der (guarded) Testdatenbank. |
+
+### Funktionen
+#### `tests.lib.db.th_db`
+Liefert eine wiederverwendete PDO-Verbindung zur Testdatenbank oder null.
+
+
+#### `tests.lib.db.th_db_required`
+Stellt sicher, dass DB-gestuetzte Tests eine Verbindung haben.
+
+
+#### `tests.lib.db.th_db_scalar`
+Kurzabfrage fuer Zaehlwerte/Einzelwerte.
+
+
+#### `tests.lib.db.th_db_rows`
+Tabellarische Auswertung fuer Verifikationen.
+
+
+#### `tests.lib.db.th_fixture_code`
+Erzeugt eindeutige, regelkonforme Codes fuer Testteilnehmer.
+
+
+#### `tests.lib.db.th_fixture_participant`
+Erzeugt einen deterministischen Teilnehmer fuer Funktions-, Last- und Sicherheitstests.
+
+
+#### `tests.lib.db.th_fixture_free_number`
+Liefert eine freie Nummer fuer Startnummern-Race-Tests.
+
+
+#### `tests.lib.db.th_fixture_remove_participant`
+Rollback einzelner Testdaten nach dem Lauf.
+
+
+---
+
+## Modul: `tests.lib.harness` (test-library)
+**Datei:** `tests/lib/harness.php`  
+**Zweck:** Zentrale Testbibliothek der Test- und Pruefsuite: laedt die Testkonfiguration, setzt die
+
+| Eigenschaft | Beschreibung |
+| :--- | :--- |
+| **Einstieg (`@doc-entry`)** | Wird von jeder Suite ueber require_once lib/harness.php eingebunden; th_boot() aktiviert die Suite. |
+| **Eingaben (`@doc-input`)** | Umgebungsvariablen bzw. tests/.env.test (Ziel-URLs, Testdatenbank, Testbenutzer, Deckelungen). |
+| **Ausgaben (`@doc-output`)** | JSON-Ergebnisdatei (TH_RESULT_FILE) sowie Konsolen-Zusammenfassung; Exit-Code 0=OK, 1=FAIL, |
+| **Seiteneffekte (`@doc-side-effects`)** | Legt Ergebnisverzeichnisse an, schreibt Ergebnisdateien, oeffnet HTTP-/DB-Verbindungen. |
+
+### Funktionen
+#### `tests.lib.harness.th_cfg`
+Liefert einen Testkonfigurationswert mit klarer Prioritaet und sicheren Defaults.
+
+
+#### `tests.lib.harness.th_boot`
+Initialisiert eine Suite inkl. Umgebungs-Guard und Ergebnisausgabe.
+
+
+#### `tests.lib.harness.th_guard_environment`
+Bricht ab, wenn weder Ziel-URL noch Testdatenbank einen Test-/Staging-Hinweis tragen.
+
+
+> **Hinweis:** Ausnahme nur mit TH_ALLOW_PRODUCTION=1. Ausgabe auf STDERR, Exit 2.
+
+#### `tests.lib.harness.th_host_looks_like_test`
+Erkennt Test-/Staging-Hinweise in Host- oder Datenbanknamen.
+
+
+#### `tests.lib.harness.th_base_url`
+Normalisiert die Check-Deck-Basis-URL (ohne Slash am Ende).
+
+
+#### `tests.lib.harness.th_preflight`
+Stellt per HTTP-Abruf fest, ob ein Zielsystem erreichbar ist.
+
+
+#### `tests.lib.harness.th_require_target`
+Prueft Erreichbarkeit und beendet die Suite als SKIP, wenn das Ziel fehlt.
+
+
+#### `tests.lib.harness.th_check`
+Prueft eine Bedingung und protokolliert sie mit Name und Detail.
+
+
+#### `tests.lib.harness.th_skip`
+Haelt fest, dass ein Test mangels Voraussetzung nicht ausgefuehrt wurde.
+
+
+#### `tests.lib.harness.th_metric`
+Sammelt eine quantitative Messgroesse fuer den Bericht.
+
+
+#### `tests.lib.harness.th_finding`
+Dokumentiert eine Erkenntnis mit Schweregrad, ID und Empfehlung.
+
+
+#### `tests.lib.harness.th_note`
+Haelt eine Beobachtung ohne Testcharakter fest.
+
+
+#### `tests.lib.harness.th_resilience`
+Bewertet die Resilienz der Suite auf einer 0-4-Skala (rot/gelb/gruen).
+
+
+#### `tests.lib.harness.th_bail_setup`
+Beendet die Suite mit SETUP-Exit-Code bei fehlender Konfiguration.
+
+
+#### `tests.lib.harness.th_finish`
+Serialisiert Zustand, druckt die Zusammenfassung und setzt $GLOBALS['th_exit_code'].
+
+
+> **Hinweis:** Idempotent: Mehrfachaufrufe schreiben die Ergebnisdatei nur einmal. Suiten beenden sich mit
+
+#### `tests.lib.harness.th_slug`
+Normalisiert Suite-Namen fuer Dateinamen.
+
+
+#### `tests.lib.harness.th_exit_code`
+Liefert den von th_finish gesetzten Exit-Code.
+
+
+---
+
+## Modul: `tests.lib.http` (test-library)
+**Datei:** `tests/lib/http.php`  
+**Zweck:** HTTP-Client der Testsuite auf Basis von cURL, der Einzelanfragen und parallele Anfragen
+
+| Eigenschaft | Beschreibung |
+| :--- | :--- |
+| **Einstieg (`@doc-entry`)** | Wird von lib/harness.php eingebunden. |
+| **Eingaben (`@doc-input`)** | HTTP-Methode, URL und Optionen (Formular-/JSON-Body, Header, Cookies, Timeout, Redirect). |
+| **Ausgaben (`@doc-output`)** | Ergebnisarray je Anfrage: Status, Header, Body, Dauer, Fehler und End-URL. |
+| **Seiteneffekte (`@doc-side-effects`)** | Fuehrt Netzwerkanfragen aus; keine Datenbankaenderungen. |
+
+### Funktionen
+#### `tests.lib.http.th_http`
+Sendet eine HTTP-Anfrage und liefert Status, Header, Body, Dauer und Fehler zurueck.
+
+
+#### `tests.lib.http.th_http_multi`
+Last-/Stressbaustein: schickt eine Liste von Anfragen parallel und misst jede einzeln.
+
+
+> **Hinweis:** Die Nebenlaeufigkeit wird bewusst begrenzt, damit der Zielhost erreichbar bleibt.
+
+#### `tests.lib.http.th_collect_curl_result`
+Vereinheitlicht Status/Header/Body/Fehler/Dauer je Anfrage.
+
+
+#### `tests.lib.http.th_curl_prepare`
+Zentrale cURL-Konfiguration fuer Einzel- und Parallelanfragen.
+
+
+#### `tests.lib.http.th_session`
+Legt eine temporaere Cookie-Datei fuer eine logische Test-Session an.
+
+
+#### `tests.lib.http.th_fetch_csrf`
+Holt ein CSRF-Token aus einer HTML-Seite (hidden input) fuer authentifizierte POSTs.
+
+
+#### `tests.lib.http.th_login`
+Fuehrt den Login gegen Check Deck (admin.php) aus und liefert die Cookie-Session.
+
+
+> **Hinweis:** Nur fuer Testumgebungen. Nutzt das Feld csrf_token der Login-Seite.
+
+---
+
+## Modul: `tests.lib.metrics` (test-library)
+**Datei:** `tests/lib/metrics.php`  
+**Zweck:** Messwerkzeuge der Testsuite: Perzentile (p50/p95/p99), Systemauslastung (RAM, Load, CPU),
+
+| Eigenschaft | Beschreibung |
+| :--- | :--- |
+| **Einstieg (`@doc-entry`)** | Wird von lib/harness.php eingebunden. |
+| **Eingaben (`@doc-input`)** | Wertefelder (Laufzeiten) bzw. Systempfade. |
+| **Ausgaben (`@doc-output`)** | Kennzahlen als skalare Werte. |
+| **Seiteneffekte (`@doc-side-effects`)** | Liest /proc und das Dateisystem; keine Schreibzugriffe. |
+
+### Funktionen
+#### `tests.lib.metrics.th_percentiles`
+Ermittelt p50/p90/p95/p99, Min/Max/Mittel und Anzahl aus Laufzeiten.
+
+
+#### `tests.lib.metrics.th_ram_percent`
+Liest die Speicherauslastung fuer die 1-GB-Budgetpruefung.
+
+
+#### `tests.lib.metrics.th_ram_total_mb`
+Liefert den Gesamtspeicher fuer Budgetbetrachtungen.
+
+
+#### `tests.lib.metrics.th_load1`
+Liest die Systemlast fuer Belastungsgrenzen.
+
+
+#### `tests.lib.metrics.th_disk_free_mb`
+Ueberwacht das 10-GB-Budget und das FS-Wachstum.
+
+
+#### `tests.lib.metrics.th_disk_used_percent`
+Abort-Kriterium fuer Stresslaeufe (FS-Fuellung).
+
+
+#### `tests.lib.metrics.th_cpu_percent`
+Beobachtet die CPU unter Last (Linux).
+
+
+#### `tests.lib.metrics.th_throughput`
+Verdichtet Anfragezahl, Dauer und Fehler zu RPS und Fehlerquote.
+
+
+---
+
+## Modul: `tests.load.l1_read_mix` (test-suite)
+**Datei:** `tests/load/l1_read_mix.php`  
+**Zweck:** Lasttest fuer den Lese-Mix der oeffentlichen Seiten (index.php, impressum.php): parallele
+
+| Eigenschaft | Beschreibung |
+| :--- | :--- |
+| **Einstieg (`@doc-entry`)** | CLI: php tests/load/l1_read_mix.php |
+| **Eingaben (`@doc-input`)** | TH_BASE_URL, TH_LOAD_CONCURRENCY, TH_LOAD_REQUESTS, TH_LOAD_P95_MS, TH_LOAD_MAX_ERROR_PERCENT. |
+| **Ausgaben (`@doc-output`)** | PM3-Ergebnis (tests/_results/...) inkl. Metriken und Findings; Exit 0=OK, 1=FAIL, 2=SETUP, 3=SKIP. |
+| **Seiteneffekte (`@doc-side-effects`)** | Fuehrt zahlreiche oeffentliche HTTP-GETs aus; keine Datenbankaenderungen. |
+
+---
+
+## Modul: `tests.load.l2_login_flow` (test-suite)
+**Datei:** `tests/load/l2_login_flow.php`  
+**Zweck:** Lasttest fuer wiederholte Login-/Logout-Zyklen mit einem gueltigen Testkonto; misst die
+
+| Eigenschaft | Beschreibung |
+| :--- | :--- |
+| **Einstieg (`@doc-entry`)** | CLI: php tests/load/l2_login_flow.php |
+| **Eingaben (`@doc-input`)** | TH_BASE_URL, TH_USER_VIEWER/TH_PASS_VIEWER, TH_LOAD_LOGIN_CYCLES, TH_LOAD_LOGIN_P95_MS. |
+| **Ausgaben (`@doc-output`)** | PM3-Ergebnis (tests/_results/...) inkl. Metriken und Findings; Exit 0=OK, 1=FAIL, 2=SETUP, 3=SKIP. |
+| **Seiteneffekte (`@doc-side-effects`)** | Erzeugt und beendet HTTP-Sessions (Cookie-Jars) gegen das Zielsystem. |
+
+---
+
+## Modul: `tests.load.l3_json_live` (test-suite)
+**Datei:** `tests/load/l3_json_live.php`  
+**Zweck:** Lasttest fuer das angemeldete Polling von dashboard/json_live.php?format=json mit begrenzter
+
+| Eigenschaft | Beschreibung |
+| :--- | :--- |
+| **Einstieg (`@doc-entry`)** | CLI: php tests/load/l3_json_live.php |
+| **Eingaben (`@doc-input`)** | TH_BASE_URL, TH_USER_VIEWER/TH_PASS_VIEWER, TH_LOAD_CONCURRENCY, TH_LOAD_REQUESTS, |
+| **Ausgaben (`@doc-output`)** | PM3-Ergebnis (tests/_results/...) inkl. Metriken und Findings; Exit 0=OK, 1=FAIL, 2=SETUP, 3=SKIP. |
+| **Seiteneffekte (`@doc-side-effects`)** | Meldet Test-Sessions an und fragt die JSON-Route mehrfach ab. |
+
+---
+
+## Modul: `tests.reset_test_data` (test-tool)
+**Datei:** `tests/reset_test_data.php`  
+**Zweck:** Reset-/Teardown-Werkzeug der Testsuite: leert die Testdatenbank kontrolliert, spielt
+
+| Eigenschaft | Beschreibung |
+| :--- | :--- |
+| **Einstieg (`@doc-entry`)** | CLI: php tests/reset_test_data.php --mode=truncate|seed|verify |
+| **Eingaben (`@doc-input`)** | tests/.env.test bzw. Umgebungsvariablen; Guardrail erlaubt nur Test-/Staging-DBs. |
+| **Ausgaben (`@doc-output`)** | Konsolenbericht; Exit 0 = OK, 2 = Setup/Guard-Fehler. |
+| **Seiteneffekte (`@doc-side-effects`)** | Loescht und erzeugt Daten ausschliesslich in der (guarded) Testdatenbank. |
+
+### Funktionen
+#### `tests.reset_test_data.th_reset_mode`
+Ermittelt den gewuenschten Modus (Default: verify).
+
+
+#### `tests.reset_test_data.th_truncate_tables`
+Entfernt alle Zeilen der genannten Tabellen rollback-sicher (FK-Checks aus).
+
+
+#### `tests.reset_test_data.th_verify`
+Prueft Kernzahlen und Referenzintegritaet der Testdatenbank.
+
+
+---
+
+## Modul: `tests.run-all` (test-runner)
+**Datei:** `tests/run-all.php`  
+**Zweck:** Orchestriert alle Test-Suiten (functional, load, stress, security, infra), fuehrt sie
+
+| Eigenschaft | Beschreibung |
+| :--- | :--- |
+| **Einstieg (`@doc-entry`)** | CLI: php tests/run-all.php [--category=security] [--only=sec1] [--list] [--help] [--strict] |
+| **Eingaben (`@doc-input`)** | tests/.env.test bzw. Umgebungsvariablen (siehe tests/.env.test.example). |
+| **Ausgaben (`@doc-output`)** | Konsolen-Zusammenfassung und tests/_results/aggregate.json. |
+| **Seiteneffekte (`@doc-side-effects`)** | Startet Kindprozesse (php), schreibt Ergebnisdateien. |
+
+### Funktionen
+#### `tests.run-all.th_discover_suites`
+Findet alle ausfuehrbaren Suiten unter tests/<kategorie>/*.php.
+
+
+#### `tests.run-all.th_run_suite`
+Startet eine Suite, misst die Dauer und liefert Exit-Code samt Ergebnis-JSON.
+
+
+#### `tests.run-all.th_print_help`
+Beschreibt die Aufrufvarianten des Runners.
+
+
+#### `tests.run-all.th_parse_args`
+Wandelt --key=value-Argumente in ein Optionsarray.
+
+
+---
+
+## Modul: `tests.security.sec1_headers_csp` (test-suite)
+**Datei:** `tests/security/sec1_headers_csp.php`  
+**Zweck:** Prueft die HTTP-Sicherheits-Header (X-Frame-Options/CSP frame-ancestors, nosniff, CSP) auf
+
+| Eigenschaft | Beschreibung |
+| :--- | :--- |
+| **Einstieg (`@doc-entry`)** | CLI: php tests/security/sec1_headers_csp.php |
+| **Eingaben (`@doc-input`)** | TH_BASE_URL, Testkonten fuer die no-store-Gegenprobe (TH_USER_VIEWER/TH_USER_ADMIN). |
+| **Ausgaben (`@doc-output`)** | JSON-Ergebnis (tests/_results/security_sec1_headers_csp.json) inkl. Findings. |
+| **Seiteneffekte (`@doc-side-effects`)** | Fuehrt nur lesende HTTP-Anfragen aus; keine Datenbankaenderungen. |
+
+### Funktionen
+#### `tests.security.sec1.header`
+Robustes Auslesen eines Header-Werts.
+
+
+#### `tests.security.sec1.logged_in`
+Unterscheidet Login-Formular von authentifizierter Ansicht.
+
+
+---
+
+## Modul: `tests.security.sec2_csrf_methods` (test-suite)
+**Datei:** `tests/security/sec2_csrf_methods.php`  
+**Zweck:** Prueft CSRF-Schutz und HTTP-Methodenbeschraenkung schreibender Endpunkte (update_participant,
+
+| Eigenschaft | Beschreibung |
+| :--- | :--- |
+| **Einstieg (`@doc-entry`)** | CLI: php tests/security/sec2_csrf_methods.php |
+| **Eingaben (`@doc-input`)** | TH_BASE_URL, Admin-Testkonto (TH_USER_ADMIN/TH_PASS_ADMIN). |
+| **Ausgaben (`@doc-output`)** | JSON-Ergebnis (tests/_results/security_sec2_csrf_methods.json) inkl. Findings. |
+| **Seiteneffekte (`@doc-side-effects`)** | Sendet absichtlich ungueltige Schreibversuche; erwartet werden Abwehrantworten ohne |
+
+### Funktionen
+#### `tests.security.sec2.logged_in`
+Unterscheidet Login-Formular von authentifizierter Ansicht.
+
+
+#### `tests.security.sec2.blocked`
+Blockiert = Abwehrstatus ODER Erfolgsmarker fehlt im Body.
+
+
+---
+
+## Modul: `tests.security.sec3_authz_roles` (test-suite)
+**Datei:** `tests/security/sec3_authz_roles.php`  
+**Zweck:** Prueft die rollenbasierte Autorisierung ("Deny by Default") fuer Admin-AJAX, Startnummern-,
+
+| Eigenschaft | Beschreibung |
+| :--- | :--- |
+| **Einstieg (`@doc-entry`)** | CLI: php tests/security/sec3_authz_roles.php |
+| **Eingaben (`@doc-input`)** | TH_BASE_URL, Testkonten TH_USER_VIEWER/CASHIER/ORGA (jeweils mit TH_PASS_*), optional Test-DB. |
+| **Ausgaben (`@doc-output`)** | JSON-Ergebnis (tests/_results/security_sec3_authz_roles.json) inkl. Findings. |
+| **Seiteneffekte (`@doc-side-effects`)** | Legt bei vorhandener Test-DB einen Fixture-Teilnehmer an und entfernt ihn wieder. |
+
+### Funktionen
+#### `tests.security.sec3.logged_in`
+Unterscheidet Login-Formular von authentifizierter Ansicht.
+
+
+#### `tests.security.sec3.login_role`
+Robuster Rollen-Login fuer Autorisierungstests.
+
+
+---
+
+## Modul: `tests.security.sec4_sqli_input` (test-suite)
+**Datei:** `tests/security/sec4_sqli_input.php`  
+**Zweck:** Prueft auf SQL-Injection-Resistenz: Injection-Payloads an participant_search, search,
+
+| Eigenschaft | Beschreibung |
+| :--- | :--- |
+| **Einstieg (`@doc-entry`)** | CLI: php tests/security/sec4_sqli_input.php |
+| **Eingaben (`@doc-input`)** | TH_BASE_URL, Admin-Testkonto (TH_USER_ADMIN/TH_PASS_ADMIN), optional Test-DB. |
+| **Ausgaben (`@doc-output`)** | JSON-Ergebnis (tests/_results/security_sec4_sqli_input.json) inkl. Findings. |
+| **Seiteneffekte (`@doc-side-effects`)** | Fuehrt bewusst fehlschlagende Login-Versuche und ungueltige Schreibversuche aus. |
+
+### Funktionen
+#### `tests.security.sec4.has_sql_leak`
+Sucht typische SQL-/Stacktrace-Fragmente in der Antwort.
+
+
+#### `tests.security.sec4.logged_in`
+Unterscheidet Login-Formular von authentifizierter Ansicht.
+
+
+---
+
+## Modul: `tests.security.sec5_xss_output` (test-suite)
+**Datei:** `tests/security/sec5_xss_output.php`  
+**Zweck:** Prueft Reflected-/Stored-XSS-Schutz: Ein Teilnehmer mit HTML/JS im Nachnamen darf in
+
+| Eigenschaft | Beschreibung |
+| :--- | :--- |
+| **Einstieg (`@doc-entry`)** | CLI: php tests/security/sec5_xss_output.php |
+| **Eingaben (`@doc-input`)** | TH_BASE_URL, Admin-Testkonto, Test-DB (fuer das Fixture). |
+| **Ausgaben (`@doc-output`)** | JSON-Ergebnis (tests/_results/security_sec5_xss_output.json) inkl. Findings. |
+| **Seiteneffekte (`@doc-side-effects`)** | Legt einen Fixture-Teilnehmer an und entfernt ihn wieder. |
+
+### Funktionen
+#### `tests.security.sec5.logged_in`
+Unterscheidet Login-Formular von authentifizierter Ansicht.
+
+
+---
+
+## Modul: `tests.security.sec6_session` (test-suite)
+**Datei:** `tests/security/sec6_session.php`  
+**Zweck:** Prueft die Session-Haertung: Session-Cookie mit HttpOnly und SameSite (sowie Secure bei HTTPS),
+
+| Eigenschaft | Beschreibung |
+| :--- | :--- |
+| **Einstieg (`@doc-entry`)** | CLI: php tests/security/sec6_session.php |
+| **Eingaben (`@doc-input`)** | TH_BASE_URL, Admin-Testkonto (TH_USER_ADMIN/TH_PASS_ADMIN). |
+| **Ausgaben (`@doc-output`)** | JSON-Ergebnis (tests/_results/security_sec6_session.json) inkl. Findings. |
+| **Seiteneffekte (`@doc-side-effects`)** | Fuehrt Login und Logout auf einer Wegwerf-Session aus. |
+
+### Funktionen
+#### `tests.security.sec6.session_cookie`
+Extrahiert das Session-Cookie (http.php liefert lowercase-Header-Schluessel).
+
+
+---
+
+## Modul: `tests.security.sec7_payload_limits` (test-suite)
+**Datei:** `tests/security/sec7_payload_limits.php`  
+**Zweck:** Prueft den Payload-/Groessen-Schutz: uebergrosse POST-Bodies (>262144 Byte) muessen mit 413
+
+| Eigenschaft | Beschreibung |
+| :--- | :--- |
+| **Einstieg (`@doc-entry`)** | CLI: php tests/security/sec7_payload_limits.php |
+| **Eingaben (`@doc-input`)** | TH_BASE_URL. |
+| **Ausgaben (`@doc-output`)** | JSON-Ergebnis (tests/_results/security_sec7_payload_limits.json) inkl. Findings. |
+| **Seiteneffekte (`@doc-side-effects`)** | Sendet absichtlich grosse, aber wirkungslose Anfragen. |
+
+---
+
+## Modul: `tests.security.sec8_datenschutz_dsgvo` (test-suite)
+**Datei:** `tests/security/sec8_datenschutz_dsgvo.php`  
+**Zweck:** Prueft Datensparsamkeit und DSGVO-relevante Zugriffsschranken: json_live.php darf Volllisten
+
+| Eigenschaft | Beschreibung |
+| :--- | :--- |
+| **Einstieg (`@doc-entry`)** | CLI: php tests/security/sec8_datenschutz_dsgvo.php |
+| **Eingaben (`@doc-input`)** | TH_BASE_URL, Testkonto TH_USER_VIEWER/TH_PASS_VIEWER. |
+| **Ausgaben (`@doc-output`)** | JSON-Ergebnis (tests/_results/security_sec8_datenschutz_dsgvo.json) inkl. Findings. |
+| **Seiteneffekte (`@doc-side-effects`)** | Fuehrt nur lesende HTTP-Anfragen aus; keine Datenbankaenderungen. |
+
+### Funktionen
+#### `tests.security.sec8.header`
+Robustes Auslesen eines Header-Werts.
+
+
+#### `tests.security.sec8.full_filled`
+Erkennt nicht-leere Volllisten (Datensparsamkeitsverstoss).
+
+
+#### `tests.security.sec8.logged_in`
+Unterscheidet Login-Formular von authentifizierter Ansicht.
+
+
+---
+
+## Modul: `tests.security.sec9_tls_cookies` (test-suite)
+**Datei:** `tests/security/sec9_tls_cookies.php`  
+**Zweck:** Prueft Transport- und Server-Header: HSTS ueber HTTPS, kein Versionsleck ueber X-Powered-By
+
+| Eigenschaft | Beschreibung |
+| :--- | :--- |
+| **Einstieg (`@doc-entry`)** | CLI: php tests/security/sec9_tls_cookies.php |
+| **Eingaben (`@doc-input`)** | TH_BASE_URL. |
+| **Ausgaben (`@doc-output`)** | JSON-Ergebnis (tests/_results/security_sec9_tls_cookies.json) inkl. Findings. |
+| **Seiteneffekte (`@doc-side-effects`)** | Fuehrt nur lesende HTTP-Anfragen aus; keine Datenbankaenderungen. |
+
+### Funktionen
+#### `tests.security.sec9.header`
+Robustes Auslesen eines Header-Werts.
+
+
+---
+
+## Modul: `tests.stress.s1_ramp_concurrency` (test-suite)
+**Datei:** `tests/stress/s1_ramp_concurrency.php`  
+**Zweck:** Ramp-Test: erhoeht die Nebenlaeufigkeit stufenweise und sucht den Punkt, ab dem Fehlerrate
+
+| Eigenschaft | Beschreibung |
+| :--- | :--- |
+| **Einstieg (`@doc-entry`)** | CLI: php tests/stress/s1_ramp_concurrency.php |
+| **Eingaben (`@doc-input`)** | TH_BASE_URL, TH_STRESS_MAX_CONCURRENCY, TH_STRESS_MAX_SECONDS, TH_STRESS_REQUESTS_PER_LEVEL, |
+| **Ausgaben (`@doc-output`)** | PM3-Ergebnis (tests/_results/...) inkl. Metriken und Findings; Exit 0=OK, 1=FAIL, 2=SETUP, 3=SKIP. |
+| **Seiteneffekte (`@doc-side-effects`)** | Belastet das oeffentliche index.php mit steigender Nebenlaeufigkeit. |
+
+### Funktionen
+#### `tests.stress.s1.th_stress_host_abort`
+Verhindert, dass der Stresslauf den Host ueberlastet.
+
+
+---
+
+## Modul: `tests.stress.s2_burst_numbers` (test-suite)
+**Datei:** `tests/stress/s2_burst_numbers.php`  
+**Zweck:** Burst-/Atomicity-Test: mehrere parallele schreibende Startnummern-Operationen auf
+
+| Eigenschaft | Beschreibung |
+| :--- | :--- |
+| **Einstieg (`@doc-entry`)** | CLI: php tests/stress/s2_burst_numbers.php |
+| **Eingaben (`@doc-input`)** | TH_BASE_URL, TH_DB_*, TH_USER_ADMIN/TH_PASS_ADMIN, TH_STRESS_NUMBER_BURST, |
+| **Ausgaben (`@doc-output`)** | PM3-Ergebnis (tests/_results/...) inkl. Metriken und Findings; Exit 0=OK, 1=FAIL, 2=SETUP, 3=SKIP. |
+| **Seiteneffekte (`@doc-side-effects`)** | Legt Teilnehmer-Fixtures an, schreibt Startnummern und raeumt im Teardown auf. |
+
+---
+
+## Modul: `tests.stress.s3_soak` (test-suite)
+**Datei:** `tests/stress/s3_soak.php`  
+**Zweck:** Dauerlauf (Soak): pollt ueber ca. TH_SOAK_SECONDS die Live-JSON-Route, protokolliert die
+
+| Eigenschaft | Beschreibung |
+| :--- | :--- |
+| **Einstieg (`@doc-entry`)** | CLI: php tests/stress/s3_soak.php |
+| **Eingaben (`@doc-input`)** | TH_BASE_URL, TH_USER_VIEWER/TH_PASS_VIEWER, TH_SOAK_SECONDS, TH_STRESS_SOAK_INTERVAL_MS, |
+| **Ausgaben (`@doc-output`)** | PM3-Ergebnis (tests/_results/...) inkl. Metriken und Findings; Exit 0=OK, 1=FAIL, 2=SETUP, 3=SKIP. |
+| **Seiteneffekte (`@doc-side-effects`)** | Fragt die JSON-Route wiederholt mit einer angemeldeten Session ab. |
 
 ---
