@@ -455,3 +455,12 @@ html[data-theme="dark"] .alert-warn {
         min-width: 0;
     }
 }
+
+/* ==========================================================================
+   DA-SEC-01: Ersatz fuer fruehere Inline-style-Attribute (Spaltenbreiten in <col>)
+   ========================================================================== */
+.tf-col-w220 { width: 220px; }
+.tf-col-w170 { width: 170px; }
+.tf-col-w120 { width: 120px; }
+.tf-col-w110 { width: 110px; }
+.tf-col-w280 { width: 280px; }

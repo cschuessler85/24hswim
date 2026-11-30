@@ -15,6 +15,27 @@
     var toggle = document.getElementById('toggleAutoRefresh');
     var liveDot = document.getElementById('liveDot');
 
+    /**
+     * @doc-function live_app.dashboard.dashboard.applyProgress
+     * @doc-purpose Setzt die Breite des Bezahlstatus-Fortschrittsbalkens CSP-konform per CSSOM.
+     * @returns {void}
+     * @doc-note DA-SEC-01: Der Prozentwert kommt aus dem data-Attribut; die Breite wird ueber die
+     *           CSS-Custom-Property --pct (calc in dashboard.css) gesetzt - kein Inline-style-Attribut.
+     */
+    function applyProgress() {
+        var progress = document.querySelector('.dash-progress[data-pct]');
+        if (!progress) {
+            return;
+        }
+        var pctSpan = progress.querySelector('span');
+        var pct = Number(progress.getAttribute('data-pct'));
+        if (pctSpan && Number.isFinite(pct)) {
+            pctSpan.style.setProperty('--pct', String(pct));
+        }
+    }
+
+    applyProgress();
+
     function fmt(dt) {
         var dd = String(dt.getDate()).padStart(2, '0');
         var mm = String(dt.getMonth() + 1).padStart(2, '0');

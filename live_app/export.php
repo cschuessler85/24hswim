@@ -918,7 +918,7 @@ try {
             <h2 class="sidebar-title">Daten exportieren</h2>
             <p class="sidebar-subtitle">Quelle wählen, filtern, Spalten zusammenstellen, Reihenfolge festlegen und die Vorschau direkt rechts prüfen.</p>
           </div>
-          <div class="hint admin-session-info" style="margin:0;">
+          <div class="hint admin-session-info u-m-0" >
             <span>Angemeldet als: <strong><?= export_html($currentUsername) ?></strong></span>
             <span class="admin-session-badge"><?= export_html($currentRole) ?></span>
           </div>
@@ -931,7 +931,7 @@ try {
             <?php if ($canNumbersPage): ?>
               <a class="btn btn-secondary" href="numbers.php" title="Öffnet die Startnummernverwaltung">Startnummern</a>
             <?php endif; ?>
-            <form method="post" action="admin.php" style="display:inline;"><input type="hidden" name="action" value="logout"><input type="hidden" name="csrf_token" value="<?php echo escape(csrf_token_get()); ?>"><button type="submit" class="btn btn-secondary" title="Vom Datenexport abmelden">Abmelden</button></form>
+            <form method="post" action="admin.php" class="u-inline"><input type="hidden" name="action" value="logout"><input type="hidden" name="csrf_token" value="<?php echo escape(csrf_token_get()); ?>"><button type="submit" class="btn btn-secondary" title="Vom Datenexport abmelden">Abmelden</button></form>
           </div>
         </div>
       </aside>

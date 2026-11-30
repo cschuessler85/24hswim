@@ -246,10 +246,15 @@
             return '' +
                 '<div class="bar-row">' +
                     '<div class="name">Bahn ' + escapeHtml(item.lane || '—') + '</div>' +
-                    '<div class="bar-track"><div class="bar-fill" style="width:' + width + '%"></div></div>' +
+                    '<div class="bar-track"><div class="bar-fill" data-width="' + width + '"></div></div>' +
                     '<div class="bar-value">' + numberFormatter.format(Number(item.count || 0)) + ' aktiv</div>' +
                 '</div>';
         }).join('');
+
+        // @doc-note DA-SEC-01: Balkenbreiten CSP-konform ueber die CSSOM-API setzen (kein style-Attribut).
+        Array.prototype.forEach.call(root.querySelectorAll('.bar-fill[data-width]'), function (el) {
+            el.style.width = el.getAttribute('data-width') + '%';
+        });
     }
 
     function renderGroups(items) {

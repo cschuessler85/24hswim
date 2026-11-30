@@ -228,10 +228,11 @@ $paidPct = $gesamt > 0 ? (int)round(($bezahlt / $gesamt) * 100) : 0;
                             <div class="dash-row-value"><?php echo escape((string)$paidPct); ?>%</div>
                         </div>
  
-                        <!-- @doc-note ARCH-01: Die Fortschrittsbreite ist ein dynamischer CSS-Wert (--pct) und bleibt
-                             daher als style-Attribut erhalten; style-src behaelt dafuer 'unsafe-inline'. -->
-                        <div class="dash-progress" aria-hidden="true">
-                            <span style="--pct: <?php echo escape((string)$paidPct); ?>"></span>
+                        <!-- @doc-note ARCH-01 / DA-SEC-01: Die Fortschrittsbreite ist ein dynamischer Wert.
+                             Sie wird als data-Attribut uebergeben und von dashboard.js CSP-konform ueber
+                             die CSSOM-API (--pct) gesetzt - es bleibt kein Inline-style-Attribut mehr. -->
+                        <div class="dash-progress" aria-hidden="true" data-pct="<?php echo escape((string)$paidPct); ?>">
+                            <span></span>
                         </div>
  
                         <div class="dash-row">

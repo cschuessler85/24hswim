@@ -300,7 +300,7 @@ $is_standalone = isset($_GET['standalone']) && (string)$_GET['standalone'] === '
                 <?php if ($can_export_page): ?>
                   <a class="btn btn-secondary" href="export.php" title="Öffnet den Datenexport">Datenexport</a>
                 <?php endif; ?>
-                <form method="post" action="admin.php" style="display:inline;"><input type="hidden" name="action" value="logout"><input type="hidden" name="csrf_token" value="<?php echo escape(csrf_token_get()); ?>"><button type="submit" class="btn btn-secondary" title="Von der Startnummernverwaltung abmelden">Abmelden</button></form>
+                <form method="post" action="admin.php" class="u-inline"><input type="hidden" name="action" value="logout"><input type="hidden" name="csrf_token" value="<?php echo escape(csrf_token_get()); ?>"><button type="submit" class="btn btn-secondary" title="Von der Startnummernverwaltung abmelden">Abmelden</button></form>
               </div>
             </div>
           </aside>
@@ -333,9 +333,9 @@ $is_standalone = isset($_GET['standalone']) && (string)$_GET['standalone'] === '
                 </select>
                 <input type="text" id="searchFilter" placeholder="Suche (Team, Name, Nr.)" />
                 <div class="filter-legend">
-                    <span class="filter-legend-item"><span class="filter-legend-swatch" style="background:#28a745;"></span>Frei</span>
-                    <span class="filter-legend-item"><span class="filter-legend-swatch" style="background:#ffed00;"></span>Reserviert</span>
-                    <span class="filter-legend-item"><span class="filter-legend-swatch" style="background:#e30613;"></span>Vergeben</span>
+                    <span class="filter-legend-item"><span class="filter-legend-swatch filter-legend-swatch--free" ></span>Frei</span>
+                    <span class="filter-legend-item"><span class="filter-legend-swatch filter-legend-swatch--reserved" ></span>Reserviert</span>
+                    <span class="filter-legend-item"><span class="filter-legend-swatch filter-legend-swatch--assigned" ></span>Vergeben</span>
                 </div>
             </div>
 
@@ -369,22 +369,22 @@ $is_standalone = isset($_GET['standalone']) && (string)$_GET['standalone'] === '
 
     <!-- Modal für Block-Reservierung -->
     <div id="modalReserve" class="modal-overlay" role="dialog" aria-modal="true" aria-hidden="true">
-      <div class="modal-panel" style="max-width: 500px;">
+      <div class="modal-panel modal-panel--500" >
         <div class="modal-header">
           <h2 class="modal-title">Nummern reservieren</h2>
           <button type="button" class="modal-close" data-modal-close aria-label="Schließen" title="Schließt den Reservierungsdialog">&times;</button>
         </div>
-        <div style="margin-top: 16px;">
+        <div class="u-mt-16">
           <p class="muted">Geben Sie einen Bereich ein. Für eine einzelne Nummer geben Sie bei Start und Ende dieselbe Zahl ein.</p>
-          <form method="post" action="numbers.php" class="reg-form" style="margin-top:15px;">
+          <form method="post" action="numbers.php" class="reg-form u-mt-15" >
               <input type="hidden" name="csrf_token" value="<?php echo escape(csrf_token_get()); ?>" />
               <input type="hidden" name="action" value="reserve" />
-              <div class="reserve-form-row" style="display:flex; gap:10px;">
-                  <div class="field" style="flex:1;">
+              <div class="reserve-form-row u-flex-gap" >
+                  <div class="field u-flex-1" >
                       <label>Von Nummer</label>
                       <input type="number" name="start" min="1" max="999" required />
                   </div>
-                  <div class="field" style="flex:1;">
+                  <div class="field u-flex-1" >
                       <label>Bis Nummer</label>
                       <input type="number" name="end" min="1" max="999" required />
                   </div>
@@ -403,24 +403,24 @@ $is_standalone = isset($_GET['standalone']) && (string)$_GET['standalone'] === '
 
     <!-- Modal für Einzel-Nummer Aktion (Freigeben/Zuweisen) -->
     <div id="modalNum" class="modal-overlay" role="dialog" aria-modal="true" aria-hidden="true">
-      <div class="modal-panel" style="max-width: 680px;">
+      <div class="modal-panel modal-panel--680" >
         <div class="modal-header">
           <h2 class="modal-title">Startnummer <span id="m_num"></span></h2>
           <button type="button" class="modal-close" data-modal-close aria-label="Schließen" title="Schließt den Startnummerndialog">&times;</button>
         </div>
-        <div style="margin-top: 16px;">
-          <div id="m_info_box" style="margin-bottom: 15px; font-size: 1.1em;"></div>
+        <div class="u-mt-16">
+          <div id="m_info_box" class="num-info-box"></div>
           
           <form method="post" action="numbers.php" class="reg-form" id="freeForm">
               <input type="hidden" name="csrf_token" value="<?php echo escape(csrf_token_get()); ?>" />
               <input type="hidden" name="action" id="m_action_input" value="free" />
               <input type="hidden" name="nummer" id="m_num_input" value="" />
               
-              <div id="m_assign_box" style="display:none; margin-bottom: 15px;">
+              <div id="m_assign_box" class="u-hidden u-mb-15">
                   <label><strong>Teilnehmer zuweisen:</strong></label>
                   <p class="assign-help">Es werden nur Teilnehmer ohne vorhandene Startnummer angezeigt.</p>
-                  <input type="text" id="t_search" placeholder="Name suchen..." class="field" style="width:100%; padding:5px; margin-bottom:5px; box-sizing:border-box;">
-                  <select name="t_id" id="t_select" size="12" class="field" style="width:100%; box-sizing:border-box;">
+                  <input type="text" id="t_search" placeholder="Name suchen..." class="field num-team-search" >
+                  <select name="t_id" id="t_select" size="12" class="field u-w-full-box" >
                       <option value="">-- Bitte wählen --</option>
                       <?php foreach($teilnehmer_list as $t): ?>
                           <option value="<?php echo $t['id']; ?>"><?php echo escape($t['nachname'] . ', ' . $t['vorname'] . ($t['teamname'] ? ' | Team: ' . $t['teamname'] : ' | Einzel') . ' | ' . ((int)($t['bezahlt'] ?? 0) === 1 ? 'bezahlt' : 'offen')); ?></option>
@@ -430,7 +430,7 @@ $is_standalone = isset($_GET['standalone']) && (string)$_GET['standalone'] === '
 
               <div class="actions" id="m_actions">
                   <button class="btn btn-yellow" type="submit" id="btn_free" title="Gibt die aktuelle Startnummer wieder frei (entfernt die Reservierung)">Nummer freigeben</button>
-                  <button class="btn btn-primary" type="submit" id="btn_assign" style="display:none;" title="Weist die Startnummer dem ausgewählten Teilnehmer zu">Nummer zuweisen</button>
+                  <button class="btn btn-primary u-hidden" type="submit" id="btn_assign"  title="Weist die Startnummer dem ausgewählten Teilnehmer zu">Nummer zuweisen</button>
               </div>
           </form>
         </div>

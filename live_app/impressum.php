@@ -41,53 +41,53 @@ $assetBase = $assetBase === '' ? '' : $assetBase;
         </header>
 
         <div class="panel">
-          <p style="margin-top:0;">
+          <p class="u-mt-0">
             Deutsche Lebens-Rettungs-Gesellschaft<br />
             Ortsgruppe St. Augustin e.V.
           </p>
 
           <div class="modal-section-title">Landesverband</div>
-          <p style="margin:0;">Landesverband Nordrhein e.V.</p>
+          <p class="u-m-0">Landesverband Nordrhein e.V.</p>
 
           <div class="modal-section-title">Bezirk</div>
-          <p style="margin:0;">Bezirk Rhein-Sieg e.V.</p>
+          <p class="u-m-0">Bezirk Rhein-Sieg e.V.</p>
 
           <div class="modal-section-title">Adresse</div>
-          <p style="margin:0;">
+          <p class="u-m-0">
             DLRG Ortsgruppe St. Augustin e.V.<br />
             Arnold-Janssen-Straße 24<br />
             53757 Sankt Augustin
           </p>
 
           <div class="modal-section-title">Telefon</div>
-          <p style="margin:0;"><a href="tel:+4915788219692">+49 1578 8219692</a></p>
+          <p class="u-m-0"><a href="tel:+4915788219692">+49 1578 8219692</a></p>
 
           <div class="modal-section-title">E-Mail</div>
-          <p style="margin:0;"><a href="mailto:info@st-augustin.dlrg.de">info@st-augustin.dlrg.de</a></p>
+          <p class="u-m-0"><a href="mailto:info@st-augustin.dlrg.de">info@st-augustin.dlrg.de</a></p>
 
           <div class="modal-section-title">Vertretungsberechtigter Vorstand</div>
-          <p style="margin:0;">
+          <p class="u-m-0">
             Frank Bucher,<br />
             Britta Bucher,<br />
             Volker C. Schmidt
           </p>
 
           <div class="modal-section-title">Redaktionell verantwortlich</div>
-          <p style="margin:0;">
+          <p class="u-m-0">
             Volker C. Schmidt<br />
             Sonnenrain 1A<br />
             53757 Sankt Augustin
           </p>
 
           <div class="modal-section-title">Vereinsregister</div>
-          <p style="margin:0;">
+          <p class="u-m-0">
             Gericht: Siegburg<br />
             Registernummer: 1627
           </p>
 
           <div class="modal-section-title">Kontoverbindung</div>
-          <p style="margin:0;">Kontoverbindung für Spenden:</p>
-          <p style="margin:10px 0 0 0;">
+          <p class="u-m-0">Kontoverbindung für Spenden:</p>
+          <p class="u-m-top-10">
             Kontoinhaber: DLRG Sankt Augustin e.V.<br />
             Kreissparkasse Köln<br />
             IBAN: DE17370502990074006645<br />
@@ -95,7 +95,7 @@ $assetBase = $assetBase === '' ? '' : $assetBase;
           </p>
         </div>
 
-        <div class="actions" style="margin-top: 14px;">
+        <div class="actions u-mt-14" >
           <a class="btn btn-secondary btn-wide" href="index.php">Zurück zur Anmeldung</a>
         </div>
       </div>

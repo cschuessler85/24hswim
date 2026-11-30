@@ -1780,12 +1780,12 @@ document.addEventListener('DOMContentLoaded', () => {
           const name = `${m.nachname || ''} ${m.vorname || ''}`.trim();
           const code = m.code ? `(${m.code})` : '';
           return `
-            <div style="display:flex;gap:10px;align-items:center;justify-content:space-between;margin-bottom:8px;">
-              <div style="min-width:0;">
-                <div style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(name || '—')}</div>
-                <div class="hint" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(code)}</div>
+            <div class="team-member-row">
+              <div class="team-member-main">
+                <div class="team-member-name">${escapeHtml(name || '—')}</div>
+                <div class="hint u-ellipsis">${escapeHtml(code)}</div>
               </div>
-              <button type="button" class="btn btn-secondary team-member-remove" data-id="${escapeHtml(m.id)}" style="white-space:nowrap;">Entfernen</button>
+              <button type="button" class="btn btn-secondary team-member-remove u-nowrap" data-id="${escapeHtml(m.id)}">Entfernen</button>
             </div>
           `;
         })
@@ -1802,14 +1802,14 @@ document.addEventListener('DOMContentLoaded', () => {
           const name = `${p.nachname || ''} ${p.vorname || ''}`.trim();
           const team = p.teamname ? String(p.teamname) : '';
           const disabled = team === activeTeam ? 'disabled' : '';
-          const badge = team === '' ? '' : `<span class="badge badge-yellow" style="margin-left:8px;">${escapeHtml(team)}</span>`;
+          const badge = team === '' ? '' : `<span class="badge badge-yellow u-ml-8">${escapeHtml(team)}</span>`;
           return `
-            <div style="display:flex;gap:10px;align-items:center;justify-content:space-between;margin-bottom:8px;">
-              <div style="min-width:0;">
-                <div style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(name || '—')}${badge}</div>
-                <div class="hint" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(p.code || '')}</div>
+            <div class="team-member-row">
+              <div class="team-member-main">
+                <div class="team-member-name">${escapeHtml(name || '—')}${badge}</div>
+                <div class="hint u-ellipsis">${escapeHtml(p.code || '')}</div>
               </div>
-              <button type="button" class="btn btn-primary team-member-add" data-id="${escapeHtml(p.id)}" ${disabled} style="white-space:nowrap;">Hinzufügen</button>
+              <button type="button" class="btn btn-primary team-member-add u-nowrap" data-id="${escapeHtml(p.id)}" ${disabled}>Hinzufügen</button>
             </div>
           `;
         })

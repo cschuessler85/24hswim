@@ -126,3 +126,18 @@ html[data-theme="dark"] .hint-box {
     .stat-card .stat-value { font-size: 1.625rem; }
     .bridge-actions .btn { width: 100%; }
 }
+
+/* ==========================================================================
+   DA-SEC-01: Ersatz fuer fruehere Inline-style-Attribute (CSP ohne 'unsafe-inline')
+   ========================================================================== */
+
+/* Erfolgsmeldung in Gruen (bewusst auch im dunklen Design, wie zuvor per Inline-Style). */
+.alert--ok,
+html[data-theme="dark"] .alert--ok {
+    background: #e8f5e9;
+    border-color: #a5d6a7;
+}
+
+/* Farblich abgesetzte Kennzahlen (gebundene/verwaiste Zeilen). */
+.stat-card .stat-value--bound { color: #0569b4; }
+.stat-card .stat-value--orphan { color: #e30613; }

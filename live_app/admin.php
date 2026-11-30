@@ -720,7 +720,7 @@ if ($can_manage_users) {
   <body class="admin-page" data-can-pay="<?php echo $can_pay ? '1' : '0'; ?>" data-can-change-num="<?php echo $can_change_num ? '1' : '0'; ?>">
     <script src="<?php echo escape($assetBase . '/assets/admin-sidebar-init.js'); ?>?v=<?php echo escape(app_asset_version('assets/admin-sidebar-init.js')); ?>"></script>
     <div class="page">
-      <div class="container" style="width: 100%;">
+      <div class="container u-w-full" >
         <header class="reg-header">
           <!-- @doc-note Kopfbereich mit Ueberschrift im normalen Seitenfluss; das Logo wird nur noch in der Fusszeile gefuehrt. -->
           <h1 class="reg-title">
@@ -731,24 +731,24 @@ if ($can_manage_users) {
 
         <?php if (!$is_logged_in): ?>
           <div class="panel">
-            <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
-              <h2 style="margin:0;">Login</h2>
+            <div class="u-flex-between">
+              <h2 class="u-m-0">Login</h2>
               <button type="button" class="btn btn-secondary" data-theme-toggle="1" aria-pressed="false" title="Wechselt zwischen hellem und dunklem Design">
                 <span class="admin-session-action-icon" aria-hidden="true">&#9790;</span>
                 <span class="admin-session-action-label">Dunkelmodus</span>
               </button>
             </div>
-            <p class="muted" style="margin-top:0;">
+            <p class="muted u-mt-0" >
               Zugriff nur für berechtigte Personen.
             </p>
 
             <div class="<?php echo escape($login_mode_alert_class); ?>">
-              <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
+              <div class="u-flex-wrap-center">
                 <div><strong>Modus:</strong> <?php echo escape($login_mode_label); ?></div>
                 <div><strong>Basic‑Auth:</strong> <?php echo $basic_auth_detected ? 'erkannt' : 'nicht erkannt'; ?></div>
               </div>
               <?php if ($login_mode_message !== ''): ?>
-                <div style="margin-top:6px;"><?php echo escape($login_mode_message); ?></div>
+                <div class="u-mt-6"><?php echo escape($login_mode_message); ?></div>
               <?php endif; ?>
             </div>
 
@@ -784,15 +784,15 @@ if ($can_manage_users) {
               </div>
             </form>
 
-            <div style="margin-top:12px; border-top:1px solid var(--border-color, #ddd); padding-top:12px;">
-              <p class="muted" style="margin:0 0 10px 0;">Alternativ mit Biometrie anmelden (Fingerabdruck, Gesichtserkennung):</p>
+            <div class="u-divider-top">
+              <p class="muted u-m-block-10" >Alternativ mit Biometrie anmelden (Fingerabdruck, Gesichtserkennung):</p>
               <div class="actions">
                 <button type="button" class="btn btn-secondary" id="webauthn_login_btn" title="Melden Sie sich mit Fingerabdruck oder Gesichtserkennung an">
                   <span class="admin-session-action-icon" aria-hidden="true">&#128274;</span>
                   <span class="admin-session-action-label">Biometrisch anmelden</span>
                 </button>
               </div>
-              <div id="webauthn_login_status" class="muted" style="margin-top:10px;"></div>
+              <div id="webauthn_login_status" class="muted u-mt-10" ></div>
             </div>
           </div>
         <?php else: ?>
@@ -830,7 +830,7 @@ if ($can_manage_users) {
               aria-label="Navigation einblenden"
             >&#8250;</button>
             <aside class="page-sidebar admin-page-sidebar" id="admin_page_sidebar">
-              <div class="panel admin-shell admin-shell-panel" style="margin-bottom: 15px;">
+              <div class="panel admin-shell admin-shell-panel u-mb-15" >
                 <div class="admin-page-sidebar-mobile-head">
                   <div class="admin-page-sidebar-mobile-copy">
                     <p class="sidebar-label">Mobil-Menü</p>
@@ -957,19 +957,19 @@ if ($can_manage_users) {
                   <div class="admin-content-scroll" id="admin_content_scroll">
                     <div id="admin_internal_frame">
           <?php if ($setup_mode): ?>
-            <div class="alert alert-error no-autohide" style="margin-bottom:12px;">
+            <div class="alert alert-error no-autohide u-mb-12" >
               <strong>Setup-Modus:</strong> Es sind keine Nutzer angelegt. Vollzugriff ist aktiv, bis der erste Nutzer erstellt wurde.
             </div>
           <?php endif; ?>
 
           <?php if ($users_enabled && !$setup_mode && $allow_setup_password): ?>
-            <div class="alert alert-error no-autohide" style="margin-bottom:12px;">
+            <div class="alert alert-error no-autohide u-mb-12" >
               <strong>Recovery‑Modus:</strong> Es ist kein Admin vorhanden. Bitte einen Admin anlegen, damit der reguläre Login wieder aktiv ist.
             </div>
           <?php endif; ?>
 
-          <div id="profile" class="panel admin-section admin-anchor-target" data-admin-section-title="Profil" style="margin-bottom:12px;" hidden>
-            <h2 style="margin:0 0 10px 0;">Profil</h2>
+          <div id="profile" class="panel admin-section admin-anchor-target u-mb-12" data-admin-section-title="Profil"  hidden>
+            <h2 class="u-m-block-10">Profil</h2>
 
             <?php if ($profile_error !== ''): ?>
               <div class="alert alert-error"><strong>Fehler:</strong> <?php echo escape($profile_error); ?></div>
@@ -978,7 +978,7 @@ if ($can_manage_users) {
               <div class="alert alert-success"><strong>Erfolg:</strong> <?php echo escape($profile_success); ?></div>
             <?php endif; ?>
 
-            <div class="grid" style="align-items:flex-end;">
+            <div class="grid u-align-end" >
               <div class="field">
                 <label for="profile_view_username">Benutzer</label>
                 <input id="profile_view_username" type="text" value="<?php echo escape((string)($_SESSION['username'] ?? ($current_user['username'] ?? ''))); ?>" disabled />
@@ -989,9 +989,9 @@ if ($can_manage_users) {
               </div>
             </div>
 
-            <div class="panel admin-anchor-target" id="profile_edit" data-admin-anchor-label="Profil bearbeiten" style="margin-top:12px;">
-              <h3 style="margin:0 0 10px 0;">Name und Rolle</h3>
-              <form class="reg-form" method="post" action="admin.php#profile" style="margin-top:12px;">
+            <div class="panel admin-anchor-target u-mt-12" id="profile_edit" data-admin-anchor-label="Profil bearbeiten" >
+              <h3 class="u-m-block-10">Name und Rolle</h3>
+              <form class="reg-form u-mt-12" method="post" action="admin.php#profile" >
                 <input type="hidden" name="csrf_token" value="<?php echo escape(csrf_token_get()); ?>" />
                 <input type="hidden" name="profile_action" value="update_profile" />
                 <div class="grid">
@@ -1020,12 +1020,12 @@ if ($can_manage_users) {
               </form>
             </div>
 
-            <div class="panel admin-anchor-target" id="profile_password" data-admin-anchor-label="Passwort ändern" style="margin-top:12px;">
-              <h3 style="margin:0 0 10px 0;">Passwort ändern</h3>
+            <div class="panel admin-anchor-target u-mt-12" id="profile_password" data-admin-anchor-label="Passwort ändern" >
+              <h3 class="u-m-block-10">Passwort ändern</h3>
               <?php if (!$can_change_own_password): ?>
                 <div class="hint">Passwortänderung ist nur für DB‑Benutzer verfügbar (Login per Benutzername/Passwort).</div>
               <?php else: ?>
-                <form class="reg-form" method="post" action="admin.php#profile" style="margin-top:12px;">
+                <form class="reg-form u-mt-12" method="post" action="admin.php#profile" >
                   <input type="hidden" name="csrf_token" value="<?php echo escape(csrf_token_get()); ?>" />
                   <input type="hidden" name="profile_action" value="change_password" />
                   <div class="grid">
@@ -1049,9 +1049,9 @@ if ($can_manage_users) {
               <?php endif; ?>
             </div>
 
-            <div class="panel admin-anchor-target" id="profile_webauthn" data-admin-anchor-label="Biometrische Anmeldung" style="margin-top:12px;">
-              <h3 style="margin:0 0 10px 0;">Biometrische Anmeldung</h3>
-              <p class="muted" style="margin:0 0 10px 0;">Registrieren Sie einen biometrischen Schlüssel (Fingerabdruck, Gesichtserkennung), um sich ohne Passwort anmelden zu können.</p>
+            <div class="panel admin-anchor-target u-mt-12" id="profile_webauthn" data-admin-anchor-label="Biometrische Anmeldung" >
+              <h3 class="u-m-block-10">Biometrische Anmeldung</h3>
+              <p class="muted u-m-block-10" >Registrieren Sie einen biometrischen Schlüssel (Fingerabdruck, Gesichtserkennung), um sich ohne Passwort anmelden zu können.</p>
               <div class="grid">
                 <div class="field">
                   <label for="webauthn_credential_name">Name des Schlüssels</label>
@@ -1061,7 +1061,7 @@ if ($can_manage_users) {
               <div class="actions">
                 <button type="button" class="btn btn-primary" id="webauthn_register_btn" title="Registriert einen neuen biometrischen Schlüssel für die Anmeldung">Schlüssel registrieren</button>
               </div>
-              <div id="webauthn_register_status" class="muted" style="margin-top:10px;"></div>
+              <div id="webauthn_register_status" class="muted u-mt-10" ></div>
               <?php
               $uid = (int)($current_user['id'] ?? 0);
               if ($uid > 0) {
@@ -1077,7 +1077,7 @@ if ($can_manage_users) {
               }
               ?>
               <?php if (count($waCreds) > 0): ?>
-                <div class="table-wrap" style="margin-top:12px;">
+                <div class="table-wrap u-mt-12" >
                   <table class="data-table">
                     <thead>
                       <tr><th>Name</th><th>Erstellt am</th><th>Zuletzt genutzt</th></tr>
@@ -1097,25 +1097,25 @@ if ($can_manage_users) {
             </div>
           </div>
 
-          <div id="settings" class="panel admin-section admin-anchor-target" data-admin-section-title="Einstellungen" style="margin-bottom:12px;" hidden>
-            <h2 style="margin:0 0 10px 0;">Einstellungen</h2>
+          <div id="settings" class="panel admin-section admin-anchor-target u-mb-12" data-admin-section-title="Einstellungen"  hidden>
+            <h2 class="u-m-block-10">Einstellungen</h2>
 
-            <div class="panel admin-anchor-target" id="settings_profile" data-admin-anchor-label="Mein Profil" style="margin-top:12px;">
-              <h3 style="margin:0 0 10px 0;">Mein Profil</h3>
+            <div class="panel admin-anchor-target u-mt-12" id="settings_profile" data-admin-anchor-label="Mein Profil" >
+              <h3 class="u-m-block-10">Mein Profil</h3>
               <?php if ($profile_error !== ''): ?>
                 <div class="alert alert-error"><strong>Fehler:</strong> <?php echo escape($profile_error); ?></div>
               <?php endif; ?>
               <?php if ($profile_success !== ''): ?>
                 <div class="alert alert-success"><strong>Erfolg:</strong> <?php echo escape($profile_success); ?></div>
               <?php endif; ?>
-              <p class="muted" style="margin:0 0 10px 0;">Benutzername, Rolle, Passwort und biometrische Anmeldung werden im Bereich „Profil“ verwaltet.</p>
+              <p class="muted u-m-block-10" >Benutzername, Rolle, Passwort und biometrische Anmeldung werden im Bereich „Profil“ verwaltet.</p>
               <div class="actions">
                 <button type="button" class="btn btn-secondary admin-nav-btn" data-admin-target="profile" aria-controls="profile" title="Öffnet den Bereich Profil (Name, Rolle, Passwort)">Zum Profil</button>
               </div>
             </div>
 
-            <div class="panel admin-anchor-target" id="settings_design" data-admin-anchor-label="Design" style="margin-top:12px;">
-              <h3 style="margin:0 0 10px 0;">Design</h3>
+            <div class="panel admin-anchor-target u-mt-12" id="settings_design" data-admin-anchor-label="Design" >
+              <h3 class="u-m-block-10">Design</h3>
               <div class="grid">
                 <div class="field">
                   <label for="settings_theme">Darstellungsmodus</label>
@@ -1123,7 +1123,7 @@ if ($can_manage_users) {
                     <option value="light">Hell</option>
                     <option value="dark">Dunkel</option>
                   </select>
-                  <p class="muted" style="margin:0;">Wechselt zwischen hellem und dunklem Design. Die Auswahl wird lokal gespeichert.</p>
+                  <p class="muted u-m-0" >Wechselt zwischen hellem und dunklem Design. Die Auswahl wird lokal gespeichert.</p>
                 </div>
                 <div class="field">
                   <label for="settings_accent">Akzentfarbe</label>
@@ -1132,27 +1132,27 @@ if ($can_manage_users) {
                     <option value="blau">DLRG Blau</option>
                     <option value="gelb">DLRG Gelb</option>
                   </select>
-                  <p class="muted" style="margin:0;">Legt die primäre Akzentfarbe für Buttons und Hervorhebungen fest.</p>
+                  <p class="muted u-m-0" >Legt die primäre Akzentfarbe für Buttons und Hervorhebungen fest.</p>
                 </div>
               </div>
             </div>
 
-            <div class="panel admin-anchor-target" id="settings_language_panel" data-admin-anchor-label="Sprache" style="margin-top:12px;">
-              <h3 style="margin:0 0 10px 0;">Sprache</h3>
-              <div class="field" style="max-width:320px;">
+            <div class="panel admin-anchor-target u-mt-12" id="settings_language_panel" data-admin-anchor-label="Sprache" >
+              <h3 class="u-m-block-10">Sprache</h3>
+              <div class="field u-maxw-320" >
                 <label for="settings_language">Oberflächensprache</label>
                 <select id="settings_language" name="settings_language">
                   <option value="de">Deutsch</option>
                   <option value="en">English</option>
                 </select>
-                <p class="muted" style="margin:0;">Die Sprachauswahl wird für zukünftige Erweiterungen vorbereitet.</p>
+                <p class="muted u-m-0" >Die Sprachauswahl wird für zukünftige Erweiterungen vorbereitet.</p>
               </div>
             </div>
 
-            <div class="panel admin-anchor-target" id="settings_event_types" data-admin-anchor-label="Veranstaltungsarten" style="margin-top:12px;">
-              <h3 style="margin:0 0 10px 0;">Veranstaltungsarten</h3>
-              <p class="muted" style="margin:0 0 10px 0;">Kategorie zur späteren Erweiterung. Hier können zukünftig verschiedene Veranstaltungsarten (z.B. 24h-Schwimmen, 12h-Schwimmen, Meisterschaften) konfiguriert werden.</p>
-              <div class="field" style="max-width:320px;">
+            <div class="panel admin-anchor-target u-mt-12" id="settings_event_types" data-admin-anchor-label="Veranstaltungsarten" >
+              <h3 class="u-m-block-10">Veranstaltungsarten</h3>
+              <p class="muted u-m-block-10" >Kategorie zur späteren Erweiterung. Hier können zukünftig verschiedene Veranstaltungsarten (z.B. 24h-Schwimmen, 12h-Schwimmen, Meisterschaften) konfiguriert werden.</p>
+              <div class="field u-maxw-320" >
                 <label for="settings_event_type">Aktive Veranstaltungsart</label>
                 <select id="settings_event_type" name="settings_event_type">
                   <option value="24h">24h-Schwimmen</option>
@@ -1162,9 +1162,9 @@ if ($can_manage_users) {
               </div>
             </div>
 
-            <div class="panel admin-anchor-target" id="settings_reset" data-admin-anchor-label="App zurücksetzen" style="margin-top:12px;">
-              <h3 style="margin:0 0 10px 0;">App zurücksetzen</h3>
-              <p class="muted" style="margin:0 0 10px 0;">Löscht die lokal im Browser gespeicherten Daten (Design-Einstellungen, Sprache, Filter, Sitzungszustand). Die Anmeldung bleibt bestehen – zum Abmelden die Funktion „Abmelden" verwenden. Danach wird die Seite neu geladen.</p>
+            <div class="panel admin-anchor-target u-mt-12" id="settings_reset" data-admin-anchor-label="App zurücksetzen" >
+              <h3 class="u-m-block-10">App zurücksetzen</h3>
+              <p class="muted u-m-block-10" >Löscht die lokal im Browser gespeicherten Daten (Design-Einstellungen, Sprache, Filter, Sitzungszustand). Die Anmeldung bleibt bestehen – zum Abmelden die Funktion „Abmelden" verwenden. Danach wird die Seite neu geladen.</p>
               <div class="actions">
                 <button id="settings_reset_btn" class="btn btn-secondary" type="button" title="Löscht die lokal im Browser gespeicherten Daten und lädt die Seite neu">Alle lokalen Daten löschen</button>
               </div>
@@ -1172,8 +1172,8 @@ if ($can_manage_users) {
           </div>
 
           <?php if ($can_manage_users): ?>
-            <div id="users" class="panel admin-section admin-anchor-target" data-admin-section-title="Nutzerverwaltung" style="margin-bottom:12px;" hidden>
-              <h2 style="margin:0 0 10px 0;">Nutzerverwaltung</h2>
+            <div id="users" class="panel admin-section admin-anchor-target u-mb-12" data-admin-section-title="Nutzerverwaltung"  hidden>
+              <h2 class="u-m-block-10">Nutzerverwaltung</h2>
 
               <?php if ($user_error !== ''): ?>
                 <div class="alert alert-error"><strong>Fehler:</strong> <?php echo escape($user_error); ?></div>
@@ -1182,7 +1182,7 @@ if ($can_manage_users) {
                 <div class="alert alert-success"><strong>Erfolg:</strong> <?php echo escape($user_success); ?></div>
               <?php endif; ?>
 
-              <form class="reg-form admin-anchor-target" id="users_create" data-admin-anchor-label="Benutzer anlegen" method="post" action="admin.php#users" style="margin-top:12px;">
+              <form class="reg-form admin-anchor-target u-mt-12" id="users_create" data-admin-anchor-label="Benutzer anlegen" method="post" action="admin.php#users" >
                 <input type="hidden" name="csrf_token" value="<?php echo escape(csrf_token_get()); ?>" />
                 <input type="hidden" name="user_action" value="create_user" />
                 <div class="grid users-grid">
@@ -1212,10 +1212,10 @@ if ($can_manage_users) {
                 </div>
               </form>
 
-              <div class="panel admin-anchor-target" id="users_tokens" data-admin-anchor-label="Zugriffstokens" style="margin-top:12px;">
-                <h3 style="margin:0 0 10px 0;">Zugriffstokens</h3>
-                <p class="muted" style="margin:0 0 10px 0;">Erzeugen Sie API-Zugriffstokens für externe Systeme. Das Klartext-Token wird nur einmal angezeigt und kann nicht wieder abgerufen werden.</p>
-                <form class="reg-form" method="post" action="admin.php#users" style="margin-top:12px;">
+              <div class="panel admin-anchor-target u-mt-12" id="users_tokens" data-admin-anchor-label="Zugriffstokens" >
+                <h3 class="u-m-block-10">Zugriffstokens</h3>
+                <p class="muted u-m-block-10" >Erzeugen Sie API-Zugriffstokens für externe Systeme. Das Klartext-Token wird nur einmal angezeigt und kann nicht wieder abgerufen werden.</p>
+                <form class="reg-form u-mt-12" method="post" action="admin.php#users" >
                   <input type="hidden" name="csrf_token" value="<?php echo escape(csrf_token_get()); ?>" />
                   <input type="hidden" name="token_action" value="generate_token" />
                   <div class="grid">
@@ -1229,9 +1229,9 @@ if ($can_manage_users) {
                   </div>
                 </form>
                 <?php if ($generated_token !== ''): ?>
-                  <div class="alert alert-success" style="margin-top:12px;">
+                  <div class="alert alert-success u-mt-12" >
                     <strong>Neues Token (bitte sofort kopieren):</strong>
-                    <div style="margin-top:8px; padding:10px; background:#f5f5f5; border:1px solid #ddd; border-radius:6px; font-family:monospace; word-break:break-all; user-select:all;"><?php echo escape($generated_token); ?></div>
+                    <div class="token-display"><?php echo escape($generated_token); ?></div>
                   </div>
                 <?php endif; ?>
                 <?php
@@ -1243,7 +1243,7 @@ if ($can_manage_users) {
                 }
                 ?>
                 <?php if (count($tokens) > 0): ?>
-                  <div class="table-wrap" style="margin-top:12px;">
+                  <div class="table-wrap u-mt-12" >
                     <table class="data-table">
                       <thead>
                         <tr>
@@ -1267,7 +1267,7 @@ if ($can_manage_users) {
                             <td><?php echo !empty($t['revoked']) ? 'Widerrufen' : 'Aktiv'; ?></td>
                             <td>
                               <?php if (empty($t['revoked'])): ?>
-                                <form method="post" action="admin.php#users" style="display:inline;">
+                                <form method="post" action="admin.php#users" class="u-inline">
                                   <input type="hidden" name="csrf_token" value="<?php echo escape(csrf_token_get()); ?>" />
                                   <input type="hidden" name="token_action" value="revoke_token" />
                                   <input type="hidden" name="token_id" value="<?php echo (int)$t['id']; ?>" />
@@ -1286,7 +1286,7 @@ if ($can_manage_users) {
               </div>
 
               <?php if (count($users) > 0): ?>
-                <div class="table-wrap admin-anchor-target" id="users_table_anchor" data-admin-anchor-label="Benutzerliste" style="margin-top:12px;">
+                <div class="table-wrap admin-anchor-target u-mt-12" id="users_table_anchor" data-admin-anchor-label="Benutzerliste" >
                   <table class="data-table users-table" id="users_table">
                     <colgroup>
                       <col class="users-col-id">
@@ -1356,8 +1356,8 @@ if ($can_manage_users) {
           <?php endif; ?>
 
           <?php if ($can_manage_teams): ?>
-            <div id="teams_manage" class="panel admin-section admin-anchor-target" data-admin-section-title="Teams" style="margin-bottom:12px;" hidden>
-              <h2 style="margin:0 0 10px 0;">Teams</h2>
+            <div id="teams_manage" class="panel admin-section admin-anchor-target u-mb-12" data-admin-section-title="Teams"  hidden>
+              <h2 class="u-m-block-10">Teams</h2>
 
               <?php if ($team_error !== ''): ?>
                 <div class="alert alert-error"><strong>Fehler:</strong> <?php echo escape($team_error); ?></div>
@@ -1366,22 +1366,22 @@ if ($can_manage_users) {
                 <div class="alert alert-success"><strong>Erfolg:</strong> <?php echo escape($team_success); ?></div>
               <?php endif; ?>
 
-              <form class="reg-form admin-anchor-target" id="teams_create" data-admin-anchor-label="Team anlegen" method="post" action="admin.php#teams_manage" style="margin-top:12px;">
+              <form class="reg-form admin-anchor-target u-mt-12" id="teams_create" data-admin-anchor-label="Team anlegen" method="post" action="admin.php#teams_manage" >
                 <input type="hidden" name="csrf_token" value="<?php echo escape(csrf_token_get()); ?>" />
                 <input type="hidden" name="team_action" value="create_team" />
                 <div class="grid">
-                  <div class="field" style="grid-column: 1 / -1;">
+                  <div class="field grid-full" >
                     <label for="team_create_name">Neues Team anlegen</label>
-                    <div style="display:flex; gap:10px; align-items:center; width:100%;">
-                      <input id="team_create_name" name="team_name" type="text" placeholder="Teamname" style="flex:1;" />
-                      <button class="btn btn-primary" type="submit" style="white-space: nowrap;" title="Erstellt ein neues Team mit dem eingegebenen Namen">Team anlegen</button>
+                    <div class="u-flex-center-full">
+                      <input id="team_create_name" name="team_name" type="text" placeholder="Teamname" class="u-flex-1" />
+                      <button class="btn btn-primary u-nowrap" type="submit"  title="Erstellt ein neues Team mit dem eingegebenen Namen">Team anlegen</button>
                     </div>
                   </div>
                 </div>
               </form>
 
               <?php if (count($teams_overview) > 0): ?>
-                <div class="table-wrap admin-anchor-target" id="teams_table_anchor" data-admin-anchor-label="Teamübersicht" style="margin-top:12px;">
+                <div class="table-wrap admin-anchor-target u-mt-12" id="teams_table_anchor" data-admin-anchor-label="Teamübersicht" >
                   <table class="data-table" id="teams_table">
                     <thead>
                       <tr>
@@ -1412,48 +1412,48 @@ if ($can_manage_users) {
                   </table>
                 </div>
               <?php else: ?>
-                <div class="hint" style="margin-top:12px;">Noch keine Teams vorhanden.</div>
+                <div class="hint u-mt-12" >Noch keine Teams vorhanden.</div>
               <?php endif; ?>
             </div>
 
             <div id="modal_team_manage" class="modal-overlay" aria-hidden="true">
-              <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="team_manage_title" tabindex="-1" style="max-width: 720px;">
+              <div class="modal-panel modal-panel--720" role="dialog" aria-modal="true" aria-labelledby="team_manage_title" tabindex="-1" >
                 <div class="modal-header">
                   <h2 class="modal-title" id="team_manage_title">Team: <span id="team_manage_name"></span></h2>
                   <button class="modal-close" type="button" data-modal-close title="Schließt dieses Dialogfenster">Schließen</button>
                 </div>
 
-                <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:12px;">
+                <div class="u-flex-wrap-mt-12">
                   <button id="team_manage_rename" type="button" class="btn btn-secondary" title="Benennt das aktuelle Team um">Umbenennen</button>
                   <button id="team_manage_delete" type="button" class="btn btn-secondary" title="Löscht das aktuelle Team (Mitglieder bleiben erhalten)">Löschen</button>
                 </div>
 
-                <div id="team_manage_msg" style="margin-top:12px;"></div>
+                <div id="team_manage_msg" class="u-mt-12"></div>
 
-                <div class="grid" style="margin-top:12px;">
-                  <div class="field" style="grid-column: 1 / -1;">
+                <div class="grid u-mt-12" >
+                  <div class="field grid-full" >
                     <label for="team_unassigned_select">Teilnehmer ohne Team</label>
-                    <div style="display:flex; gap:10px; width:100%;">
-                      <select id="team_unassigned_select" style="flex:1;">
+                    <div class="u-flex-gap-full">
+                      <select id="team_unassigned_select" class="u-flex-1">
                         <option value="" selected>— Laden… —</option>
                       </select>
-                      <button id="team_unassigned_add" type="button" class="btn btn-primary" style="white-space:nowrap;" title="Fügt den ausgewählten Teilnehmer ohne Team diesem Team hinzu">Hinzufügen</button>
+                      <button id="team_unassigned_add" type="button" class="btn btn-primary u-nowrap"  title="Fügt den ausgewählten Teilnehmer ohne Team diesem Team hinzu">Hinzufügen</button>
                     </div>
                   </div>
-                  <div class="field" style="grid-column: 1 / -1;">
+                  <div class="field grid-full" >
                     <label for="team_member_search">Teilnehmer suchen</label>
                     <input id="team_member_search" type="text" placeholder="Name oder Code…" autocomplete="off" />
                   </div>
                 </div>
 
-                <div class="grid" style="margin-top:12px;">
+                <div class="grid u-mt-12" >
                   <div class="field">
                     <span class="field-label" id="team_members_label">Mitglieder im Team</span>
-                    <div id="team_members_list" class="scrollbox" aria-labelledby="team_members_label" style="max-height: 240px;"></div>
+                    <div id="team_members_list" class="scrollbox u-maxh-240" aria-labelledby="team_members_label" ></div>
                   </div>
                   <div class="field">
                     <span class="field-label" id="team_search_label">Suchergebnisse</span>
-                    <div id="team_search_list" class="scrollbox" aria-labelledby="team_search_label" style="max-height: 240px;"></div>
+                    <div id="team_search_list" class="scrollbox u-maxh-240" aria-labelledby="team_search_label" ></div>
                   </div>
                 </div>
               </div>
@@ -1461,8 +1461,8 @@ if ($can_manage_users) {
           <?php endif; ?>
 
           <?php if ($can_create_participant): ?>
-            <div id="participants_create" class="panel admin-section admin-anchor-target" data-admin-section-title="Teilnehmer anlegen" style="margin-bottom:12px;" hidden>
-              <h2 style="margin:0 0 10px 0;">Teilnehmer anlegen</h2>
+            <div id="participants_create" class="panel admin-section admin-anchor-target u-mb-12" data-admin-section-title="Teilnehmer anlegen"  hidden>
+              <h2 class="u-m-block-10">Teilnehmer anlegen</h2>
 
               <?php if ($participant_error !== ''): ?>
                 <div class="alert alert-error"><strong>Fehler:</strong> <?php echo escape($participant_error); ?></div>
@@ -1503,7 +1503,7 @@ if ($can_manage_users) {
                       <option value="Divers">Divers</option>
                     </select>
                   </div>
-                  <div class="field" style="grid-column:1 / -1;">
+                  <div class="field grid-full" >
                     <label for="team_select">Team</label>
                     <select id="team_select" name="team_select">
                       <option value="" selected>— Kein Team (Einzelkämpfer) —</option>
@@ -1529,15 +1529,15 @@ if ($can_manage_users) {
 
           <?php if ($can_pay): ?>
             <div id="qr_scanner_container" class="modal-overlay" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="qr_scanner_title">
-              <div class="modal-panel" style="max-width: 560px;">
+              <div class="modal-panel modal-panel--560" >
                 <div class="modal-header">
                   <h2 id="qr_scanner_title" class="modal-title">QR Code scannen</h2>
                   <button id="btn_close_scan" type="button" class="modal-close" aria-label="Schließen" title="Schließt den QR-Scanner">&times;</button>
                 </div>
-                <div style="margin-top: 16px;">
-                  <p class="hint" style="margin: 0 0 12px 0;">Auf Mobilgeräten öffnet der Scanner jetzt direkt als Overlay und nutzt bevorzugt die Rückkamera.</p>
-                  <div id="qr_reader" style="width: 100%; max-width: 500px; min-height: 280px; margin: 0 auto;"></div>
-                  <div style="text-align: center; margin-top: 12px;">
+                <div class="u-mt-16">
+                  <p class="hint u-m-block-12" >Auf Mobilgeräten öffnet der Scanner jetzt direkt als Overlay und nutzt bevorzugt die Rückkamera.</p>
+                  <div id="qr_reader" class="qr-reader"></div>
+                  <div class="u-text-center-mt-12">
                     <button id="btn_stop_scan" type="button" class="btn btn-secondary" title="Bricht den QR-Scan-Vorgang ab">Abbrechen</button>
                   </div>
                 </div>
@@ -1545,14 +1545,14 @@ if ($can_manage_users) {
             </div>
 
             <div id="modalAssignNum" class="modal-overlay" role="dialog" aria-modal="true" aria-hidden="true">
-              <div class="modal-panel" style="max-width: 500px;">
+              <div class="modal-panel modal-panel--500" >
                 <div class="modal-header">
                   <h2 class="modal-title">Startnummer zuweisen</h2>
                   <button type="button" class="modal-close" data-modal-close aria-label="Schließen">&times;</button>
                 </div>
-                <div style="margin-top: 16px;">
+                <div class="u-mt-16">
                   <p>Teilnehmer: <strong id="assign_name"></strong></p>
-                  <div class="field" style="margin-top:15px;">
+                  <div class="field u-mt-15" >
                     <label for="assign_num_input">Vorgeschlagene Nummer (oder Wunschnummer eingeben):</label>
                     <div class="num-step-row">
                       <button type="button" class="btn btn-secondary btn-num-step" data-num-target="assign_num_input" data-num-step="-1" title="Nummer um eins verringern">-</button>
@@ -1562,7 +1562,7 @@ if ($can_manage_users) {
                   </div>
                   <input type="hidden" id="assign_code_input" />
                   <input type="hidden" id="assign_is_auto_scan" />
-                  <div class="actions" style="margin-top:24px;">
+                  <div class="actions u-mt-24" >
                     <button class="btn btn-primary" id="btn_confirm_assign" title="Markiert den Teilnehmer als bezahlt und weist die Startnummer zu">Bezahlen &amp; Zuweisen</button>
                     <button class="btn btn-secondary" data-modal-close title="Bricht die Zuweisung ab und schließt den Dialog">Abbrechen</button>
                   </div>
@@ -1587,8 +1587,8 @@ if ($can_manage_users) {
           <?php endif; ?>
 
           <?php if ($cash_row !== null): ?>
-            <div class="panel" style="margin-bottom:12px;">
-              <h2 style="margin:0 0 10px 0;">Gefunden</h2>
+            <div class="panel u-mb-12" >
+              <h2 class="u-m-block-10">Gefunden</h2>
               <div class="grid">
                 <div><strong>Code:</strong> <?php echo escape(registration_code_format((string)$cash_row['code'])); ?></div>
                 <div><strong>Status:</strong> <?php echo ((int)$cash_row['bezahlt'] === 1) ? 'Bezahlt' : 'Offen'; ?></div>
@@ -1597,7 +1597,7 @@ if ($can_manage_users) {
                 <div><strong>Team:</strong> <?php echo ((string)($cash_row['teamname'] ?? '') !== '') ? escape((string)$cash_row['teamname']) : '—'; ?></div>
                 <div><strong>Startnummer:</strong> <?php echo $cash_row['startnummer'] ? escape(str_pad((string)$cash_row['startnummer'], 3, '0', STR_PAD_LEFT)) : 'Keine'; ?></div>
                 <div><strong>Anmeldung:</strong> <?php echo escape(date('d.m.Y H:i', strtotime((string)$cash_row['registriert_am']))); ?></div>
-                <div style="grid-column:1 / -1;" class="hint">
+                <div class="grid-full hint" >
                   <!-- @doc-note Hier kann spaeter nicht personenbezogene Zusatzinfo fuer die Kasse erscheinen. -->
                   Tipp: Wenn jemand zweimal kassiert werden könnte, verhindert die "Bezahlt"-Markierung die zweite Buchung.
                 </div>
@@ -1605,16 +1605,16 @@ if ($can_manage_users) {
 
               <?php if ((int)$cash_row['bezahlt'] !== 1): ?>
                 <?php if ($can_pay): ?>
-                  <form method="post" action="admin.php?cash=1&amp;code=<?php echo urlencode((string)$cash_row['code']); ?>" style="margin-top:12px;">
+                  <form method="post" action="admin.php?cash=1&amp;code=<?php echo urlencode((string)$cash_row['code']); ?>" class="u-mt-12">
                     <input type="hidden" name="csrf_token" value="<?php echo escape(csrf_token_get()); ?>" />
                     <input type="hidden" name="code" value="<?php echo escape((string)$cash_row['code']); ?>" />
                     <button class="btn btn-wide" type="submit" name="mark_paid" value="1" title="Markiert den angezeigten Teilnehmer als bezahlt">Als bezahlt markieren</button>
                   </form>
                 <?php else: ?>
-                  <div class="hint" style="margin-top:12px;">Keine Berechtigung zum Kassieren.</div>
+                  <div class="hint u-mt-12" >Keine Berechtigung zum Kassieren.</div>
                 <?php endif; ?>
               <?php else: ?>
-                <div class="hint" style="margin-top:12px;">
+                <div class="hint u-mt-12" >
                   Bezahlt am: <?php echo $cash_row['bezahlt_am'] ? escape(date('d.m.Y H:i', strtotime((string)$cash_row['bezahlt_am']))) : '—'; ?>
                 </div>
               <?php endif; ?>
@@ -1627,8 +1627,8 @@ if ($can_manage_users) {
           <!-- @doc-ui-step 1 Nutzer oeffnet den Bereich Teilnehmerliste. -->
           <!-- @doc-ui-step 2 In der letzten Spalte stehen kontextsensitive Aktionen wie Bearbeiten oder Loeschen bereit. -->
           <!-- @doc-ui-result Alle Kernaktionen fuer Teilnehmer bleiben direkt an der Tabellenzeile verfuegbar. -->
-          <div id="participants_list" class="panel admin-section admin-anchor-target" data-admin-section-title="Teilnehmerliste" style="margin-top:12px;">
-            <h2 style="margin:0 0 10px 0;">Teilnehmerliste</h2>
+          <div id="participants_list" class="panel admin-section admin-anchor-target u-mt-12" data-admin-section-title="Teilnehmerliste" >
+            <h2 class="u-m-block-10">Teilnehmerliste</h2>
             <div class="table-wrap admin-anchor-target" id="participants_list_table" data-admin-anchor-label="Tabelle">
               <table class="data-table" id="participants_table" data-table-version="participants-v2">
                 <thead>
@@ -1719,20 +1719,20 @@ if ($can_manage_users) {
 
           <?php if ($can_edit_participants): ?>
             <div class="modal-overlay" id="modal_participant_edit" aria-hidden="true">
-              <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="participant_edit_title" tabindex="-1" style="max-width: 560px;">
+              <div class="modal-panel modal-panel--560" role="dialog" aria-modal="true" aria-labelledby="participant_edit_title" tabindex="-1" >
                 <div class="modal-header">
                   <h2 class="modal-title" id="participant_edit_title">Teilnehmer bearbeiten</h2>
                   <button class="modal-close" type="button" data-modal-close title="Schließt dieses Dialogfenster">Schließen</button>
                 </div>
 
-                <div id="participant_edit_msg" style="margin-top:12px;"></div>
+                <div id="participant_edit_msg" class="u-mt-12"></div>
 
-                <form id="participant_edit_form" class="reg-form" style="margin-top:12px;">
+                <form id="participant_edit_form" class="reg-form u-mt-12" >
                   <input type="hidden" name="csrf_token" value="<?php echo escape(csrf_token_get()); ?>" />
                   <input type="hidden" name="ajax_action" value="update_participant" />
                   <input type="hidden" name="id" id="participant_edit_id" value="" />
 
-                  <div class="grid" style="align-items: end;">
+                  <div class="grid u-align-end-grid" >
                     <div class="field">
                       <label for="participant_edit_vorname">Vorname</label>
                       <input id="participant_edit_vorname" name="vorname" type="text" required />
@@ -1758,7 +1758,7 @@ if ($can_manage_users) {
                         <option value="Divers">Divers</option>
                       </select>
                     </div>
-                    <div class="field" style="grid-column: 1 / -1;">
+                    <div class="field grid-full" >
                       <label for="participant_edit_team_select">Team</label>
                       <select id="participant_edit_team_select" name="team_select">
                         <option value="" selected>— Kein Team (Einzelkämpfer) —</option>
@@ -1777,7 +1777,7 @@ if ($can_manage_users) {
 
                 <!-- @doc-section participant-lane-windows -->
                 <!-- @doc-purpose Zeigt die gespiegelten Bahnen des Teilnehmers aufgeteilt nach Zeitfenstern (Urkundengrundlage). -->
-                <div id="participant_edit_lane_windows" style="margin-top:16px;"></div>
+                <div id="participant_edit_lane_windows" class="u-mt-16"></div>
               </div>
             </div>
           <?php endif; ?>
@@ -1785,20 +1785,20 @@ if ($can_manage_users) {
           <!-- @doc-section participant-lanes-modal -->
           <!-- @doc-purpose Zeigt allen angemeldeten Rollen die gespiegelten Bahnen je Zeitfenster als schreibgeschuetzte Detailansicht (Urkundengrundlage). -->
           <div class="modal-overlay" id="modal_participant_lanes" aria-hidden="true">
-            <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="participant_lanes_title" tabindex="-1" style="max-width: 640px;">
+            <div class="modal-panel modal-panel--640" role="dialog" aria-modal="true" aria-labelledby="participant_lanes_title" tabindex="-1" >
               <div class="modal-header">
                 <h2 class="modal-title" id="participant_lanes_title">Bahnen je Zeitfenster</h2>
                 <button class="modal-close" type="button" data-modal-close title="Schließt dieses Dialogfenster">Schließen</button>
               </div>
-              <div class="hint" id="participant_lanes_subtitle" style="margin-top:8px;"></div>
-              <div id="participant_lanes_body" style="margin-top:12px;"></div>
+              <div class="hint u-mt-8" id="participant_lanes_subtitle" ></div>
+              <div id="participant_lanes_body" class="u-mt-12"></div>
             </div>
           </div>
 
           <?php if ($can_admin_pages): ?>
-            <div id="audit" class="panel admin-section admin-anchor-target" data-admin-section-title="Audit Log" style="margin-top:12px;" hidden>
-              <h2 style="margin:0 0 10px 0;">Audit Log</h2>
-              <p class="muted" style="margin:0 0 12px 0;">
+            <div id="audit" class="panel admin-section admin-anchor-target u-mt-12" data-admin-section-title="Audit Log"  hidden>
+              <h2 class="u-m-block-10">Audit Log</h2>
+              <p class="muted u-m-block-12" >
                 Letzte Änderungen (INSERT/UPDATE/DELETE) an Teilnehmern, Startnummern und Nutzern.
               </p>
 
@@ -1839,19 +1839,19 @@ if ($can_manage_users) {
                 </div>
               </div>
 
-              <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-top: 12px;">
+              <div class="u-flex-wrap-center u-mt-12">
                 <button class="btn btn-primary" type="button" id="audit_reload" title="Lädt das Ereignisprotokoll neu">Neu laden</button>
                 <button class="btn btn-secondary" type="button" id="audit_more" title="Lädt weitere ältere Protokolleinträge">Mehr laden</button>
                 <button class="btn btn-secondary" type="button" id="audit_clear_table" title="Leert nur die aktuell angezeigte Tabelle (nicht die Datenbank)">Tabelle leeren</button>
                 <button class="btn btn-secondary" type="button" id="audit_clear_all" title="Löscht alle Protokolleinträge dauerhaft aus der Datenbank">Alle Logs leeren</button>
-                <label style="display:flex; align-items:center; gap:10px; padding:10px 12px; border:1px solid var(--border); border-radius:10px;">
+                <label class="u-option-row">
                   <input type="checkbox" id="audit_auto" />
                   Auto‑Refresh
                 </label>
-                <div id="audit_status" class="muted" style="margin-left:auto;"></div>
+                <div id="audit_status" class="muted u-ml-auto" ></div>
               </div>
 
-              <div class="table-wrap admin-anchor-target" id="audit_entries" data-admin-anchor-label="Einträge" style="margin-top: 12px;">
+              <div class="table-wrap admin-anchor-target u-mt-12" id="audit_entries" data-admin-anchor-label="Einträge" >
                 <table class="data-table audit-table" id="audit_table_view">
                   <thead>
                     <tr>
@@ -1873,7 +1873,7 @@ if ($can_manage_users) {
                 </table>
               </div>
 
-              <button id="audit_modal_open" type="button" data-modal-open="modal_audit_detail" style="display:none;"></button>
+              <button id="audit_modal_open" type="button" data-modal-open="modal_audit_detail" class="u-hidden"></button>
             </div>
 
             <div class="modal-overlay" id="modal_audit_detail" aria-hidden="true">
@@ -1883,7 +1883,7 @@ if ($can_manage_users) {
                   <button class="modal-close" type="button" data-modal-close title="Schließt dieses Dialogfenster">Schließen</button>
                 </div>
 
-                <div id="audit_meta" class="grid" style="margin-top: 12px; grid-template-columns: 1fr 1fr;"></div>
+                <div id="audit_meta" class="grid u-mt-12 u-grid-2" ></div>
 
                 <div class="modal-section-title">Änderungen</div>
                 <div id="audit_changed" class="check-text"></div>

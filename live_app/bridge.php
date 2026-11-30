@@ -143,7 +143,7 @@ if ($configured) {
             <h2 class="sidebar-title">LaneCounter-Brücke</h2>
             <p class="sidebar-subtitle">Bezahlte Teilnehmer mit Startnummer in die Zeitnahme übernehmen und die Verbindung prüfen.</p>
           </div>
-          <div class="hint admin-session-info" style="margin:0;">
+          <div class="hint admin-session-info u-m-0" >
             <span>Angemeldet als: <strong><?= escape($currentUsername) ?></strong></span>
             <span class="admin-session-badge"><?= escape($currentRole) ?></span>
           </div>
@@ -151,7 +151,7 @@ if ($configured) {
             <button type="button" class="btn btn-secondary" id="theme_toggle" aria-pressed="false" title="Wechselt zwischen hellem und dunklem Design">Dunkelmodus</button>
             <a class="btn btn-secondary" href="admin.php" title="Wechselt zur Admin-Oberfläche">Admin</a>
             <a class="btn btn-secondary" href="numbers.php" title="Öffnet die Startnummernverwaltung">Startnummern</a>
-            <form method="post" action="admin.php" style="display:inline;"><input type="hidden" name="action" value="logout"><input type="hidden" name="csrf_token" value="<?php echo escape(csrf_token_get()); ?>"><button type="submit" class="btn btn-secondary" title="Von der Brücke abmelden">Abmelden</button></form>
+            <form method="post" action="admin.php" class="u-inline"><input type="hidden" name="action" value="logout"><input type="hidden" name="csrf_token" value="<?php echo escape(csrf_token_get()); ?>"><button type="submit" class="btn btn-secondary" title="Von der Brücke abmelden">Abmelden</button></form>
           </div>
         </div>
       </aside>
@@ -163,7 +163,7 @@ if ($configured) {
       <?php endif; ?>
 
       <?php if ($successMessage !== ''): ?>
-        <div class="alert" style="background:#e8f5e9;border-color:#a5d6a7;"><strong>Erledigt.</strong> <?= escape($successMessage) ?></div>
+        <div class="alert alert--ok" ><strong>Erledigt.</strong> <?= escape($successMessage) ?></div>
       <?php endif; ?>
 
       <div class="hint-box">
@@ -186,17 +186,17 @@ if ($configured) {
             <div class="stat-label">Zeilen in Zeitnahme</div>
           </div>
           <div class="stat-card">
-            <div class="stat-value" style="color:#0569b4;"><?= $overview !== null ? (int)$overview['bound'] : '–' ?></div>
+            <div class="stat-value stat-value--bound" ><?= $overview !== null ? (int)$overview['bound'] : '–' ?></div>
             <div class="stat-label">Gebundene Nummern</div>
           </div>
           <div class="stat-card">
-            <div class="stat-value" style="color:#e30613;"><?= $overview !== null ? count($overview['orphans']) : '–' ?></div>
+            <div class="stat-value stat-value--orphan" ><?= $overview !== null ? count($overview['orphans']) : '–' ?></div>
             <div class="stat-label">Verwaiste Zeilen</div>
           </div>
         </div>
 
-        <div class="panel" style="margin-bottom:18px;">
-          <h2 style="margin-top:0;">Status</h2>
+        <div class="panel u-mb-18" >
+          <h2 class="u-mt-0">Status</h2>
           <p>
             Letzter Lauf:
             <strong><?= $lastRun !== null ? escape(date('d.m.Y H:i:s', $lastRun)) : 'noch keiner' ?></strong><br>
@@ -206,7 +206,7 @@ if ($configured) {
         </div>
 
         <div class="bridge-actions">
-          <form method="post" action="bridge.php" style="display:inline;">
+          <form method="post" action="bridge.php" class="u-inline">
             <input type="hidden" name="action" value="run">
             <input type="hidden" name="csrf_token" value="<?= escape(csrf_token_get()) ?>">
             <button class="btn btn-primary" type="submit" data-confirm="Brücke jetzt ausführen? Die Stammdaten der Zeitnahme werden aktualisiert." title="Führt den Abgleich mit der Zeitnahme sofort aus">
@@ -214,7 +214,7 @@ if ($configured) {
             </button>
           </form>
           <?php if ($overview !== null && (int)$overview['harmless'] > 0): ?>
-            <form method="post" action="bridge.php" style="display:inline;">
+            <form method="post" action="bridge.php" class="u-inline">
               <input type="hidden" name="action" value="cleanup">
               <input type="hidden" name="csrf_token" value="<?= escape(csrf_token_get()) ?>">
               <button class="btn btn-secondary" type="submit" data-confirm="<?= (int)$overview['harmless'] ?> harmlose Zeile(n) ohne Bahnen entfernen?" title="Entfernt verwaiste Zeilen ohne Bahnen">

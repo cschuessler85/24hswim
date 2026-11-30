@@ -16,16 +16,18 @@ Options -Indexes -MultiViews
 DirectoryIndex index.php
 
 <IfModule mod_headers.c>
-    # @doc-note Zero-CDN: ausschliesslich eigene Ressourcen. Fuer Skripte ist 'unsafe-inline' entfernt
-    #           (ARCH-01: alle Inline-<script> und on*-Handler wurden in lokale Assets ausgelagert). Fuer
-    #           style-src bleibt 'unsafe-inline' vorerst bestehen, da Layoutwerte weiterhin ueber
-    #           style-Attribute gesetzt werden.
-    Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; media-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'"
+    # @doc-note Zero-CDN: ausschliesslich eigene Ressourcen. 'unsafe-inline' ist sowohl fuer
+    #           script-src (ARCH-01) als auch fuer style-src (DA-SEC-01) entfernt: alle Inline-<script>,
+    #           on*-Handler und Inline-style-Attribute wurden in lokale Assets ausgelagert; dynamische
+    #           Werte (z. B. Fortschrittsbreite) werden CSP-konform ueber die CSSOM-API gesetzt.
+    Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; media-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'"
     Header always set X-Content-Type-Options "nosniff"
     Header always set X-Frame-Options "SAMEORIGIN"
     Header always set Referrer-Policy "strict-origin-when-cross-origin"
     Header always set Permissions-Policy "camera=(self), microphone=(), geolocation=()"
     Header always set Strict-Transport-Security "max-age=31536000"
+    # @doc-note SEC: Kein Versionsleck ueber X-Powered-By (Defense-in-Depth zu expose_php=Off).
+    Header always unset X-Powered-By
 </IfModule>
 
 # <IfModule mod_auth_basic.c>

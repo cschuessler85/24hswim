@@ -317,3 +317,34 @@ body {
         gap: 0.5rem;
     }
 }
+
+/* ==========================================================================
+   DA-SEC-01: Ersatz fuer fruehere Inline-style-Attribute (CSP ohne 'unsafe-inline')
+   ========================================================================== */
+
+/* Farbfelder der Statuslegende (frueher Inline-Hintergruende in numbers.php). */
+.filter-legend-swatch--free {
+    background: #28a745;
+}
+
+.filter-legend-swatch--reserved {
+    background: #ffed00;
+}
+
+.filter-legend-swatch--assigned {
+    background: #e30613;
+}
+
+/* Info-Zeile im Einzelnummern-Dialog. */
+.num-info-box {
+    margin-bottom: 15px;
+    font-size: 1.1em;
+}
+
+/* Teilnehmer-Suchfeld im Zuweisungsdialog. */
+.num-team-search {
+    width: 100%;
+    padding: 5px;
+    margin-bottom: 5px;
+    box-sizing: border-box;
+}

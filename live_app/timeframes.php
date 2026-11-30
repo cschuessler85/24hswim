@@ -371,7 +371,7 @@ $is_standalone = isset($_GET['standalone']) && (string)$_GET['standalone'] === '
                         <?php if ($can_export_page): ?>
                             <a class="btn btn-secondary" href="export.php" title="Öffnet den Datenexport">Datenexport</a>
                         <?php endif; ?>
-                        <form method="post" action="admin.php" style="display:inline;"><input type="hidden" name="action" value="logout"><input type="hidden" name="csrf_token" value="<?php echo escape(csrf_token_get()); ?>"><button type="submit" class="btn btn-secondary" title="Von der Zeitfensterverwaltung abmelden">Abmelden</button></form>
+                        <form method="post" action="admin.php" class="u-inline"><input type="hidden" name="action" value="logout"><input type="hidden" name="csrf_token" value="<?php echo escape(csrf_token_get()); ?>"><button type="submit" class="btn btn-secondary" title="Von der Zeitfensterverwaltung abmelden">Abmelden</button></form>
                     </div>
                 </div>
             </aside>
@@ -473,7 +473,7 @@ $is_standalone = isset($_GET['standalone']) && (string)$_GET['standalone'] === '
                     <p class="empty-state">Noch keine Zeitfenster angelegt.</p>
                 <?php else: ?>
                     <div class="table-tools">
-                        <div class="field table-tool-grow" style="margin: 0;">
+                        <div class="field table-tool-grow u-m-0" >
                             <label for="timeframes_filter">Tabelle filtern</label>
                             <input id="timeframes_filter" type="text" placeholder="Name, Datum, Status oder Sortierung durchsuchen">
                         </div>
@@ -503,12 +503,12 @@ $is_standalone = isset($_GET['standalone']) && (string)$_GET['standalone'] === '
                     <div class="table-wrap">
                         <table class="data-table timeframe-table" id="timeframes_table" data-table-managed="external">
                             <colgroup>
-                                <col data-col-key="name" style="width: 220px;">
-                                <col data-col-key="start" style="width: 170px;">
-                                <col data-col-key="end" style="width: 170px;">
-                                <col data-col-key="status" style="width: 120px;">
-                                <col data-col-key="sort" style="width: 110px;">
-                                <col data-col-key="actions" style="width: 280px;">
+                                <col data-col-key="name" class="tf-col-w220">
+                                <col data-col-key="start" class="tf-col-w170">
+                                <col data-col-key="end" class="tf-col-w170">
+                                <col data-col-key="status" class="tf-col-w120">
+                                <col data-col-key="sort" class="tf-col-w110">
+                                <col data-col-key="actions" class="tf-col-w280">
                             </colgroup>
                             <thead>
                             <tr>
@@ -537,13 +537,13 @@ $is_standalone = isset($_GET['standalone']) && (string)$_GET['standalone'] === '
                                     <td>
                                         <div class="timeframe-actions">
                                             <a class="btn btn-small btn-secondary" href="timeframes.php?edit=<?php echo (int)$row['id']; ?>" title="Öffnet dieses Zeitfenster zur Bearbeitung">Bearbeiten</a>
-                                            <form method="post" action="timeframes.php" style="display:inline;">
+                                            <form method="post" action="timeframes.php" class="u-inline">
                                                 <input type="hidden" name="csrf_token" value="<?php echo tf_escape(csrf_token_get()); ?>">
                                                 <input type="hidden" name="action" value="toggle">
                                                 <input type="hidden" name="id" value="<?php echo (int)$row['id']; ?>">
                                                 <button class="btn btn-small btn-primary" type="submit" title="<?php echo ((int)$row['active'] === 1) ? 'Deaktiviert dieses Zeitfenster' : 'Aktiviert dieses Zeitfenster'; ?>"><?php echo ((int)$row['active'] === 1) ? 'Deaktivieren' : 'Aktivieren'; ?></button>
                                             </form>
-                                            <form method="post" action="timeframes.php" style="display:inline;">
+                                            <form method="post" action="timeframes.php" class="u-inline">
                                                 <input type="hidden" name="csrf_token" value="<?php echo tf_escape(csrf_token_get()); ?>">
                                                 <input type="hidden" name="action" value="delete">
                                                 <input type="hidden" name="id" value="<?php echo (int)$row['id']; ?>">
