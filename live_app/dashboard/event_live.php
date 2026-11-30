@@ -31,6 +31,17 @@ $isStandalone = isset($_GET['standalone']) && (string)$_GET['standalone'] === '1
 
 $data = event_live_load_overview($pdo);
 
+// @doc-note SEC-11: Datensparsamkeit - die vollstaendigen Personenlisten (toplists.*_full) liefert der
+//           Kiosk nur an Rollen mit dem eigenen Recht 'participants.read_full' aus. Ohne dieses Recht
+//           werden die Volllisten vor der HTML-/JSON-Ausgabe entfernt.
+if (!auth_can($pdo, 'participants.read_full') && isset($data['toplists']) && is_array($data['toplists'])) {
+    foreach (array_keys($data['toplists']) as $toplistKey) {
+        if (str_ends_with((string)$toplistKey, '_full')) {
+            unset($data['toplists'][$toplistKey]);
+        }
+    }
+}
+
 if (isset($_GET['format']) && (string)$_GET['format'] === 'json') {
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');

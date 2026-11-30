@@ -29,10 +29,13 @@ if ($rootBase === '/') {
 
 $data = live_load_overview($pdo);
 
-// @doc-note SEC-11: Datensparsamkeit - die vollstaendigen Personenlisten (toplists.*_full) werden an den
-//           Kiosk nur auf ausdrueckliche Anforderung (?full=1) ausgeliefert. Dieser Endpunkt rendert
-//           ausschliesslich die Top-10/-25-Listen, daher entfallen die vollstaendigen Namenslisten standardmaessig.
-if (!(isset($_GET['full']) && (string)$_GET['full'] === '1') && isset($data['toplists']) && is_array($data['toplists'])) {
+// @doc-note SEC-11: Datensparsamkeit - die vollstaendigen Personenlisten (toplists.*_full) werden nur
+//           an Rollen mit dem eigenen Recht 'participants.read_full' UND nur auf ausdrueckliche
+//           Anforderung (?full=1) ausgeliefert. Ohne dieses Recht entfallen die vollstaendigen
+//           Namenslisten immer; der Endpunkt rendert dann ausschliesslich die Top-10/-25-Listen.
+$canReadFull = auth_can($pdo, 'participants.read_full');
+$wantsFull = isset($_GET['full']) && (string)$_GET['full'] === '1';
+if (!($canReadFull && $wantsFull) && isset($data['toplists']) && is_array($data['toplists'])) {
     foreach (array_keys($data['toplists']) as $toplistKey) {
         if (str_ends_with((string)$toplistKey, '_full')) {
             unset($data['toplists'][$toplistKey]);

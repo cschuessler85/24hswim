@@ -198,8 +198,8 @@ function auth_role_permissions(): array
     return [
         'admin' => ['*'],
         'cashier' => ['participants.read', 'payments.mark', 'numbers.assign', 'numbers.read'],
-        'orga' => ['participants.read', 'participants.create', 'participants.edit', 'exports.participants', 'numbers.read', 'numbers.reserve', 'numbers.assign', 'numbers.unassign', 'teams.manage'],
-        'numbers' => ['participants.read', 'participants.create', 'participants.edit', 'exports.participants', 'numbers.read', 'numbers.reserve', 'numbers.assign', 'numbers.unassign'],
+        'orga' => ['participants.read', 'participants.read_full', 'participants.create', 'participants.edit', 'exports.participants', 'numbers.read', 'numbers.reserve', 'numbers.assign', 'numbers.unassign', 'teams.manage'],
+        'numbers' => ['participants.read', 'participants.read_full', 'participants.create', 'participants.edit', 'exports.participants', 'numbers.read', 'numbers.reserve', 'numbers.assign', 'numbers.unassign'],
         'viewer' => ['participants.read', 'numbers.read'],
     ];
 }
