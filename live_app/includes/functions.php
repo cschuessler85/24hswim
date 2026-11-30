@@ -147,9 +147,8 @@ require_once __DIR__ . '/live_analytics.php';
 //             mit einem Klick eine vorbereitete Bug-Report-E-Mail senden koennen.
 // @doc-note TEMPORAER (nur Testphase): Zum Entfernen diesen gesamten @doc-section bis Dateiende loeschen
 //           und alle Aufrufe von bug_report_fab() in den Seiten entfernen.
-// @doc-note SEC-16: Der Button ist Opt-in und nur im Entwicklungsmodus sichtbar. Er wird ausschliesslich
-//           ausgegeben, wenn BUG_REPORT_ENABLED explizit auf 1/true/yes/on gesetzt ist und APP_ENV auf
-//           development/dev/local steht. Empfaenger ist per BUG_REPORT_EMAIL aenderbar.
+// @doc-note SEC-16: Der Button ist striktes Opt-in. Er wird ausschliesslich ausgegeben, wenn
+//           BUG_REPORT_ENABLED explizit auf 1/true/yes/on gesetzt ist. Empfaenger ist per BUG_REPORT_EMAIL aenderbar.
 /**
  * @doc-function live_app.includes.functions.bug_report_fab
  * @doc-purpose Liefert das Markup eines schwebenden Melde-Buttons mit vorbereitetem mailto-Link zum Bug-Report.
@@ -167,21 +166,15 @@ function bug_report_fab(): string
     //           neutraler Platzhalter, damit keine echte Adresse im Code steht.
     $defaultEmail = 'bugreport@example.org';
 
-    // @doc-note SEC-16: Opt-in (explizit aktiv) und Dev-only. Ohne gesetztes Flag oder ausserhalb der
-    //           Entwicklungsumgebung wird nichts ausgegeben, damit der Melde-Button nie in Produktion erscheint.
+    // @doc-note SEC-16: Striktes Opt-in. Der Schalter BUG_REPORT_ENABLED ist die einzige Steuerung:
+    //           ohne explizit gesetzten Wert (1/true/yes/on) wird nichts ausgegeben. Damit ist der
+    //           temporaere Melde-Button auch auf dem VPS (APP_ENV=production) per Flag aktivierbar.
     $enabledRaw = getenv('BUG_REPORT_ENABLED');
     if ($enabledRaw === false) {
         $enabledRaw = $_ENV['BUG_REPORT_ENABLED'] ?? '';
     }
     $enabled = strtolower(trim((string)$enabledRaw));
     if (!in_array($enabled, ['1', 'true', 'yes', 'on'], true)) {
-        return '';
-    }
-    $envRaw = getenv('APP_ENV');
-    if ($envRaw === false) {
-        $envRaw = $_ENV['APP_ENV'] ?? 'production';
-    }
-    if (!in_array(strtolower(trim((string)$envRaw)), ['development', 'dev', 'local'], true)) {
         return '';
     }
 

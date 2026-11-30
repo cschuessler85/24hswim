@@ -101,7 +101,7 @@ Lebendes Arbeitsdokument. Speist sich aus den Trae-Audit-Durchgängen.
 
 **SEC-15 / SEC-16 / SEC-17 / SEC-18 / SEC-19**
 - [x] `.gitignore` + `live_app/.gitignore` ergänzt: `.schema_v*.*`, `.lc_bridge.*`, `*_AUDIT.md`, `.env` (bzw. `/config/.env`), `login_attempts.json`.
-- [x] `audit_clear_all` auditiert den Löschvorgang selbst; `bug_report_fab()` auf Opt-in + Dev-only umgestellt, Query gestrippt.
+- [x] `audit_clear_all` auditiert den Löschvorgang selbst; `bug_report_fab()` auf striktes Opt-in (`BUG_REPORT_ENABLED`) umgestellt, Query gestrippt. Das frühere `APP_ENV`-Dev-only-Gate wurde entfernt, damit der temporäre Melde-Button auch auf dem VPS (`APP_ENV=production`) per Flag aktivierbar ist.
 - [x] `escape()` zentralisiert (`ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML5`); `export_html()`/`tf_escape()`/`json_live_html()` delegieren dorthin.
 - [x] `auth_current_user(PDO $pdo, bool $refresh = false)` + `auth_current_user_cache_state()`; Cache-Reset in `auth_set_session()`/`auth_clear_session()`.
 - [x] Hinweistext „App zurücksetzen" korrigiert (löscht nur lokale Browser-Daten; die serverseitige Anmeldung bleibt bestehen).
