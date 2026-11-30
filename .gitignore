@@ -3,6 +3,8 @@
 .env
 .env.*
 !.env.example
+# Testsuite: Vorlage versionieren, die echte Konfiguration (tests/.env.test) bleibt ignoriert.
+!tests/.env.test.example
 live_app/config/http/.htpasswd
 
 # --- Datenbanken und Laufzeitdaten ---
