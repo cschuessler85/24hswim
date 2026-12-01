@@ -7,10 +7,10 @@
 # Vorlagen bleiben unveraendert; die Ergebnisse landen in einem Zielverzeichnis.
 #
 # Nutzung:
-#   bash prepare-config.sh <checkdeck-domain> <lanecounter-domain> [zielverzeichnis]
+#   bash prepare-config.sh <checkdeck-domain> <lanecounter-domain> [zielverzeichnis] [php-version]
 #
 # Beispiel:
-#   sudo bash deploy/vps/prepare-config.sh dlrg.example.de lc.example.de /root/checkdeck-config
+#   sudo bash deploy/vps/prepare-config.sh dlrg.example.de lc.example.de /root/checkdeck-config 8.4
 #
 # ACHTUNG: Die erzeugte passwords.txt enthaelt Klartext-Passwoerter. Sie wird mit
 # Rechten 0600 (nur root) angelegt und darf niemals in Git oder ein Ticket.
@@ -23,21 +23,23 @@ ENV_EXAMPLE="${REPO_ROOT}/live_app/config/.env.example"
 
 usage() {
     cat <<'EOF'
-Aufruf: prepare-config.sh <checkdeck-domain> <lanecounter-domain> [zielverzeichnis]
+Aufruf: prepare-config.sh <checkdeck-domain> <lanecounter-domain> [zielverzeichnis] [php-version]
 
   checkdeck-domain     z. B. dlrg.example.de
   lanecounter-domain   z. B. lc.example.de
   zielverzeichnis      Default: /root/checkdeck-config
+  php-version          Default: 8.4 (setzt CHANGE_ME_PHPVER in den Vorlagen)
 
 Erzeugt im Zielverzeichnis: setup_db_users.sql, nginx-checkdeck.conf,
-nginx-lanecounter.conf, cron-checkdeck, .env, lanecounter-config.json,
-passwords.txt (0600).
+nginx-lanecounter.conf, php-fpm-tuning.conf, cron-checkdeck, .env,
+lanecounter-config.json, passwords.txt (0600).
 EOF
 }
 
 DOMAIN_CD="${1:-}"
 DOMAIN_LC="${2:-}"
 OUT_DIR="${3:-/root/checkdeck-config}"
+PHPVER="${4:-8.4}"
 
 if [[ -z "$DOMAIN_CD" || -z "$DOMAIN_LC" ]]; then
     usage
@@ -47,6 +49,7 @@ fi
 for f in "${SCRIPT_DIR}/setup_db_users.sql" \
          "${SCRIPT_DIR}/nginx-checkdeck.conf" \
          "${SCRIPT_DIR}/nginx-lanecounter.conf" \
+         "${SCRIPT_DIR}/php-fpm-tuning.conf" \
          "${SCRIPT_DIR}/cron-checkdeck" \
          "${ENV_EXAMPLE}"; do
     if [[ ! -f "$f" ]]; then
@@ -91,6 +94,7 @@ chmod 700 "$OUT_DIR"
 cp "${SCRIPT_DIR}/setup_db_users.sql"        "${OUT_DIR}/setup_db_users.sql"
 cp "${SCRIPT_DIR}/nginx-checkdeck.conf"      "${OUT_DIR}/nginx-checkdeck.conf"
 cp "${SCRIPT_DIR}/nginx-lanecounter.conf"    "${OUT_DIR}/nginx-lanecounter.conf"
+cp "${SCRIPT_DIR}/php-fpm-tuning.conf"       "${OUT_DIR}/php-fpm-tuning.conf"
 cp "${SCRIPT_DIR}/cron-checkdeck"            "${OUT_DIR}/cron-checkdeck"
 cp "${ENV_EXAMPLE}"                          "${OUT_DIR}/.env"
 
@@ -103,6 +107,13 @@ PW_LANE="$(gen_pw)"
 # --- Domains ---
 replace_all "${OUT_DIR}/nginx-checkdeck.conf"   "CHANGE_ME_CHECKDECK_DOMAIN"   "$DOMAIN_CD"
 replace_all "${OUT_DIR}/nginx-lanecounter.conf" "CHANGE_ME_LANECOUNTER_DOMAIN" "$DOMAIN_LC"
+
+# --- PHP-Version (CHANGE_ME_PHPVER in nginx- und FPM-Vorlagen) ---
+for f in "${OUT_DIR}/nginx-checkdeck.conf" \
+         "${OUT_DIR}/nginx-lanecounter.conf" \
+         "${OUT_DIR}/php-fpm-tuning.conf"; do
+    replace_all "$f" "CHANGE_ME_PHPVER" "$PHPVER"
+done
 
 # --- Datenbank-Passwoerter (SQL-Rechtvorlage) ---
 replace_all "${OUT_DIR}/setup_db_users.sql" "CHANGE_ME_MIGRATOR" "$PW_MIGRATOR"
@@ -152,10 +163,11 @@ chmod 600 "${OUT_DIR}/.env" "${OUT_DIR}/lanecounter-config.json" "${OUT_DIR}/pas
 
 cat <<EOF
 
-Fertig. Zielverzeichnis: ${OUT_DIR}
+Fertig. Zielverzeichnis: ${OUT_DIR}  (PHP-Version: ${PHPVER})
   - setup_db_users.sql        (5 Passwoerter gesetzt)
   - nginx-checkdeck.conf      (${DOMAIN_CD})
   - nginx-lanecounter.conf    (${DOMAIN_LC})
+  - php-fpm-tuning.conf       (CHANGE_ME_PHPVER -> ${PHPVER})
   - cron-checkdeck            (Backup-/DSGVO-Passwoerter gesetzt)
   - .env                      (cd_app / cd_bridge, Origin gesetzt)
   - lanecounter-config.json   (lc_app)
@@ -165,6 +177,7 @@ Weiter laut DEPLOYMENT_CHECKLIST.md:
   sudo mariadb < ${OUT_DIR}/setup_db_users.sql
   sudo cp ${OUT_DIR}/nginx-checkdeck.conf    /etc/nginx/sites-available/checkdeck
   sudo cp ${OUT_DIR}/nginx-lanecounter.conf  /etc/nginx/sites-available/lanecounter
+  sudo cp ${OUT_DIR}/php-fpm-tuning.conf     /etc/php/${PHPVER}/fpm/pool.d/checkdeck.conf
   sudo cp ${OUT_DIR}/cron-checkdeck          /etc/cron.d/checkdeck
   sudo cp ${OUT_DIR}/.env                    /var/www/checkdeck/live_app/config/.env
   sudo cp ${OUT_DIR}/lanecounter-config.json /var/www/lanecounter/config.json

@@ -24,7 +24,7 @@ echo "Projektwurzel: ${ROOT}"
 
 # 1) Voraussetzungen pruefen
 if ! command -v php >/dev/null 2>&1; then
-  echo "FEHLER: php-cli nicht gefunden. Bitte php8.3-cli installieren." >&2
+  echo "FEHLER: php-cli nicht gefunden. Bitte php-cli passend zur Server-PHP-Version installieren." >&2
   exit 2
 fi
 

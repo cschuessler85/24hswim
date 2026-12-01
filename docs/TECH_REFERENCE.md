@@ -2,7 +2,7 @@
 
 > **Projekt:** Check Deck – Event- und Teilnehmerverwaltung für das 24h-Schwimmen der DLRG Sankt Augustin e.V.
 > **Stack:** PHP ≥ 8.2 (`declare(strict_types=1)`, PSR-12) · MySQL/MariaDB (PDO, `pdo_mysql`) · Vanilla JS (Zero-CDN)
-> **Betrieb:** VPS (Debian 12, nginx + PHP-FPM 8.3 + MariaDB) mit Split-Webroot und 5-User-Datenbankmodell; historisch auch Strato-Webspace.
+> **Betrieb:** VPS (Debian 12, nginx + PHP-FPM (Sury bzw. CloudPanel) + MariaDB) mit Split-Webroot und 5-User-Datenbankmodell; historisch auch Strato-Webspace.
 > **Stand der Doku:** automatisch aus dem Quellcode abgeleitet. Alle Angaben stammen aus `live_app/`, `live_web/`, `deploy/vps/`, `setup.sql` und den `@doc-*`-, PHPDoc- und JSDoc-Blöcken.
 > **Hinweis:** Diese Referenz enthält ausschließlich Platzhalter. Sie enthält bewusst **keine** echten Zugangsdaten, Hosts, Personen- oder Kontaktdaten.
 
@@ -631,8 +631,8 @@ Grundberechtigung `exports.participants`.
 
 Zielumgebung ist ein **Strato-Linux-VPS (Debian 12, 1 vCPU, 1 GB RAM, kein Docker)** mit LEMP-Stack:
 
-- **Webserver:** nginx; **PHP:** PHP-FPM 8.3 aus dem Sury-Repo; **DB:** MariaDB auf `127.0.0.1:3306` (nur lokal).
-- **Zwei getrennte Anwendungen, eine Datenbank:** Check Deck (`/var/www/checkdeck`, Webroot `live_web`) und LaneCounter (`/var/www/lanecounter`, Webroot `php`). Beide teilen sich die Datenbank `dlrg_schwimmen` und **einen** PHP-FPM-Socket (`/run/php/php8.3-fpm-checkdeck.sock`).
+- **Webserver:** nginx; **PHP:** PHP-FPM (Herkunft je Betriebsart: self-managed = Sury-Repo, managed = CloudPanel-eigenes Repo); **DB:** MariaDB auf `127.0.0.1:3306` (nur lokal). Die PHP-Version ist nicht fest verdrahtet: sie wird im Deploy als `PHPVER` gesetzt und über den Platzhalter `CHANGE_ME_PHPVER` in die Vorlagen eingesetzt (siehe `deploy/vps/DEPLOYMENT_CHECKLIST.md`, Abschnitt „Umgebung & PHP-Version").
+- **Zwei getrennte Anwendungen, eine Datenbank:** Check Deck (`/var/www/checkdeck`, Webroot `live_web`) und LaneCounter (`/var/www/lanecounter`, Webroot `php`). Beide teilen sich die Datenbank `dlrg_schwimmen` und **einen** PHP-FPM-Socket (`/run/php/php${PHPVER}-fpm-checkdeck.sock`).
 - **PHP-FPM-Tuning:** `pm.max_children = 3`, `memory_limit = 64M` im Live-Betrieb (für die mPDF-Urkundenerzeugung `export.php` nach dem Event temporär auf `256M` anheben → `reload`), `display_errors = Off`, Session-Härtung als zweites Netz, OPcache aktiv (`deploy/vps/php-fpm-tuning.conf`).
 - **MariaDB-Tuning:** `innodb_buffer_pool_size = 256M`, `max_connections = 24`, kleine Per-Connection-Puffer, `bind-address = 127.0.0.1`, `default_time_zone = '+00:00'`, `utf8mb4` (`deploy/vps/mariadb-99-checkdeck.cnf`). UTC als Datenbasis ist gewollt; die lokale Umrechnung erfolgt in PHP (`lc_bridge_local_datetime`, `LC_BRIDGE_TZ = Europe/Berlin`).
 - **Datenbankbenutzer (5-User-Modell):** `cd_migrator` (DDL/CLI), `cd_backup` (Backup), `cd_app` (Check Deck), `cd_bridge` (Brücke), `lc_app` (LaneCounter) — alle `@'127.0.0.1'`, angelegt über `deploy/vps/setup_db_users.sql` (siehe Rechte-Übersicht in 1.3).
@@ -643,7 +643,7 @@ Zielumgebung ist ein **Strato-Linux-VPS (Debian 12, 1 vCPU, 1 GB RAM, kein Docke
 
 ### 5.2 Benötigte Umgebung
 
-- **PHP ≥ 8.2** (Produktion aktueller Patchstand; VPS: 8.3), Erweiterungen: `pdo_mysql`, `mbstring`, `json`, `openssl` (WebAuthn), `fileinfo` (Backup).
+- **PHP ≥ 8.2** (Produktion aktueller Patchstand; VPS je Betriebsart: self-managed 8.3 (Sury) bzw. managed 8.4 (CloudPanel); steuerbar über `PHPVER`/`CHANGE_ME_PHPVER`), Erweiterungen: `pdo_mysql`, `mbstring`, `json`, `openssl` (WebAuthn), `fileinfo` (Backup).
 - **MySQL/MariaDB** mit InnoDB (Transaktionen, FKs). Zugriff ausschließlich über PDO Prepared Statements.
 - **Webserver:** nginx (VPS, siehe 5.1) oder Apache mit `mod_rewrite`/`mod_headers` (Webspace, `live_web/.htaccess`). DocumentRoot = `live_web/`.
 - Optional: lokale Bibliotheken unter `live_web/static/` (QR-Erzeugung/-Scan). Kein Internet/CDN nötig.

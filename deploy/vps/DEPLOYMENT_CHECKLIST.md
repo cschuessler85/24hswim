@@ -1,7 +1,9 @@
 # Deployment-Checkliste – Check Deck + LaneCounter auf dem VPS
 
 Chronologische Copy-Paste-Anleitung für den Strato-Linux-VPS (Debian 12, 1 vCPU, 1 GB RAM,
-kein Docker). LEMP: nginx + PHP-FPM 8.3 (Sury) + MariaDB auf `127.0.0.1:3306`.
+kein Docker). LEMP: nginx + PHP-FPM + MariaDB auf `127.0.0.1:3306`. Die PHP-Version ist **nicht**
+fest verdrahtet: sie wird in „Umgebung & PHP-Version" einmal als `PHPVER` gesetzt und in allen
+Schritten sowie in den Vorlagen über den Platzhalter `CHANGE_ME_PHPVER` referenziert.
 
 Zielstruktur:
 
@@ -22,15 +24,47 @@ Alle Befehle werden als `root` bzw. mit `sudo` ausgeführt, sofern nicht anders 
 
 ---
 
+## Umgebung & PHP-Version
+
+Der Stack kennt **zwei Betriebsarten**. Beide laufen auf Debian 12 mit nginx + MariaDB; nur die
+Herkunft von PHP unterscheidet sich. Die Version wird **einmal** gesetzt und überall referenziert –
+kein hartkodiertes „8.3" mehr.
+
+```bash
+# Ziel-PHP-Version einmalig setzen (an die Umgebung anpassen; 8.4 = aktuelle CloudPanel-Version):
+export PHPVER="8.4"
+```
+
+| Betriebsart                   | PHP-Herkunft                                    | Verwaltung                            | Konfig-Pfad               |
+| ----------------------------- | ----------------------------------------------- | ------------------------------------- | ------------------------- |
+| **Managed (CloudPanel)**      | CloudPanel-eigenes PHP-Repo (im Panel gepflegt) | Panel verwaltet nginx-Vhosts + FPM    | Panel-Vorgaben            |
+| **Self-managed (LEMP + Sury)** | Sury-Repo (`packages.sury.org/php`)             | wir verwalten Vhosts + FPM selbst     | `/etc/php/${PHPVER}/fpm/` |
+
+Wichtige Konsequenzen:
+
+- **Managed (CloudPanel):** nginx-Serverblöcke, PHP-FPM-Pools und TLS werden über das Panel
+  (Site-Konfiguration) verwaltet. Die hier gelieferten `nginx-*.conf` und `php-fpm-tuning.conf`
+  sind Vorlagen für den **self-managed** Weg; im Panel-Betrieb legst du Vhost/Pool dort an und
+  setzt die PHP-Version im Panel. Fehlende Extensions im Managed-Betrieb nachziehen, z. B.
+  `apt-get install -y php${PHPVER}-curl`. Die Anwendungsschritte (Schritte 2–5, 8–10) sind gleich.
+- **Self-managed (LEMP + Sury):** Schritte 1, 6 und 7 wie unten; `PHPVER` steuert Version,
+  Dienstnamen und Socket-Pfade.
+- Der **gemeinsame nginx↔PHP-FPM-Socket** beider Anwendungen folgt dem Muster
+  `/run/php/php${PHPVER}-fpm-checkdeck.sock`. `prepare-config.sh` setzt `CHANGE_ME_PHPVER` in den
+  Vorlagen automatisch auf den Wert des vierten Arguments (Default `8.4`).
+
+---
+
 ## Zwei Wege zu den Konfigurationsdateien
 
 Alle Platzhalter lassen sich auf zwei Arten füllen – beide führen zum identischen Ergebnis.
-In den betroffenen Schritten (**3, 7, 8 und 9**) ist jeweils **Weg A** und **Weg B** angegeben.
+In den betroffenen Schritten (**3, 6, 7, 8 und 9**) ist jeweils **Weg A** und **Weg B** angegeben.
 
 - **Weg A – Skript (empfohlen, weniger Tippfehler):** `deploy/vps/prepare-config.sh` erzeugt aus den
   versionierten Vorlagen fertige Dateien in einem Zielverzeichnis (Default `/root/checkdeck-config`),
-  setzt beide Domains ein und ersetzt **jeden** `CHANGE_ME_*`-Platzhalter durch ein frisch generiertes
-  Zufallspasswort. Die Vorlagen im Repo bleiben unangetastet.
+  setzt beide Domains und die PHP-Version (`CHANGE_ME_PHPVER`) ein und ersetzt **jeden** übrigen
+  `CHANGE_ME_*`-Platzhalter durch ein frisch generiertes Zufallspasswort. Die Vorlagen im Repo
+  bleiben unangetastet.
 - **Weg B – Handarbeit:** Du kopierst die Vorlagen selbst und ersetzt jeden Platzhalter von Hand
   (Editor auf dem Server / `nano`). Passwörter z. B. mit `openssl rand -base64 32` erzeugen.
 
@@ -49,13 +83,14 @@ sudo timedatectl set-timezone Europe/Berlin
 sudo apt update
 sudo apt install -y nginx mariadb-server unzip curl ca-certificates
 
-# PHP 8.3 aus dem Sury-Repo (Debian 12 liefert nur 8.2).
+# PHP aus dem Sury-Repo – NUR fuer den self-managed Weg (Debian 12 liefert nur 8.2;
+# im Managed-Betrieb (CloudPanel) ist PHP bereits vorhanden, Schritt ueberspringen).
 sudo apt install -y apt-transport-https lsb-release gnupg2
 sudo curl -sSLo /usr/share/keyrings/deb.sury.org-php.gpg https://packages.sury.org/php/apt.gpg
 echo "deb [signed-by=/usr/share/keyrings/deb.sury.org-php.gpg] https://packages.sury.org/php/ $(lsb_release -sc) main" \
   | sudo tee /etc/apt/sources.list.d/sury-php.list
 sudo apt update
-sudo apt install -y php8.3-fpm php8.3-cli php8.3-mysql php8.3-mbstring php8.3-xml php8.3-curl php8.3-gd
+sudo apt install -y php${PHPVER}-fpm php${PHPVER}-cli php${PHPVER}-mysql php${PHPVER}-mbstring php${PHPVER}-xml php${PHPVER}-curl php${PHPVER}-gd
 
 # Let's Encrypt.
 sudo apt install -y certbot python3-certbot-nginx
@@ -64,7 +99,7 @@ sudo apt install -y certbot python3-certbot-nginx
 Prüfen:
 
 ```bash
-php -v                      # erwartet: PHP 8.3.x
+php -v                      # erwartet: PHP ${PHPVER}.x
 systemctl status nginx mariadb --no-pager
 ```
 
@@ -114,9 +149,9 @@ sudo chmod 0750 /var/www/checkdeck/live_app/storage
 
 ```bash
 # Erzeugt aus den Vorlagen fertige Dateien in /root/checkdeck-config:
-#   - Domains werden eingesetzt
-#   - jeder CHANGE_ME_* wird zu einem frischen Zufallspasswort
-sudo bash /root/deploy/vps/prepare-config.sh <checkdeck-domain> <lanecounter-domain>
+#   - Domains und PHP-Version (${PHPVER}) werden eingesetzt
+#   - jeder uebrige CHANGE_ME_* wird zu einem frischen Zufallspasswort
+sudo bash /root/deploy/vps/prepare-config.sh <checkdeck-domain> <lanecounter-domain> /root/checkdeck-config "${PHPVER}"
 
 # Benutzer samt Rechten anlegen (Passwörter sind bereits eingesetzt):
 sudo mariadb < /root/checkdeck-config/setup_db_users.sql
@@ -129,6 +164,7 @@ Erzeugte Dateien in `/root/checkdeck-config/` (Verzeichnis `0700`):
 | `setup_db_users.sql`       | 5 Datenbankbenutzer mit gesetzten Passwörtern                 |
 | `nginx-checkdeck.conf`     | Server-Block Check Deck mit echter Domain                      |
 | `nginx-lanecounter.conf`   | Server-Block LaneCounter mit echter Domain                     |
+| `php-fpm-tuning.conf`      | PHP-FPM-Pool mit eingesetzter PHP-Version (`${PHPVER}`)        |
 | `cron-checkdeck`           | Cron mit Backup-/DSGVO-Passwörtern                             |
 | `.env`                     | Check-Deck-Konfiguration (cd_app/cd_bridge, Origin, Bug-Report) |
 | `lanecounter-config.json`  | LaneCounter-Konfiguration (lc_app)                             |
@@ -201,23 +237,44 @@ sudo mariadb -e "SELECT @@bind_address, @@innodb_buffer_pool_size, @@max_connect
 
 ---
 
-## Schritt 6 – PHP-FPM konfigurieren
+## Schritt 6 – PHP-FPM konfigurieren (self-managed)
+
+> **Managed (CloudPanel):** PHP-FPM-Pools werden vom Panel verwaltet – diesen Schritt überspringen und
+> den Pool/die PHP-Version im Panel anlegen. Die folgende Vorlage gilt für den self-managed Weg.
+
+**Weg A** – fertige Pool-Datei übernehmen (`CHANGE_ME_PHPVER` bereits auf `PHPVER` gesetzt):
 
 ```bash
-sudo cp /root/deploy/vps/php-fpm-tuning.conf /etc/php/8.3/fpm/pool.d/checkdeck.conf
-sudo php-fpm8.3 -t
-sudo systemctl restart php8.3-fpm
-systemctl status php8.3-fpm --no-pager
-ls -l /run/php/php8.3-fpm-checkdeck.sock     # Socket muss existieren
+sudo cp /root/checkdeck-config/php-fpm-tuning.conf /etc/php/${PHPVER}/fpm/pool.d/checkdeck.conf
+```
+
+**Weg B** – Vorlage kopieren und `CHANGE_ME_PHPVER` von Hand ersetzen:
+
+```bash
+sudo cp /root/deploy/vps/php-fpm-tuning.conf /etc/php/${PHPVER}/fpm/pool.d/checkdeck.conf
+sudo nano /etc/php/${PHPVER}/fpm/pool.d/checkdeck.conf   # CHANGE_ME_PHPVER -> ${PHPVER}
+```
+
+Übernehmen (für beide Wege):
+
+```bash
+sudo php-fpm${PHPVER} -t
+sudo systemctl restart php${PHPVER}-fpm
+systemctl status php${PHPVER}-fpm --no-pager
+ls -l /run/php/php${PHPVER}-fpm-checkdeck.sock     # Socket muss existieren
 ```
 
 > **Urkunden:** Im Live-Betrieb gilt `memory_limit = 64M`. Erst für die mPDF-Urkundenerzeugung
-> (`export.php`) nach der Veranstaltung im Pool auf `256M` anheben und `sudo systemctl reload php8.3-fpm`.
+> (`export.php`) nach der Veranstaltung im Pool auf `256M` anheben und `sudo systemctl reload php${PHPVER}-fpm`.
 > Mit `pm.max_children = 3` bleibt auch dann `3 × 256M = 768M` unter dem 1-GB-Limit.
 
 ---
 
 ## Schritt 7 – nginx-Serverblöcke und TLS
+
+> **Managed (CloudPanel):** Vhosts und TLS werden über das Panel angelegt – die folgenden
+> Server-Blöcke sind für den self-managed Weg. Im Panel-Betrieb nur die `fastcgi_pass`-Zeile bzw.
+> den Socket auf `/run/php/php${PHPVER}-fpm-checkdeck.sock` beachten, falls du die Vorlage nutzt.
 
 ### Weg A – fertige Server-Blöcke übernehmen (Domains bereits eingesetzt)
 
