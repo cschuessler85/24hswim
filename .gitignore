@@ -111,3 +111,5 @@ live_app/vendor/
 node_modules
 # LaneCounter (separates Projekt, eigener Webroot; nicht Teil dieses Repos)
 lane_counter/
+# Ausnahme: die Test-Kategorie tests/lane_counter/ gehoert zur Testsuite dieses Repos.
+!tests/lane_counter/
