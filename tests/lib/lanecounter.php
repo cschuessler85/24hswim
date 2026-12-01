@@ -123,6 +123,172 @@ function lc_delete_swimmer(string $cookies, string $base, int $nummer): bool
 }
 
 /**
+ * Fuehrt ein Admin-Kommando per JSON-Body an POST /admin aus.
+ *
+ * @doc-function tests.lib.lanecounter.lc_admin
+ * @doc-purpose Zentrale Huelle fuer Admin-Kommandos (import_schwimmer, delete_swimmer, get_checkAnzahlTable).
+ * @param string $cookies Cookie-Jar eines Admin-Logins.
+ * @param string $base Basis-URL.
+ * @param array<string,mixed> $payload Admin-Payload (mindestens action).
+ * @return array{status:int,headers:array<string,string>,body:string,time_ms:float,error:string,final_url:string}
+ */
+function lc_admin(string $cookies, string $base, array $payload): array
+{
+    return th_http('POST', $base . '/admin', [
+        'cookies' => $cookies,
+        'json'    => $payload,
+        'follow'  => false,
+    ]);
+}
+
+/**
+ * Legt Schwimmerdatensaetze idempotent ueber die Admin-Route an.
+ *
+ * @doc-function tests.lib.lanecounter.lc_seed_swimmers
+ * @doc-purpose Stellt sicher, dass alle fuer die Simulation benoetigten Schwimmer vor dem Testlauf
+ *             vollstaendig in der LaneCounter-Datenbank existieren.
+ * @param string $cookies Admin-Cookie-Jar.
+ * @param string $base Basis-URL.
+ * @param array<int,array{nummer:int,vorname:string,nachname?:string,istKind?:int,gruppe?:string}> $swimmers Schwimmerliste.
+ * @return array{ok:bool,status:int,importiert:int,detail:string}
+ */
+function lc_seed_swimmers(string $cookies, string $base, array $swimmers): array
+{
+    $r = lc_admin($cookies, $base, ['action' => 'import_schwimmer', 'data' => array_values($swimmers)]);
+    $d = json_decode((string)$r['body'], true);
+    $ok = (int)$r['status'] === 200 && is_array($d) && (($d['status'] ?? '') === 'ok');
+    return [
+        'ok'         => $ok,
+        'status'     => (int)$r['status'],
+        'importiert' => is_array($d) ? (int)($d['importiert'] ?? 0) : 0,
+        'detail'     => 'HTTP ' . (int)$r['status'],
+    ];
+}
+
+/**
+ * Erzeugt getrennte Bahnenzaehler-Sessions (je eigener Login/clientID).
+ *
+ * @doc-function tests.lib.lanecounter.lc_spawn_counters
+ * @doc-purpose Bildet die simultanen Bahnenzaehler als eigenstaendige Sessions ab, damit das
+ *             PHP-Session-Locking die Parallelitaet nicht serialisiert.
+ * @param string $user Benutzername.
+ * @param string $pass Passwort.
+ * @param string $base Basis-URL.
+ * @param int $count Anzahl gewuenschter Zaehler.
+ * @return array<int,string> Liste der Cookie-Jars (ggf. kuerzer, wenn ein Login fehlschlaegt).
+ */
+function lc_spawn_counters(string $user, string $pass, string $base, int $count): array
+{
+    $sessions = [];
+    for ($i = 0; $i < max(0, $count); $i++) {
+        $login = lc_login($user, $pass, $base);
+        if (!$login['ok']) {
+            break;
+        }
+        $sessions[] = $login['cookies'];
+    }
+    return $sessions;
+}
+
+/**
+ * Setzt einen einzelnen ADD-Klick eines Bahnenzaehlers ab.
+ *
+ * @doc-function tests.lib.lanecounter.lc_click_add
+ * @doc-purpose Simuliert den Live-Klick eines Bahnenzaehlers, der eine Bahn hinzufuegt.
+ * @param string $cookies Cookie-Jar des Zaehlers.
+ * @param string $base Basis-URL.
+ * @param int $nummer Schwimmernummer.
+ * @param int $anzahl Anzahl Bahnen (Default 1).
+ * @param int $bahnnr Bahnnummer.
+ * @param string $ts Optionaler Idempotenz-Zeitstempel (leer = automatisch).
+ * @return array{status:int,headers:array<string,string>,body:string,time_ms:float,error:string,final_url:string}
+ */
+function lc_click_add(string $cookies, string $base, int $nummer, int $anzahl = 1, int $bahnnr = 0, string $ts = ''): array
+{
+    return lc_action($cookies, $base, [[
+        'kommando'  => 'ADD',
+        'parameter' => [$nummer, $anzahl, $bahnnr],
+        'timestamp' => $ts !== '' ? $ts : lc_ts(),
+    ]]);
+}
+
+/**
+ * Liest mehrere Schwimmer ueber die GET-Aktion (Gegenprobe der gespeicherten Werte).
+ *
+ * @doc-function tests.lib.lanecounter.lc_get_swimmers
+ * @doc-purpose Prueft die serverseitig gespeicherte bahnanzahl mehrerer Testschwimmer.
+ * @param string $cookies Cookie-Jar.
+ * @param string $base Basis-URL.
+ * @param array<int,int> $nummern Schwimmernummern.
+ * @return array<int,array<string,mixed>> Schwimmerdatensaetze, indiziert nach Nummer (fehlende entfallen).
+ */
+function lc_get_swimmers(string $cookies, string $base, array $nummern): array
+{
+    $byNum = [];
+    foreach ($nummern as $nummer) {
+        $sw = lc_get_swimmer($cookies, $base, (int)$nummer);
+        if ($sw !== null) {
+            $byNum[(int)$nummer] = $sw;
+        }
+    }
+    return $byNum;
+}
+
+/**
+ * Liest die Schwimmer einer Bahn ueber GETB (Echtzeit-Anzeige-Quelle).
+ *
+ * @doc-function tests.lib.lanecounter.lc_get_lane
+ * @doc-purpose Gegenprobe der bahnbezogenen Anzeige des Bahnenzaehlers.
+ * @param string $cookies Cookie-Jar.
+ * @param string $base Basis-URL.
+ * @param int $bahnnr Bahnnummer.
+ * @return array<int,array<string,mixed>> Schwimmer auf der Bahn.
+ */
+function lc_get_lane(string $cookies, string $base, int $bahnnr): array
+{
+    $r = lc_action($cookies, $base, [['kommando' => 'GETB', 'parameter' => [$bahnnr], 'timestamp' => lc_ts()]]);
+    $d = json_decode((string)$r['body'], true);
+    return is_array($d) && isset($d['updates']) && is_array($d['updates']) ? array_values($d['updates']) : [];
+}
+
+/**
+ * Entfernt mehrere Testschwimmer ueber die Admin-Route (Teardown).
+ *
+ * @doc-function tests.lib.lanecounter.lc_delete_swimmers
+ * @doc-purpose Stellt die Wiederholbarkeit her: raeumt angelegte Testschwimmer wieder auf.
+ * @param string $cookies Admin-Cookie-Jar.
+ * @param string $base Basis-URL.
+ * @param array<int,int> $nummern Schwimmernummern.
+ * @return int Anzahl erfolgreich entfernter Schwimmer.
+ */
+function lc_delete_swimmers(string $cookies, string $base, array $nummern): int
+{
+    $done = 0;
+    foreach ($nummern as $nummer) {
+        if (lc_delete_swimmer($cookies, $base, (int)$nummer)) {
+            $done++;
+        }
+    }
+    return $done;
+}
+
+/**
+ * Ruft die serverseitige Konsistenzpruefung der Bahnanzahlen ab.
+ *
+ * @doc-function tests.lib.lanecounter.lc_check_bahnanzahlen
+ * @doc-purpose Gegenprobe: vergleicht actions-Summe und schwimmer.bahnanzahl je Schwimmer.
+ * @param string $cookies Admin-Cookie-Jar.
+ * @param string $base Basis-URL.
+ * @return array<int,array<string,mixed>> Abweichende Schwimmer (leer = konsistent).
+ */
+function lc_check_bahnanzahlen(string $cookies, string $base): array
+{
+    $r = lc_admin($cookies, $base, ['action' => 'get_checkAnzahlTable']);
+    $d = json_decode((string)$r['body'], true);
+    return is_array($d) ? $d : [];
+}
+
+/**
  * Prueft die Host-Schutzschwellen (RAM, Load, Disk) fuer LaneCounter-Lastlaeufe.
  *
  * @doc-function tests.lib.lanecounter.lc_host_abort

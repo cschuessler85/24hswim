@@ -61,7 +61,8 @@ Invoke-Upload -Sources @(
 Invoke-Upload -Sources (Get-ChildItem (Join-Path $Tests 'lib') -Filter *.php | ForEach-Object { $_.FullName }) `
               -DestDir "${Vps}:${Remote}/tests/lib/"
 
-Invoke-Upload -Sources (Get-ChildItem (Join-Path $Tests 'lane_counter') -Filter *.php | ForEach-Object { $_.FullName }) `
+Invoke-Upload -Sources (Get-ChildItem (Join-Path $Tests 'lane_counter') -File |
+        Where-Object { $_.Extension -in '.php', '.json' } | ForEach-Object { $_.FullName }) `
               -DestDir "${Vps}:${Remote}/tests/lane_counter/"
 
 Invoke-Upload -Sources @((Join-Path $Repo 'deploy/vps/run-lc-tests.sh')) `

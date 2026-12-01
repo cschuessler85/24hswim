@@ -112,3 +112,5 @@ node_modules
 # LaneCounter ist als Git-Submodul eingebunden (eigenes Repo, siehe .gitmodules).
 # Ausnahme: die Test-Kategorie tests/lane_counter/ gehoert zur Testsuite dieses Repos.
 !tests/lane_counter/
+# Die JSON-Parameterprofile der Veranstaltungstag-Simulation werden mitversioniert (keine Daten/Secrets).
+!tests/lane_counter/*.json

@@ -1,0 +1,65 @@
+{
+  "description": "Veranstaltungstag-Simulation des LaneCounters (tests/lane_counter/03_event_day_simulation.php). Diese Datei ist die Konfigurationsschnittstelle ohne Programmierkenntnisse: Profile anpassen oder ergaenzen, dann die Suite erneut starten. Fehlende Schluessel eines Profils fallen auf die TH_LC_SIM_*-Werte aus tests/.env.test zurueck.",
+  "profiles": [
+    {
+      "name": "baseline",
+      "clients": 16,
+      "swimmers_per_counter": 4,
+      "swimmer_scope": "per_counter",
+      "interval_ms": 1000,
+      "jitter_ms": 250,
+      "stagger_ms": 0,
+      "duration_s": 20,
+      "clicks_per_counter": 0,
+      "repeats": 2,
+      "number_base": 900000,
+      "p95_ms": 1500,
+      "max_error_percent": 1.0
+    },
+    {
+      "name": "peak",
+      "clients": 16,
+      "swimmers_per_counter": 4,
+      "swimmer_scope": "per_counter",
+      "interval_ms": 300,
+      "jitter_ms": 100,
+      "stagger_ms": 0,
+      "duration_s": 20,
+      "clicks_per_counter": 0,
+      "repeats": 2,
+      "number_base": 910000,
+      "p95_ms": 2500,
+      "max_error_percent": 2.0
+    },
+    {
+      "name": "contention",
+      "clients": 16,
+      "swimmers_per_counter": 8,
+      "swimmer_scope": "shared",
+      "interval_ms": 250,
+      "jitter_ms": 50,
+      "stagger_ms": 0,
+      "duration_s": 15,
+      "clicks_per_counter": 0,
+      "repeats": 2,
+      "number_base": 920000,
+      "p95_ms": 2500,
+      "max_error_percent": 2.0
+    },
+    {
+      "name": "staggered",
+      "clients": 16,
+      "swimmers_per_counter": 4,
+      "swimmer_scope": "per_counter",
+      "interval_ms": 800,
+      "jitter_ms": 200,
+      "stagger_ms": 120,
+      "duration_s": 20,
+      "clicks_per_counter": 0,
+      "repeats": 1,
+      "number_base": 930000,
+      "p95_ms": 1500,
+      "max_error_percent": 1.0
+    }
+  ]
+}
