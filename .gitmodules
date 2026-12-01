@@ -1,0 +1,3 @@
+[submodule "lane_counter"]
+	path = lane_counter
+	url = https://github.com/PeterScholl/24h-Schwimmen.git

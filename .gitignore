@@ -109,7 +109,6 @@ live_app/vendor/
 
 # --- Externe Projekte (nicht im Repo) ---
 node_modules
-# LaneCounter (separates Projekt, eigener Webroot; nicht Teil dieses Repos)
-lane_counter/
+# LaneCounter ist als Git-Submodul eingebunden (eigenes Repo, siehe .gitmodules).
 # Ausnahme: die Test-Kategorie tests/lane_counter/ gehoert zur Testsuite dieses Repos.
 !tests/lane_counter/
