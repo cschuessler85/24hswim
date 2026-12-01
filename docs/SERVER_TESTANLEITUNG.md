@@ -29,7 +29,7 @@ Die Suite (`tests/`) prüft in sechs Kategorien:
 | `load`         | Read-Mix, Login-Flow, `json_live` (Kiosk)                         | Check Deck |
 | `stress`       | Concurrency-Rampe, Startnummern-Burst, Dauerlauf (Soak)           | Check Deck |
 | `infra`        | nginx-Header, PHP-FPM, MariaDB-Limits, Logrotate, Disk-Budget, LaneCounter-Infra | Infrastruktur |
-| `lane_counter` | Aktionsroute-Last, paralleler ADD-Burst, **Veranstaltungstag-Simulation** (`03_event_day_simulation.php`) | LaneCounter |
+| `lane_counter` | Aktionsroute-Last, paralleler ADD-Burst, **Veranstaltungstag-Simulation** (`03_event_day_simulation.php`), **Resilienz/Offline-Reconnect** (`04_resilience_outage.php`) | LaneCounter |
 
 **Ergebnisformat:** Jede Suite schreibt `tests/_results/<suite>.json`; der Runner aggregiert zu
 `tests/_results/aggregate.json`.
@@ -250,6 +250,17 @@ TH_LC_SIM_SWIMMER_SCOPE=per_counter
 TH_LC_SIM_P95_MS=1500
 TH_LC_SIM_MAX_ERROR_PERCENT=1.0
 TH_LC_SIM_MAX_TICKS=100000
+
+# --- Resilienz/Offline-Reconnect (lane_counter/04_resilience_outage.php) ---
+TH_LC_RESILIENCE_FLUSH=8         # gepufferte ADDs nach Offline-Phase (1-8)
+TH_LC_RESILIENCE_EXTRA=6         # Zusatz-ADDs im Mehrfach-Flush-Szenario (3-9)
+# Optionaler App-Neustart (Szenario E) – nur nach Freigabe auf 1 setzen:
+TH_RESILIENCE_ALLOW_SERVICE_RESTART=0
+TH_RESILIENCE_RESTART_CMD=
+TH_RESILIENCE_RECOVERY_WAIT_S=30
+
+# --- Brücken-E2E (functional/09_bridge_e2e.php) ---
+TH_LC_BRIDGE_EVENTS=3            # gespiegelte ADD-Ereignisse je Brücken-Lauf
 ```
 
 > Fehlt eine Variable, greift der im Code hinterlegte Default – die Suite bricht deshalb nicht ab.
@@ -342,6 +353,39 @@ sudo -u www-data php tests/run-all.php --strict
 6. `--category=stress`
 7. Abschließend Gesamtlauf `php tests/run-all.php`
 
+### 7.6 Resilienz-Suite im Detail (`lane_counter/04_resilience_outage.php`)
+
+Deckt die von Corbi benannten Ausfall-/Störungsszenarien der Zählgeräte ab (nur lesend per GET-Aktion
+gegengeprüft, kein externer DB-Zugriff):
+
+| Szenario | Störung | Prüfaussage |
+| --- | --- | --- |
+| A | Offline-Phase: Klicks werden im Client gepuffert, Send scheitert | Nach dem **Reconnect** ist `bahnanzahl` um genau die gepufferten Klicks (`TH_LC_RESILIENCE_FLUSH`) gestiegen |
+| B | Reconnect sendet denselben Puffer versehentlich **erneut** | `bahnanzahl` bleibt unverändert (serverseitige Idempotenz über Zeitstempel+Kommando+Parameter) |
+| C | Mehrere Flush-/Teil-Offline-Zyklen (3 Chunks) | Kumulativ exakt `FLUSH + EXTRA` Klicks, keine Doppelzählung, keine 5xx |
+| D | **Uhrenversatz**: zwei Geräte senden identischen Zeitstempel (Kollision) | Kein Serverfehler; Delta wird als Metrik erfasst. `delta == 1` → niedrig-Finding `LC-RES` (bekanntes Risiko: Gerätezeit im Idempotenzschlüssel) |
+| E | **App-Neustart** (nur mit `TH_RESILIENCE_ALLOW_SERVICE_RESTART=1` **und** `TH_RESILIENCE_RESTART_CMD`) | Nach dem Neustart ist die LaneCounter innerhalb `TH_RESILIENCE_RECOVERY_WAIT_S` wieder erreichbar und verarbeitet weiter. Ohne Freigabe → SKIP |
+
+Erwartete Resilience-Ampel: `ok=4, warn=2, fail=0`. Szenario E bleibt bewusst abgeschaltet
+(invasiv; nur in einem Wartungsfenster mit expliziter Freigabe aktivieren).
+
+### 7.7 Brücken-E2E im Detail (`functional/09_bridge_e2e.php`)
+
+Ende-zu-Ende-Prüfung der LaneCounter-Brücke gegen die **echte** Test-DB (Check Deck + LaneCounter):
+
+1. Freie Testnummer im Band `TH_LC_NUMBER_BASE` reservieren.
+2. Teilnehmer mit bezahlter, reservierter Startnummer anlegen → Brücken-Lauf (`bridge.php`, `action=run`)
+   → Bindungszeile in `lc_bindung` + Live-Zeile in `schwimmer` erwartet.
+3. `TH_LC_BRIDGE_EVENTS` ADDs auf der Testinstanz auslösen → zweiter Brücken-Lauf.
+4. **Spiegelung** prüfen: `bahn_ereignisse` enthält genau diese Ereignisse (`quelle_action_id`).
+5. **Idempotenz:** dritter Lauf erzeugt keine Duplikate; Wasserzeichen `letzte_action_id`
+   ≥ `MAX(quelle_action_id)`.
+6. **Nicht-Vererbung:** Bindungswechsel (`startnummer=NULL` → neuer Teilnehmer) setzt die Bahnen
+   zurück; der neue Teilnehmer erbt keine alten Ereignisse.
+7. Teardown entfernt alle Testzeilen (`bahn_ereignisse`, `lc_bindung`, `schwimmer`, Teilnehmer).
+
+Voraussetzungen: konfigurierte Brücke (sonst SKIP), Check-Deck-Admin-Login, LaneCounter-Login.
+
 ---
 
 ## 8. Testkriterien und Validierungspunkte
@@ -356,6 +400,10 @@ sudo -u www-data php tests/run-all.php --strict
 - **DB-Konsistenz:** `checkBahnAnzahlen()` findet keine Abweichung zwischen ADD-Summe und `bahnanzahl`.
 - **Anzeige korrekt:** `GETB` je Bahn liefert die erwarteten Schwimmer (disjunkter Modus).
 - **Host stabil:** kein Abbruch durch RAM/Load/Disk-Schwellen.
+- **Offline-Resilienz:** nach Reconnect/erneutem Senden exakt die gepufferten Klicks, keine
+  Doppelzählung, keine 5xx (Suite `04_resilience_outage.php`).
+- **Brücke:** Teilnehmerübernahme, Ereignis-Spiegelung, Wasserzeichen-Idempotenz und
+  Nicht-Vererbung bei Nummernwechsel (Suite `09_bridge_e2e.php`).
 
 ### 8.2 Manuelle Abnahmepunkte (nach dem Lauf)
 
@@ -378,6 +426,11 @@ ls -1 tests/_results/ ; cat tests/_results/aggregate.json | head -n 40
 # Restdaten der Testläufe prüfen (erwartet: 0 Zeilen im Band 900000+)
 mariadb -u cd_app -p -h 127.0.0.1 <TH_DB_NAME> \
   -e "SELECT COUNT(*) FROM schwimmer WHERE nummer >= 900000;"
+
+# Brücken-Testzeilen prüfen (erwartet: 0).
+mariadb -u cd_app -p -h 127.0.0.1 <TH_DB_NAME> \
+  -e "SELECT COUNT(*) FROM lc_bindung WHERE nummer >= 900000; \
+      SELECT COUNT(*) FROM bahn_ereignisse WHERE nummer >= 900000;"
 
 # Logs auf Fehler/Deadlocks unter Last prüfen
 sudo tail -n 50 live_app/storage/logs/php-error.log
@@ -407,6 +460,9 @@ Test-Teilnehmer und reservierten Testnummern vollständig entfernt wurden.
 | Abbruch wegen RAM/Load/Disk | Host am Limit (1 GB VPS) | Volumen senken (`TH_LC_CONCURRENCY`, `TH_LC_REQUESTS`, `TH_STRESS_MAX_*`) oder Schwellen bewusst anheben. |
 | MariaDB „Too many connections"/Timeouts | `max_connections` (Default 24) überschritten | Nebenläufigkeit reduzieren; ggf. `deploy/vps/mariadb-99-checkdeck.cnf` prüfen. |
 | viele SKIP in `infra`/`security` | Optionale Vorbedingungen fehlen (z. B. Logrotate, TLS) | Einzelne Suite `--only=…` gezielt lesen; SKIP-Grund steht im Konsolen-Log und in `<suite>.json`. |
+| SKIP „Resilienz: Server-Neustart" | `TH_RESILIENCE_ALLOW_SERVICE_RESTART` nicht gesetzt | Erwartet (nicht-invasiv). Für einen echten Neustart-Test: Wert `1`, `TH_RESILIENCE_RESTART_CMD` setzen und im Wartungsfenster ausführen. |
+| FAIL im Resilienz-Szenario E | LaneCounter nach Neustart nicht erreichbar | `TH_RESILIENCE_RECOVERY_WAIT_S` erhöhen; Neustart-Befehl/Service-Status (`systemctl status`) prüfen. |
+| SKIP in `09_bridge_e2e` | Brücke nicht konfiguriert oder Ziel-Logins fehlen | `LC_DB_USER`/`LC_DB_PASS` bzw. `TH_USER_ADMIN`/`TH_LC_USER` prüfen; SKIP-Grund im `<suite>.json`. |
 
 ---
 
@@ -418,6 +474,10 @@ Test-Teilnehmer und reservierten Testnummern vollständig entfernt wurden.
   (nur Test-DB!), danach `--mode=seed`.
 - Die Veranstaltungstag-Simulation nutzt mehrere Parameterprofile (`event_day.profiles.json`) und
   wiederholt jedes Profil gemäß `repeats` – ohne Code-Änderung.
+- Die Resilienz-Suite (`04_resilience_outage.php`) und die Brücken-E2E (`09_bridge_e2e.php`) sind
+  ebenfalls additiv und idempotent; sie räumen ihre Test-Schwimmer/-Zeilen im Teardown wieder auf.
+  Die vom Resilienz-Test erzeugten `actions`-Einträge können mangels Löschroute auf der Testinstanz
+  verbleiben (hohes Nummernband, unkritisch). Szenario E (App-Neustart) nur nach expliziter Freigabe.
 
 ---
 

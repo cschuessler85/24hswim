@@ -50,6 +50,7 @@ tests/
 ├─ load/            # l1–l3   Last-/Durchsatzprüfungen
 ├─ stress/          # s1–s3   Belastung, Nebenläufigkeit, Dauerlauf
 ├─ infra/           # i1–i6   Infrastruktur/Header/DB-Limits/Budgets
+├─ lane_counter/    # 01–04   LaneCounter-Last (01/02), Veranstaltungstag-Simulation (03), Resilienz/Offline (04)
 ├─ run-all.php/.sh/.ps1   # Orchestrierung aller Suiten
 ├─ reset_test_data.php    # --mode=truncate|seed|verify
 └─ .env.test.example      # Konfigurationsvorlage
@@ -63,7 +64,7 @@ tests/
 
 ---
 
-## 4. Testkatalog (32 Suiten)
+## 4. Testkatalog (35 Suiten)
 
 ### 4.1 Funktional (`tests/functional/`)
 
@@ -115,6 +116,15 @@ tests/
 | i4 | `i4_logrotate` | Log-/Storage-Hygiene, nicht öffentlich erreichbar |
 | i5 | `i5_disk_budget` | Disk-/RAM-Budgets, DB-Gesamtgröße, Top-Tabellen |
 | i6 | `i6_lanecounter_infra` | LaneCounter: Login/admin-Schutz, `no-store` |
+
+### 4.5 LaneCounter (`tests/lane_counter/`)
+
+| ID | Suite | Prüft |
+|---|---|---|
+| 01 | `01_action_load` | Aktionsroute unter Nebenläufigkeit, p95/Fehlerrate |
+| 02 | `02_action_burst` | Paralleler ADD-Burst, Idempotenz/Duplikate |
+| 03 | `03_event_day_simulation` | Veranstaltungstag-Simulation (16 Zähler, Profile, Lost-Update) |
+| 04 | `04_resilience_outage` | Offline-Puffer/Reconnect, Mehrfach-Flush, Uhrenversatz, optionaler App-Neustart |
 
 ---
 
@@ -196,16 +206,16 @@ Zwei unabhängige, **strikt read-only** Audits gegen den realen Quellcode gegeng
 
 ## 8. Ausführungsstatus
 
-**Aktueller Lauf (ohne konfiguriertes Ziel):** `php tests/run-all.php` → 32 Suiten entdeckt und fehlerfrei ausgeführt, Ergebnis **PASS=2 / FAIL=0 / SKIP=32**, Exit **3**.
+**Aktueller Lauf (ohne konfiguriertes Ziel):** `php tests/run-all.php` → Suiten entdeckt und fehlerfrei ausgeführt, Exit **3**; die zielgebundenen Suiten melden SKIP.
 
-- 31 Suiten → SKIP, weil `TH_BASE_URL`/`TH_DB_*`/`TH_LC_URL` nicht gesetzt sind (kein Test zugestartet, kein Produktivrisiko).
+- Nahezu alle Suiten → SKIP, weil `TH_BASE_URL`/`TH_DB_*`/`TH_LC_URL` nicht gesetzt sind (kein Test zugestartet, kein Produktivrisiko).
 - `infra/i5_disk_budget` → PASS (lokale Disk-Budgets lokal prüfbar, RAM/DB als SKIP).
 
 **Interpretation:** Das Fehlen von PASS/FAIL in den zielgebundenen Suiten ist **kein Defekt**, sondern die korrekte Guardrail-Reaktion. Sobald ein Test-/Staging-Ziel konfiguriert ist (Abschnitt 5), liefern die Suiten Latenz-/Durchsatz-/Ressourcen-Messwerte und Findings.
 
 **Validierung der Suite selbst:**
 
-- `php -l` über alle 34 PHP-Dateien unter `tests/`: **keine Syntaxfehler**.
+- `php -l` über alle PHP-Dateien unter `tests/`: **keine Syntaxfehler**.
 - Vollständiger Runner-Durchlauf: sauber, keine Parse-/Fatalfehler, Exit-Code-Logik korrekt.
 
 ---
@@ -252,7 +262,12 @@ Zwei unabhängige, **strikt read-only** Audits gegen den realen Quellcode gegeng
 - **`Sec-Fetch-Site`**-Block- und **Idle-/Absolut-Timeout**-Verhalten ungetestet.
 - **Chunked-Encoding-Bypass** des 413-Limits (siehe DA-SEC-04).
 - **Path Traversal / Open Redirect / SSRF / BOLA/IDOR** nur punktuell geprüft.
-- **Bridge- und Kassen-Last** sowie **EXPLAIN/Index-Checks** derzeit nicht als Lastsuite abgedeckt.
+- **Bridge-Funktionalität** ist jetzt über `functional/09_bridge_e2e.php` abgedeckt (Übernahme,
+  Spiegelung, Wasserzeichen-Idempotenz, Nicht-Vererbung); **Bridge- und Kassen-Last** sowie
+  **EXPLAIN/Index-Checks** bleiben als Lastsuite offen.
+- **Offline-/Ausfallszenarien der Zählgeräte** (Puffer nach Verbindungsabbruch, Reconnect-Idempotenz,
+  Uhrenversatz) sind über `lane_counter/04_resilience_outage.php` abgedeckt; ein realer App-Neustart
+  (Szenario E) bleibt freigabepflichtig.
 
 Diese Lücken sind Kandidaten für eine Erweiterung, sobald echte Messwerte vorliegen.
 

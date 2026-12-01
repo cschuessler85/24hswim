@@ -225,4 +225,9 @@ Ergebnisdatei: **`tests/_results/lane_counter_03_event_day_simulation.json`**
   fern der Echtdaten; der Admin-Import ist idempotent.
 - Die Check-Deck-Anzeige (`json_live.php`) wird optional als Smoke-Test geprüft, wenn `TH_BASE_URL` sowie
   `TH_USER_ADMIN`/`TH_PASS_ADMIN` gesetzt sind; die vollständige Brücken-Verifikation (`lc_bindung` →
-  `bahn_ereignisse`) ist **nicht** Teil dieser Suite.
+  `bahn_ereignisse`) ist **nicht** Teil dieser Suite, sondern der eigenen Suite
+  `tests/functional/09_bridge_e2e.php`.
+- **Abgrenzung:** Die reinen Ausfall-/Offline-Szenarien der Zählgeräte (gepufferte Klicks während eines
+  Verbindungsabbruchs, Reconnect-Idempotenz, Uhrenversatz, optionaler App-Neustart) prüft die Suite
+  `tests/lane_counter/04_resilience_outage.php`. Die Veranstaltungstag-Simulation bildet dagegen den
+  **Normalbetrieb** unter Last ab.
