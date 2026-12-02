@@ -127,22 +127,35 @@ free -m ; uptime ; df -h /     # genügend RAM/Load/Disk frei? Sonst Lastprofil 
 ### Weg A – Push-Skript (Windows, empfohlen)
 
 ```powershell
-# Lädt run-all.php, tests/lib/, tests/lane_counter/ (inkl. event_day.profiles.json), die Vorlage
-# .env.test.example sowie deploy/vps/run-lc-tests.sh hoch. NICHT kopiert werden .env.test und _results.
+# Lädt die Top-Level-Skripte (run-all.php, reset_test_data.php), tests/lib/, die Vorlage
+# .env.test.example sowie ALLE Testkategorien (lane_counter inkl. event_day.profiles.json,
+# functional, security, infra, load, stress) und deploy/vps/run-lc-tests.sh hoch.
+# NICHT kopiert werden .env.test (schützt die Server-Konfiguration) und _results.
 pwsh .\deploy\vps\push-lc-tests.ps1 -Vps <user@host> -Run
 ```
 
 - `-Vps <user@host>`: z. B. `deploy@vps.example.org` (Platzhalter!).
 - `-Remote`: Zielwurzel, Default `/var/www/checkdeck`.
 - `-Identity`: Pfad zum privaten SSH-Key (optional).
+- `-Category <name>`: nur **eine** Kategorie übertragen (`lane_counter`, `functional`, `security`,
+  `infra`, `load`, `stress`); ohne Angabe werden alle geladen.
 - `-Run`: startet nach dem Upload direkt `run-lc-tests.sh` (LaneCounter-Kategorie).
 
-### Weg B – Direkt auf dem Server (git)
+> Für die Brücken-E2E-Suite (`functional/09_bridge_e2e.php`) genügt der Standard-Upload; ein
+> `-Category functional` beschleunigt einzelne Nachläufe.
+
+### Weg B – Direkt auf dem Server (nur bei Git-Checkout)
 
 ```bash
+# Funktioniert NUR, wenn /var/www/checkdeck ein Git-Clone ist.
 cd /var/www/checkdeck && git fetch --all && git pull --rebase
 ls tests/ tests/lib/ tests/lane_counter/   # Struktur prüfen
 ```
+
+> **Wichtig:** Der VPS wird laut Deployment-Checkliste per **scp/rsync** befüllt und ist in der Regel
+> **kein** Git-Checkout (`fatal: not a git repository`). Dann `git pull` nicht verwenden, sondern
+> **Weg A** (Push-Skript) nutzen – oder einmalig die benötigten Ordner per `scp` hochladen.
+> Die App selbst muss für reine Test-/Doku-Änderungen **nicht** neu deployt werden.
 
 > Prüfen: `tests/lane_counter/event_day.profiles.json` muss vorhanden sein; ohne sie fällt die
 > Simulation auf ein einzelnes Default-Profil zurück (Hinweis erscheint im Suite-Log).
@@ -484,8 +497,9 @@ Test-Teilnehmer und reservierten Testnummern vollständig entfernt wurden.
 ## 12. Anhang – Kommando-Kurzreferenz
 
 ```bash
-# Upload (Windows)
+# Upload (Windows) – alle Kategorien; mit -Category nur eine
 pwsh .\deploy\vps\push-lc-tests.ps1 -Vps <user@host> -Run
+pwsh .\deploy\vps\push-lc-tests.ps1 -Vps <user@host> -Category functional
 
 # Konfiguration
 sudo -u www-data nano /var/www/checkdeck/tests/.env.test && sudo chmod 600 /var/www/checkdeck/tests/.env.test
