@@ -107,12 +107,14 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON `dlrg_schwimmen`.`lc_bindung`       TO '
 --    LaneCounter nutzt ausschliesslich seine eigenen vier Tabellen und liest
 --    keine Check-Deck-Daten. init_db() legt diese Tabellen per
 --    CREATE TABLE IF NOT EXISTS an; auf der VPS werden sie einmalig ueber
---    lanecounter_schema.sql (als cd_migrator) vorab angelegt, danach sind die
---    CREATE-Versuche im Requestpfad reine No-Ops.
---    Hinweis (Nacharbeit bei Peter): Solange LaneCounter init_db() bei jedem
---    Request aufruft, protokolliert es pro Aufruf einen (harmlosen) Rechte-
---    Fehler, weil lc_app bewusst KEIN CREATE besitzt. Empfehlung: init_db() im
---    Requestpfad abschalten (z. B. Schalter auto_init_db in config.json).
+--    lanecounter_schema.sql (als cd_migrator) vorab angelegt.
+--    Hinweis (Nacharbeit bei Peter): lc_app besitzt bewusst KEIN CREATE. Das
+--    Vorab-Anlegen beseitigt nur die Notwendigkeit des Anlegens, nicht die
+--    Fehlermeldung: MariaDB prueft das CREATE-Recht vor der Existenzpruefung,
+--    deshalb protokolliert init_db() im Requestpfad pro Aufruf und Tabelle
+--    einen (harmlosen) Fehler 1142, obwohl nichts angelegt wird. Empfehlung:
+--    init_db() im Requestpfad abschalten (z. B. Schalter auto_init_db in
+--    config.json).
 -- ---------------------------------------------------------------------------
 CREATE USER IF NOT EXISTS 'lc_app'@'127.0.0.1' IDENTIFIED BY 'CHANGE_ME_LANE';
 GRANT SELECT, INSERT, UPDATE, DELETE ON `dlrg_schwimmen`.`benutzer` TO 'lc_app'@'127.0.0.1';
