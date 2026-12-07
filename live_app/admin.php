@@ -753,7 +753,7 @@ if ($can_manage_users) {
             </div>
 
             <?php if ($login_error !== ''): ?>
-              <div class="alert alert-error">
+              <div class="alert alert-error no-autohide">
                 <strong>Fehler:</strong> <?php echo escape($login_error); ?>
               </div>
             <?php endif; ?>
