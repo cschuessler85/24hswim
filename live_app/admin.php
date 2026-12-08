@@ -18,6 +18,7 @@ require_once __DIR__ . '/includes/admin_cashier_endpoints.php';
 require_once __DIR__ . '/includes/admin_participant_endpoints.php';
 require_once __DIR__ . '/includes/admin_team_endpoints.php';
 require_once __DIR__ . '/includes/admin_webauthn_endpoints.php';
+require_once __DIR__ . '/includes/admin_devops_endpoints.php';
 
 // @doc-section logout-and-entry
 // @doc-purpose Behandelt fruehe Admin-Einstiege wie Logout, bevor weitere Controller-Logik ausgefuehrt wird.
@@ -158,6 +159,9 @@ if ($is_logged_in) {
         exit;
     }
     if (admin_handle_team_ajax($pdo, $current_user ?? [])) {
+        exit;
+    }
+    if (admin_handle_devops_ajax($pdo, $current_user ?? [])) {
         exit;
     }
 
@@ -662,6 +666,7 @@ $can_dashboard_page = $is_logged_in && auth_can($pdo, 'participants.read');
 $can_export_participants = $is_logged_in && auth_can($pdo, 'exports.participants');
 $can_manage_timeframes = $is_logged_in && auth_can($pdo, 'timeframes.manage');
 $can_admin_pages = $is_logged_in && $role === 'admin';
+$can_devops = $is_logged_in && $role === 'admin' && devops_is_enabled();
 $can_manage_teams = $is_logged_in && auth_can($pdo, 'teams.manage');
 $teams = [];
 if ($can_create_participant || $can_edit_participants) {
@@ -893,6 +898,9 @@ if ($can_manage_users) {
                         <?php endif; ?>
                         <?php if ($can_manage_timeframes): ?>
                           <a class="btn btn-secondary admin-link-btn" href="timeframes.php?standalone=1" target="_blank" rel="noopener noreferrer" data-admin-frame-url="timeframes.php" data-admin-frame-title="Zeitfenster">Zeitfenster</a>
+                        <?php endif; ?>
+                        <?php if ($can_devops): ?>
+                          <a class="btn btn-secondary admin-link-btn" href="devops.php" target="_blank" rel="noopener noreferrer" data-admin-frame-url="devops.php" data-admin-frame-title="Dev-Ops &amp; Kill-Switch" title="Dev-Ops-Konsole: Datenbank sichern/leeren, Übungsdaten, 24h-Simulation und Auswertung (nur Entwicklungsmodus)">Dev-Ops</a>
                         <?php endif; ?>
                       </nav>
                     </div>

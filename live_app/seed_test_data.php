@@ -4,8 +4,8 @@
  * @doc-id live_app.seed_test_data
  * @doc-kind dev-tool
  * @doc-purpose Erzeugt umfangreiche, qualitativ hochwertige Testdaten fuer alle Funktionsbereiche des 24h-Schwimmen-Systems.
- * @doc-entry Ausschliesslich CLI-Aufruf: php seed_test_data.php
- * @doc-input Bestehende Datenbankverbindung aus config/.env.
+ * @doc-entry Ausschliesslich CLI-Aufruf: php seed_test_data.php [--participants=300] [--teams=20] [--paid-ratio=0.8] [--truncate]
+ * @doc-input Bestehende Datenbankverbindung aus config/.env; Umfang und Verteilung ueber CLI-Optionen.
  * @doc-output Testdatensaetze in teams, teilnehmer, startnummern, users, lane_timeframes, access_tokens.
  * @doc-side-effects Fuegt Testdaten in die Datenbank ein. Bestehende Daten werden NICHT geloescht (INSERT IGNORE).
  * @doc-note Nur fuer Entwicklungs- und Testumgebungen verwenden. Passwoerter werden per password_hash gehasht.
@@ -80,6 +80,34 @@ function seed_ok(string $msg): void
     echo '[ OK ] ' . $msg . PHP_EOL;
 }
 
+/**
+ * Wandelt --key=value-Optionen der Kommandozeile in ein assoziatives Array um.
+ *
+ * @doc-function live_app.seed_test_data.seed_parse_opts
+ * @doc-purpose Steuert Umfang und Verteilung der Testdaten (Teilnehmerzahl, Teams, Bezahlquote).
+ * @param array<int,string> $argv Rohargumente der Kommandozeile.
+ * @return array<string,string> Optionen ohne fuehrendes -- (Wert "1" bei Flags ohne =).
+ *
+ * @param array<int,string> $argv Rohargumente der Kommandozeile.
+ * @return array<string,string> Optionen ohne fuehrendes --.
+ */
+function seed_parse_opts(array $argv): array
+{
+    $opts = [];
+    foreach (array_slice($argv, 1) as $arg) {
+        if (!str_starts_with($arg, '--')) {
+            continue;
+        }
+        $eq = strpos($arg, '=');
+        if ($eq === false) {
+            $opts[substr($arg, 2)] = '1';
+        } else {
+            $opts[substr($arg, 2, $eq - 2)] = substr($arg, $eq + 1);
+        }
+    }
+    return $opts;
+}
+
 // ------------------------------------------------------------------
 // Code-Generierung (identisch zur Anwendungslogik: 9-stelliger Body + Pruefziffer)
 // ------------------------------------------------------------------
@@ -141,9 +169,17 @@ function seed_date_offset(int $daysBack, int $hour = 12, int $minute = 0): strin
 }
 
 // =====================================================================
+// 0a. PARAMETER AUSWERTEN (Umfang und Verteilung)
+// =====================================================================
+$seedOpts = seed_parse_opts($argv ?? []);
+$zielAnzahl = max(1, (int)($seedOpts['participants'] ?? 300));
+$paidRatio = max(0.0, min(1.0, (float)($seedOpts['paid-ratio'] ?? 0.8)));
+seed_progress('Parameter: Teilnehmer=' . $zielAnzahl . ', Bezahlquote=' . $paidRatio);
+
+// =====================================================================
 // 0. VORBEREITUNG: Datenbank leeren (optional ueber Argument --truncate)
 // =====================================================================
-$truncate = in_array('--truncate', $argv ?? [], true) || in_array('--reset', $argv ?? [], true);
+$truncate = isset($seedOpts['truncate']) || isset($seedOpts['reset']);
 if ($truncate) {
     seed_progress('Leere vorhandene Tabellen (--truncate)...');
     $tables = [
@@ -196,6 +232,10 @@ $teamNames = [
     'Plitsch Platsch Club',
     'Schwimmverein Sieglar',
 ];
+
+// Teamanzahl begrenzen (Default: alle vorhandenen Namen).
+$teamZiel = max(1, (int)($seedOpts['teams'] ?? count($teamNames)));
+$teamNames = array_slice($teamNames, 0, min($teamZiel, count($teamNames)));
 
 $teamIds = [];
 $insertTeam = $pdo->prepare('INSERT IGNORE INTO teams (name) VALUES (:name)');
@@ -310,8 +350,7 @@ $vergebeneNummernUpdate = $pdo->prepare(
     'UPDATE startnummern SET status = :s, teilnehmer_id = :tid, team_id = :sntid WHERE nummer = :n'
 );
 
-// Gesamtziel: 300 Teilnehmer
-$zielAnzahl = 300;
+// Gesamtziel aus --participants (siehe Abschnitt 0a).
 $i = 0;
 $versuche = 0;
 $maxVersuche = $zielAnzahl * 5;
@@ -373,8 +412,8 @@ while ($count < $zielAnzahl && $versuche < $maxVersuche) {
         $tname = array_search($tid, $teamIds, true) ?: null;
     }
 
-    // Bezahlstatus: ~80% bezahlt
-    $bezahlt = ($i % 5 !== 0) ? 1 : 0;
+    // Bezahlstatus: Quote aus --paid-ratio (Default 0.8), gleichmaessig gestreut.
+    $bezahlt = (fmod($i * 0.6180339887, 1.0) < $paidRatio) ? 1 : 0;
     $bezahltAm = null;
     if ($bezahlt) {
         // Bezahlt vor 0 bis 45 Tagen
@@ -765,5 +804,9 @@ echo PHP_EOL;
 echo 'Hinweis: Die Demo-Access-Tokens sind nicht nutzbar (nur Dummy-Hashes).' . PHP_EOL;
 echo 'Echte Tokens muessen ueber die Admin-Oberflaeche erzeugt werden.' . PHP_EOL;
 echo PHP_EOL;
-echo 'Mit --truncate koennen vorhandene Daten vor dem Seed geleert werden:' . PHP_EOL;
-echo '  php seed_test_data.php --truncate' . PHP_EOL;
+echo 'Optionen:' . PHP_EOL;
+echo '  php seed_test_data.php --participants=300 --teams=20 --paid-ratio=0.8 --truncate' . PHP_EOL;
+echo '  --participants=300  Anzahl der Teilnehmer (Default 300)' . PHP_EOL;
+echo '  --teams=20         Anzahl der Teams (Default: alle Namen)' . PHP_EOL;
+echo '  --paid-ratio=0.8   Anteil bezahlter Teilnehmer 0..1 (Default 0.8)' . PHP_EOL;
+echo '  --truncate         Vorhandene Tabellen vor dem Seed leeren' . PHP_EOL;

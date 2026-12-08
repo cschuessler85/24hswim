@@ -52,6 +52,8 @@ live_app/storage/.lc_bridge.*
 # Login-Throttling-Zustand (gehashte Schluessel)
 live_app/storage/logs/login_attempts.json
 *.log
+# Dev-Ops-Journal (JSONL, keine PII, dennoch Laufzeitdaten)
+*.jsonl
 
 # --- SQL-Dumps ---
 # Daten-Dumps generell nicht versionieren; die Schema-/Rechtvorlagen unter deploy/

@@ -1,0 +1,158 @@
+/**
+ * @doc-file
+ * @doc-id live_web.assets.devops_css
+ * @doc-kind stylesheet
+ * @doc-purpose Layout und Darstellung der Dev-Ops-Konsole / Kill-Switch (Zero-CDN, lokal).
+ * @doc-entry Wird von live_app/devops.php eingebunden.
+ * @doc-input Globale Design-Tokens aus assets/style.css.
+ * @doc-output Stilregeln fuer Status, Aktionen, Formulare und Job-Log.
+ * @doc-side-effects Keine (reine Darstellung).
+ */
+
+.devops-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-base);
+  margin-block: var(--spacing-base) var(--spacing-lg);
+}
+
+.devops-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(24rem, 1fr));
+  gap: var(--spacing-lg);
+}
+
+.devops-grid .panel {
+  display: flex;
+  flex-direction: column;
+}
+
+.devops-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 0.5rem;
+  margin-bottom: var(--spacing-base);
+}
+
+.devops-stat {
+  display: flex;
+  flex-direction: column;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 0.35rem;
+  background: #f7f8fa;
+}
+
+.devops-stat-label {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.devops-stat-value {
+  font-size: 1.35rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.devops-consistency {
+  list-style: none;
+  margin: 0 0 var(--spacing-base);
+  padding: 0;
+}
+
+.devops-consistency li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.3rem 0.2rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.devops-consistency li.is-critical {
+  color: var(--dlrg-rot);
+  font-weight: 700;
+}
+
+.devops-cons-key {
+  word-break: break-word;
+}
+
+.devops-result {
+  margin-top: auto;
+  padding: 0.5rem 0.65rem;
+  border-radius: 0.35rem;
+  font-weight: 700;
+}
+
+.devops-result.is-ok {
+  background: #e6f4ea;
+  color: #1a7f37;
+}
+
+.devops-result.is-bad {
+  background: #fdecea;
+  color: var(--dlrg-rot);
+}
+
+.devops-actions {
+  margin-bottom: var(--spacing-base);
+}
+
+.devops-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.devops-form .field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.devops-form .check-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.devops-joblog,
+.devops-json {
+  max-height: 20rem;
+  overflow: auto;
+  margin: 0;
+  padding: 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 0.35rem;
+  background: #1f2430;
+  color: #e6e8eb;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.devops-json {
+  margin-top: var(--spacing-lg);
+  background: #f4f5f7;
+  color: var(--text);
+}
+
+.devops-journal {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.25rem 1rem;
+  margin: 0;
+}
+
+.devops-journal dt {
+  color: var(--muted);
+}
+
+.devops-journal dd {
+  margin: 0;
+  font-weight: 700;
+}
