@@ -12,7 +12,7 @@
  * @doc-output Konsolenbericht (STDOUT/STDERR) und Journal; Exit 0=OK, 1=Fehler, 2=Guard/Setup.
  * @doc-side-effects Schreibt Backups, Journal, Report und aendert bei destruktiven Modi die Datenbank.
  * @doc-note Fail-Closed: Alle destruktiven Modi verlangen APP_ENV=development/dev/local (siehe devops_is_enabled()).
- * @doc-note Modi: reset-users, wipe, seed, simulate, report. Details: php scripts/devops.php help
+ * @doc-note Modi: reset-users, wipe, seed, simulate, backup, report. Details: php scripts/devops.php help
  */
 declare(strict_types=1);
 
@@ -33,6 +33,9 @@ const DEVOPS_EXIT_GUARD = 2;
  *
  * @doc-function live_app.scripts.devops.devops_out
  * @doc-purpose Einheitliche Konsolenausgabe des Dev-Ops-Werkzeugs.
+ * @doc-param string $message Meldung.
+ * @doc-return void
+ *
  * @param string $message Meldung.
  * @return void
  */
@@ -46,6 +49,9 @@ function devops_out(string $message): void
  *
  * @doc-function live_app.scripts.devops.devops_err
  * @doc-purpose Einheitliche Fehlerausgabe des Dev-Ops-Werkzeugs.
+ * @doc-param string $message Meldung.
+ * @doc-return void
+ *
  * @param string $message Meldung.
  * @return void
  */
@@ -59,6 +65,9 @@ function devops_err(string $message): void
  *
  * @doc-function live_app.scripts.devops.devops_parse_args
  * @doc-purpose Trennt den ersten Positionsparameter (Modus) von --key=value-Optionen.
+ * @doc-param array<int,string> $argv Rohargumente.
+ * @doc-return array{mode:string,opts:array<string,string>} Modus und Optionsliste.
+ *
  * @param array<int,string> $argv Rohargumente.
  * @return array{mode:string,opts:array<string,string>}
  */
@@ -86,6 +95,12 @@ function devops_parse_args(array $argv): array
  *
  * @doc-function live_app.scripts.devops.devops_run_php
  * @doc-purpose Fuehrt Seed bzw. Simulations-Harness aus, ohne die eigene Umgebung zu verunreinigen.
+ * @doc-param string $scriptPath Absoluter Pfad zum PHP-Skript.
+ * @doc-param array<int,string> $args Argumente (ohne Interpreter).
+ * @doc-param array<string,string> $env Zusaetzliche Umgebungsvariablen.
+ * @doc-return int Exit-Code des gestarteten Prozesses.
+ * @doc-note SEC-05: Aufruf ohne Shell als Argument-Array (proc_open); kein escapeshellarg-String mehr.
+ *
  * @param string $scriptPath Absoluter Pfad zum PHP-Skript.
  * @param array<int,string> $args Argumente (ohne Interpreter).
  * @param array<string,string> $env Zusaetzliche Umgebungsvariablen.
@@ -97,13 +112,24 @@ function devops_run_php(string $scriptPath, array $args, array $env = []): int
         devops_err('Skript nicht gefunden: ' . $scriptPath);
         return 1;
     }
-    foreach ($env as $k => $v) {
-        putenv($k . '=' . $v);
+    $cmd = array_merge([PHP_BINARY, $scriptPath], $args);
+
+    $envVars = null;
+    if ($env !== []) {
+        $base = getenv();
+        $envVars = is_array($base) ? $base : [];
+        foreach ($env as $k => $v) {
+            $envVars[$k] = $v;
+        }
     }
-    $cmd = implode(' ', array_map('escapeshellarg', array_merge([PHP_BINARY, $scriptPath], $args)));
-    $code = 0;
-    passthru($cmd, $code);
-    return (int)$code;
+
+    // @doc-note STDIN/STDOUT/STDERR werden durchgereicht, damit die Ausgabe direkt in der Konsole erscheint.
+    $process = @proc_open($cmd, [0 => STDIN, 1 => STDOUT, 2 => STDERR], $pipes, null, $envVars);
+    if (!is_resource($process)) {
+        devops_err('Prozess konnte nicht gestartet werden: ' . $scriptPath);
+        return 1;
+    }
+    return (int)proc_close($process);
 }
 
 $parsed = devops_parse_args($argv);
@@ -117,13 +143,18 @@ if ($mode === '' || $mode === 'help' || isset($opts['help'])) {
     devops_out('');
     devops_out('Modi:');
     devops_out('  reset-users    Setzt alle Benutzer zurueck und legt einen Standard-Admin an.');
-    devops_out('                 --user=admin --password=Admin1234567 --role=admin');
+    devops_out('                 --user=admin --role=admin');
+    devops_out('                 Passwort aus DEVOPS_DEFAULT_ADMIN_PASS (.env), sonst interaktiv per STDIN.');
+    devops_out('                 (Bewusst kein --password-Argument: kein Geheimnis in der Shell-History.)');
     devops_out('  wipe           Sichert (optional) die DB und leert sie danach (Kill-Switch).');
     devops_out('                 --backup=1 --with-users=0 --then-reset-users=0');
     devops_out('  seed           Erzeugt Uebungsdaten (ueber live_app/seed_test_data.php).');
     devops_out('                 --participants=300 --teams=20 --paid-ratio=0.8 --truncate=1');
     devops_out('  simulate       Simuliert ein 24h-Event (Echtzeit oder zeitgerafft).');
     devops_out('                 --participants=0 --lanes=16 --clicks-per-min=1 --duration-h=24 --speed=1');
+    devops_out('                 --swimmers-per-counter=4');
+    devops_out('  backup         Sichert die Datenbank (ohne sie zu aendern).');
+    devops_out('                 --tag=manual');
     devops_out('  report         Erstellt einen Auswertungsbericht.');
     devops_out('                 --since=YYYY-MM-DD');
     devops_out('');
@@ -146,8 +177,15 @@ $rc = DEVOPS_EXIT_OK;
 switch ($mode) {
     case 'reset-users':
         $user = $opts['user'] ?? DEVOPS_DEFAULT_ADMIN_USER;
-        $pass = $opts['password'] ?? DEVOPS_DEFAULT_ADMIN_PASS;
         $role = $opts['role'] ?? DEVOPS_DEFAULT_ADMIN_ROLE;
+        // @doc-note SEC-02: Kein Klartext-Default im Code. Aus Sicherheitsgruenden wird das Passwort
+        //           NICHT als CLI-Argument entgegengenommen (Shell-History), sondern nur aus der .env
+        //           (DEVOPS_DEFAULT_ADMIN_PASS) oder interaktiv per STDIN.
+        $pass = devops_default_admin_pass();
+        if ($pass === '') {
+            fwrite(STDERR, 'Standard-Passwort fuer den Reset-Admin (min. 12 Zeichen): ');
+            $pass = trim((string)@fgets(STDIN));
+        }
         $result = devops_reset_users($pdo, $user, $pass, $role);
         devops_journal('reset-users', [
             'ok' => $result['ok'],
@@ -157,12 +195,8 @@ switch ($mode) {
         ]);
         if ($result['ok']) {
             devops_out('[ OK ] Benutzer zurueckgesetzt. Neuer Admin: ' . $user . ' (Rolle: ' . $role . ')');
-            // @doc-note SEC: Es wird niemals ein (ggf. selbst gesetztes) Klartextpasswort ausgegeben oder geloggt.
-            if (($opts['password'] ?? '') === '') {
-                devops_out('       Standard-Passwort: ' . DEVOPS_DEFAULT_ADMIN_PASS . ' (nach dem ersten Login aendern)');
-            } else {
-                devops_out('       Passwort: wie uebergeben gesetzt (wird nicht protokolliert).');
-            }
+            // @doc-note SEC: Es wird niemals ein Klartextpasswort ausgegeben oder geloggt.
+            devops_out('       Passwort: gesetzt (aus .env/STDIN) - wird nicht protokolliert.');
         } else {
             devops_err($result['error']);
             $rc = DEVOPS_EXIT_ERROR;
@@ -271,7 +305,12 @@ switch ($mode) {
             ]],
         ];
         $profileFile = devops_logs_dir() . DIRECTORY_SEPARATOR . 'sim_profile_' . date('Ymd_His') . '.json';
-        file_put_contents($profileFile, json_encode($profile, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+        $written = @file_put_contents($profileFile, json_encode($profile, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+        // @doc-note STAB-22: Fehlgeschlagener Profil-Write wird abgebrochen, damit das Harness nicht mit leerem Profil laeuft.
+        if ($written === false) {
+            devops_err('Profil-Datei konnte nicht geschrieben werden: ' . $profileFile);
+            exit(DEVOPS_EXIT_ERROR);
+        }
 
         devops_out(sprintf(
             'Simulation: %d Bahnen, %.2f Klicks/Bahn/Minute, %.1fh Event%s.',
@@ -312,6 +351,25 @@ switch ($mode) {
             $rc = DEVOPS_EXIT_ERROR;
         } else {
             devops_out('[ OK ] Simulation abgeschlossen.');
+        }
+        break;
+
+    case 'backup':
+        $tag = (string)($opts['tag'] ?? 'manual');
+        devops_out('Erstelle Backup der Datenbank ...');
+        $backup = devops_backup_database($pdo, $tag);
+        devops_journal('backup', [
+            'ok' => $backup['ok'],
+            'via' => 'cli',
+            'file' => $backup['file'] !== '' ? basename($backup['file']) : '',
+            'bytes' => $backup['bytes'],
+            'error' => $backup['error'],
+        ]);
+        if (!$backup['ok']) {
+            devops_err('Backup fehlgeschlagen: ' . $backup['error']);
+            $rc = DEVOPS_EXIT_ERROR;
+        } else {
+            devops_out('[ OK ] Backup: ' . basename($backup['file']) . ' (' . $backup['bytes'] . ' Bytes)');
         }
         break;
 

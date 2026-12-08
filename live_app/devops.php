@@ -128,14 +128,14 @@ $lanesDefault = defined('LANE_COUNT') ? (int)LANE_COUNT : 16;
                             <button type="button" class="btn btn-secondary" id="devops_backup" title="Erstellt eine vollständige SQL-Sicherung ohne die Datenbank zu ändern">Datenbank sichern</button>
                         </div>
 
-                        <form class="devops-form" id="devops_wipe_form">
+                        <form class="devops-form" id="devops_wipe_form" method="post">
                             <label class="check-row">
                                 <input type="checkbox" id="devops_wipe_users">
                                 <span>Benutzerkonten mit leeren (Login danach neu anlegen)</span>
                             </label>
                             <label class="check-row">
                                 <input type="checkbox" id="devops_wipe_then_reset" checked>
-                                <span>Danach Standard-Admin anlegen (admin / <?php echo escape(DEVOPS_DEFAULT_ADMIN_PASS); ?>)</span>
+                                <span>Danach Standard-Admin <strong>admin</strong> anlegen (Passwort aus <code>.env</code> bzw. selbst vergeben)</span>
                             </label>
                             <button type="button" class="btn btn-yellow" id="devops_wipe" title="Sichert und leert die Datenbank (mit Bestätigung)">Sichern &amp; leeren</button>
                         </form>
@@ -144,13 +144,13 @@ $lanesDefault = defined('LANE_COUNT') ? (int)LANE_COUNT : 16;
                     <section class="panel" aria-labelledby="devops_reset_head">
                         <h2 id="devops_reset_head">Benutzer zurücksetzen</h2>
                         <p class="panel-note">Setzt alle Benutzerkonten zurück und legt einen neuen Admin an. Ohne eigenes Passwort wird der Standard verwendet.</p>
-                        <form class="devops-form" id="devops_reset_form">
+                        <form class="devops-form" id="devops_reset_form" method="post">
                             <div class="field">
                                 <label for="devops_reset_user">Benutzername</label>
                                 <input id="devops_reset_user" type="text" maxlength="60" value="<?php echo escape(DEVOPS_DEFAULT_ADMIN_USER); ?>">
                             </div>
                             <div class="field">
-                                <label for="devops_reset_pass">Passwort (leer = Standard)</label>
+                                <label for="devops_reset_pass">Passwort (leer = aus <code>.env</code>)</label>
                                 <input id="devops_reset_pass" type="password" minlength="12" autocomplete="new-password" placeholder="Mind. 12 Zeichen, Groß/Klein/Ziffer">
                             </div>
                             <div class="field">
@@ -169,7 +169,7 @@ $lanesDefault = defined('LANE_COUNT') ? (int)LANE_COUNT : 16;
                     <section class="panel" aria-labelledby="devops_seed_head">
                         <h2 id="devops_seed_head">Übungsdaten erzeugen</h2>
                         <p class="panel-note">Erzeugt Teilnehmer, Teams, Startnummern, Benutzer und Zeitfenster für Tests.</p>
-                        <form class="devops-form" id="devops_seed_form">
+                        <form class="devops-form" id="devops_seed_form" method="post">
                             <div class="field">
                                 <label for="devops_seed_participants">Teilnehmer</label>
                                 <input id="devops_seed_participants" type="number" min="1" step="1" value="300">
@@ -193,7 +193,7 @@ $lanesDefault = defined('LANE_COUNT') ? (int)LANE_COUNT : 16;
                     <section class="panel" aria-labelledby="devops_sim_head">
                         <h2 id="devops_sim_head">24h-Event simulieren</h2>
                         <p class="panel-note">Simuliert ein komplettes Event. Über die Geschwindigkeit läuft es in Echtzeit (×1) oder zeitgerafft (z.&nbsp;B. ×360 = 24h in 4 Minuten).</p>
-                        <form class="devops-form" id="devops_sim_form">
+                        <form class="devops-form" id="devops_sim_form" method="post">
                             <div class="field">
                                 <label for="devops_sim_lanes">Bahnen</label>
                                 <input id="devops_sim_lanes" type="number" min="1" step="1" value="<?php echo (int)$lanesDefault; ?>">

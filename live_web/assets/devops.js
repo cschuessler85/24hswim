@@ -1,13 +1,24 @@
 /**
  * @doc-file
  * @doc-id live_web.assets.devops
- * @doc-kind frontend-script
+ * @doc-kind frontend-controller
  * @doc-purpose Steuert die Dev-Ops-Konsole (Kill-Switch): Status laden, Datenbank sichern/leeren, Benutzer
  *             zuruecksetzen, Uebungsdaten erzeugen, 24h-Event simulieren und Bericht/Job-Log anzeigen.
  * @doc-entry Wird von live_app/devops.php eingebunden (Zero-CDN, Vanilla JS).
  * @doc-input CSRF-Token aus #devops_csrf, Formularwerte der Dev-Ops-Konsole.
  * @doc-output Dynamische Aktualisierung von Status, Hinweisen und Job-Ausgabe.
  * @doc-side-effects Sendet AJAX-Requests an devops.php und aktualisiert das DOM.
+ */
+
+/**
+ * @doc-ui-flow devops-killswitch
+ * @doc-purpose Kill-Switch-Ablauf der Dev-Ops-Konsole (Sichern -> optional Leeren -> optional Admin-Reset).
+ * @doc-ui-step 1 "Datenbank sichern" ausloesen (devops_backup, bevorzugt als Hintergrundjob).
+ * @doc-ui-step 2 "Sichern & leeren" mit Bestaetigung (devops_wipe); Fail-Closed: Backup immer vor Wipe.
+ * @doc-ui-step 3 Optional Standard-Admin anlegen (then_reset_users) bzw. "Benutzer zuruecksetzen".
+ * @doc-ui-step 4 Status neu laden und Job-Ausgabe ueber devops_job_tail beobachten.
+ * @doc-ui-target #devops_backup, #devops_wipe, #devops_reset, #devops_joblog
+ * @doc-ui-result Aktualisierter Status, Hinweisbox und laufende Job-Ausgabe.
  */
 'use strict';
 
@@ -181,7 +192,13 @@
     devopsRequest('devops_backup', {}).then(function (res) {
       devopsBusy(btn, false);
       if (res.ok && res.data && res.data.success) {
-        devopsAlert('success', 'Backup erstellt: ' + res.data.file + ' (' + res.data.bytes + ' Byte)');
+        if (res.data.job) {
+          // @doc-note PERF-18: Backup laeuft als Hintergrundjob (kein Request-Timeout); Ausgabe im Job-Log.
+          devopsAlert('success', 'Backup gestartet (PID ' + res.data.pid + '). Log: ' + res.data.log);
+          watchJob(res.data.log);
+        } else {
+          devopsAlert('success', 'Backup erstellt: ' + res.data.file + ' (' + res.data.bytes + ' Byte)');
+        }
       } else {
         devopsAlert('error', (res.data && res.data.error) || 'Backup fehlgeschlagen.');
       }
@@ -212,6 +229,12 @@
     }).then(function (res) {
       devopsBusy(btn, false);
       if (res.ok && res.data && res.data.success) {
+        if (res.data.job) {
+          // @doc-note PERF-18: Kill-Switch (Backup + Leeren + optional Reset) laeuft als Hintergrundjob.
+          devopsAlert('success', 'Sichern & Leeren gestartet (PID ' + res.data.pid + '). Log: ' + res.data.log);
+          watchJob(res.data.log);
+          return;
+        }
         var msg = 'Geleert: ' + (res.data.cleared || []).join(', ') + ' | Backup: ' + res.data.backup_file;
         if (res.data.reset_ok) {
           msg += ' | Admin: ' + res.data.reset_user;
@@ -455,6 +478,17 @@
     bind('devops_seed', runSeed);
     bind('devops_simulate', runSimulate);
     bind('devops_report_load', loadReport);
+
+    // @doc-note STAB-20: Enter in einem Formularfeld darf keinen GET-Submit ausloesen
+    //           (sonst landen Formularwerte wie das Passwort in der URL/History).
+    ['devops_wipe_form', 'devops_reset_form', 'devops_seed_form', 'devops_sim_form'].forEach(function (id) {
+      var form = document.getElementById(id);
+      if (form) {
+        form.addEventListener('submit', function (event) {
+          event.preventDefault();
+        });
+      }
+    });
 
     // @doc-note Simulierte Dauer in echter Laufzeit anzeigen (Orientierung, keine Pflicht).
     var speedEl = document.getElementById('devops_sim_speed');

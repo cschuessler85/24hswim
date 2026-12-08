@@ -1,7 +1,7 @@
 /**
  * @doc-file
  * @doc-id live_web.assets.devops_css
- * @doc-kind stylesheet
+ * @doc-kind style
  * @doc-purpose Layout und Darstellung der Dev-Ops-Konsole / Kill-Switch (Zero-CDN, lokal).
  * @doc-entry Wird von live_app/devops.php eingebunden.
  * @doc-input Globale Design-Tokens aus assets/style.css.

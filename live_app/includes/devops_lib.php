@@ -19,17 +19,34 @@
  */
 declare(strict_types=1);
 
-// @doc-note Standard-Zugang fuer Test-/Entwicklungsumgebungen. Erfuellt die Passwortrichtlinie
-//           (12 Zeichen, Klein-/Grossbuchstaben und Ziffern) und ist per Parameter ueberschreibbar.
+// @doc-note Standard-Benutzer/Rolle fuer Test-/Entwicklungsumgebungen. Das Standard-Passwort wird
+//           bewusst NICHT mehr im Quellcode hinterlegt (SEC-02): es stammt aus der .env
+//           (DEVOPS_DEFAULT_ADMIN_PASS) oder wird beim Reset explizit uebergeben.
 const DEVOPS_DEFAULT_ADMIN_USER = 'admin';
-const DEVOPS_DEFAULT_ADMIN_PASS = 'Admin1234567';
 const DEVOPS_DEFAULT_ADMIN_ROLE = 'admin';
+
+/**
+ * Ermittelt das konfigurierte Standard-Adminpasswort fuer den Benutzer-Reset.
+ *
+ * @doc-function live_app.includes.devops_lib.devops_default_admin_pass
+ * @doc-purpose Liefert ein optional in der Umgebung konfiguriertes Standard-Passwort, ohne ein
+ *             Klartext-Geheimnis im Quellcode zu hinterlegen (SEC-02).
+ * @doc-return string Konfiguriertes Passwort oder Leerstring, wenn keines gesetzt ist.
+ *
+ * @return string Konfiguriertes Passwort oder Leerstring.
+ */
+function devops_default_admin_pass(): string
+{
+    return trim(devops_env('DEVOPS_DEFAULT_ADMIN_PASS', ''));
+}
 
 /**
  * Prueft, ob die Dev-Ops-Funktionen in dieser Umgebung erlaubt sind.
  *
  * @doc-function live_app.includes.devops_lib.devops_is_enabled
  * @doc-purpose Fail-Closed-Guard: Dev-Ops nur im Entwicklungsmodus (APP_ENV=development/dev/local).
+ * @doc-return bool True, wenn der Entwicklungsmodus aktiv ist.
+ *
  * @return bool True, wenn der Entwicklungsmodus aktiv ist.
  */
 function devops_is_enabled(): bool
@@ -42,6 +59,10 @@ function devops_is_enabled(): bool
  *
  * @doc-function live_app.includes.devops_lib.devops_env
  * @doc-purpose Vereinheitlichter Zugriff auf Umgebungswerte fuer CLI und Web.
+ * @doc-param string $key Schluesselname.
+ * @doc-param string $default Rueckfallwert.
+ * @doc-return string Wert oder Default.
+ *
  * @param string $key Schluesselname.
  * @param string $default Rueckfallwert.
  * @return string Wert oder Default.
@@ -63,6 +84,8 @@ function devops_env(string $key, string $default = ''): string
  *
  * @doc-function live_app.includes.devops_lib.devops_logs_dir
  * @doc-purpose Stellt das private storage/logs-Verzeichnis mit restriktiven Rechten bereit.
+ * @doc-return string Absoluter Verzeichnispfad.
+ *
  * @return string Absoluter Verzeichnispfad.
  */
 function devops_logs_dir(): string
@@ -79,6 +102,8 @@ function devops_logs_dir(): string
  *
  * @doc-function live_app.includes.devops_lib.devops_backups_dir
  * @doc-purpose Stellt das private storage/backups-Verzeichnis bereit.
+ * @doc-return string Absoluter Verzeichnispfad.
+ *
  * @return string Absoluter Verzeichnispfad.
  */
 function devops_backups_dir(): string
@@ -95,6 +120,9 @@ function devops_backups_dir(): string
  *
  * @doc-function live_app.includes.devops_lib.devops_journal_path
  * @doc-purpose Liefert den taeglichen JSONL-Journalpfad.
+ * @doc-param string|null $date Datum (Y-m-d) oder null fuer heute.
+ * @doc-return string Absoluter Dateipfad.
+ *
  * @param string|null $date Datum (Y-m-d) oder null fuer heute.
  * @return string Absoluter Dateipfad.
  */
@@ -109,10 +137,14 @@ function devops_journal_path(?string $date = null): string
  *
  * @doc-function live_app.includes.devops_lib.devops_journal
  * @doc-purpose Protokolliert jeden Dev-Ops-Schritt maschinenlesbar (PII-frei) fuer die Auswertung.
- * @param string $mode Modus/Quelle, z.B. 'wipe', 'reset-users', 'seed', 'simulate'.
- * @param array<string,mixed> $event Ereignisdaten (bereits PII-frei aufbereitet).
- * @return void
+ * @doc-param string $mode Modus/Quelle, z.B. 'wipe', 'reset-users', 'seed', 'simulate'.
+ * @doc-param array<string,mixed> $event Ereignisdaten (bereits PII-frei aufbereitet).
+ * @doc-return void
  * @doc-note Fehler beim Schreiben duerfen den Ablauf nicht unterbrechen; sie werden geloggt.
+ *
+ * @param string $mode Modus/Quelle (z.B. 'wipe').
+ * @param array<string,mixed> $event Ereignisdaten.
+ * @return void
  */
 function devops_journal(string $mode, array $event): void
 {
@@ -139,9 +171,12 @@ function devops_journal(string $mode, array $event): void
  *
  * @doc-function live_app.includes.devops_lib.devops_tables
  * @doc-purpose Bestimmt die tatsaechlich existierenden Fach- und LaneCounter-Tabellen (Whitelist).
+ * @doc-param PDO $pdo Aktive Datenbankverbindung.
+ * @doc-return array{core:array<int,string>,lc:array<int,string>,users:array<int,string>} Gruppierte Tabellennamen.
+ * @doc-note Nur fest hinterlegte Tabellennamen werden zurueckgegeben; variable Namen sind damit ausgeschlossen.
+ *
  * @param PDO $pdo Aktive Datenbankverbindung.
  * @return array{core:array<int,string>,lc:array<int,string>,users:array<int,string>}
- * @doc-note Nur fest hinterlegte Tabellennamen werden zurueckgegeben; variable Namen sind damit ausgeschlossen.
  */
 function devops_tables(PDO $pdo): array
 {
@@ -175,10 +210,14 @@ function devops_tables(PDO $pdo): array
  *
  * @doc-function live_app.includes.devops_lib.devops_backup_database
  * @doc-purpose Sichert Struktur und Daten aller Tabellen, bevor eine destruktive Aktion ausgefuehrt wird.
- * @param PDO $pdo Aktive Datenbankverbindung.
- * @param string $tag Kurzer Kennzeichner fuer den Dateinamen (z.B. 'killswitch').
- * @return array{ok:bool,file:string,bytes:int,error:string}
+ * @doc-param PDO $pdo Aktive Datenbankverbindung.
+ * @doc-param string $tag Kurzer Kennzeichner fuer den Dateinamen (z.B. 'killswitch').
+ * @doc-return array{ok:bool,file:string,bytes:int,error:string} Ergebnis mit Pfad und Groesse.
  * @doc-note Der Datenbankname wird hart validiert und fuer den Dateinamen bereinigt (SEC-14).
+ *
+ * @param PDO $pdo Aktive Datenbankverbindung.
+ * @param string $tag Kurzer Kennzeichner fuer den Dateinamen.
+ * @return array{ok:bool,file:string,bytes:int,error:string}
  */
 function devops_backup_database(PDO $pdo, string $tag = 'manual'): array
 {
@@ -242,9 +281,14 @@ function devops_backup_database(PDO $pdo, string $tag = 'manual'): array
  *
  * @doc-function live_app.includes.devops_lib.devops_wipe_tables
  * @doc-purpose Entfernt alle Datensaetze der uebergebenen (whitelisted) Tabellen.
+ * @doc-param PDO $pdo Aktive Datenbankverbindung.
+ * @doc-param array<int,string> $tables Zu leerende Tabellen.
+ * @doc-param bool $withUsers Benutzerbezogene Tabellen (users, webauthn_credentials, access_tokens) mit leeren.
+ * @doc-return array{ok:bool,cleared:array<int,string>,error:string} Ergebnis mit geleerten Tabellen.
+ *
  * @param PDO $pdo Aktive Datenbankverbindung.
  * @param array<int,string> $tables Zu leerende Tabellen.
- * @param bool $withUsers Benutzerbezogene Tabellen (users, webauthn_credentials, access_tokens) mit leeren.
+ * @param bool $withUsers Benutzerbezogene Tabellen mit leeren.
  * @return array{ok:bool,cleared:array<int,string>,error:string}
  */
 function devops_wipe_tables(PDO $pdo, array $tables, bool $withUsers = false): array
@@ -281,17 +325,25 @@ function devops_wipe_tables(PDO $pdo, array $tables, bool $withUsers = false): a
  *
  * @doc-function live_app.includes.devops_lib.devops_reset_users
  * @doc-purpose Stellt den Zugang wieder her, wenn kein gueltiges Login mehr bekannt ist.
- * @param PDO $pdo Aktive Datenbankverbindung.
- * @param string $username Benutzername des neuen Admin-Kontos.
- * @param string $password Klartextpasswort (wird geprueft und gehasht).
- * @param string $role Rolle (Default admin).
- * @return array{ok:bool,id:int,error:string}
+ * @doc-param PDO $pdo Aktive Datenbankverbindung.
+ * @doc-param string|null $username Benutzername des neuen Admin-Kontos (null = Standard).
+ * @doc-param string|null $password Klartextpasswort (null = aus Umgebung/DEVOPS_DEFAULT_ADMIN_PASS).
+ * @doc-param string|null $role Rolle (null = admin).
+ * @doc-return array{ok:bool,id:int,error:string} Ergebnis mit neuer Benutzer-ID.
  * @doc-note Reused auth_password_validate()/auth_password_hash() der Anwendung; keine schwaecheren Konten.
+ * @doc-note SEC-02: Ohne uebergebenes bzw. konfiguriertes Passwort wird kein Konto angelegt (Fail-Closed).
+ *
+ * @param PDO $pdo Aktive Datenbankverbindung.
+ * @param string|null $username Benutzername.
+ * @param string|null $password Klartextpasswort.
+ * @param string|null $role Rolle.
+ * @return array{ok:bool,id:int,error:string}
  */
-function devops_reset_users(PDO $pdo, string $username = DEVOPS_DEFAULT_ADMIN_USER, string $password = DEVOPS_DEFAULT_ADMIN_PASS, string $role = DEVOPS_DEFAULT_ADMIN_ROLE): array
+function devops_reset_users(PDO $pdo, ?string $username = null, ?string $password = null, ?string $role = null): array
 {
-    $username = trim($username);
-    $role = trim($role);
+    $username = trim($username ?? DEVOPS_DEFAULT_ADMIN_USER);
+    $role = trim($role ?? DEVOPS_DEFAULT_ADMIN_ROLE);
+    $password = $password ?? devops_default_admin_pass();
     $allowedRoles = ['admin', 'cashier', 'orga', 'viewer'];
 
     if ($username === '' || mb_strlen($username) > 60) {
@@ -300,19 +352,25 @@ function devops_reset_users(PDO $pdo, string $username = DEVOPS_DEFAULT_ADMIN_US
     if (!in_array($role, $allowedRoles, true)) {
         return ['ok' => false, 'id' => 0, 'error' => 'Ungueltige Rolle.'];
     }
+    if ($password === '') {
+        return ['ok' => false, 'id' => 0, 'error' => 'Kein Admin-Passwort: bitte DEVOPS_DEFAULT_ADMIN_PASS in der .env setzen oder ein Passwort uebergeben.'];
+    }
     $check = auth_password_validate($password);
     if (!$check['valid']) {
         return ['ok' => false, 'id' => 0, 'error' => 'Passwort zu schwach: ' . implode(' ', $check['errors'])];
     }
 
     try {
-        $pdo->beginTransaction();
+        // @doc-note STAB-18/SEC-01: DDL (TRUNCATE) loest einen impliziten Commit aus und darf daher NICHT
+        //           innerhalb einer Transaktion laufen (Rollback waere wirkungslos). Erst leeren, dann den
+        //           INSERT als einzige DML in einer Transaktion ausfuehren.
         $pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
         foreach (['webauthn_credentials', 'access_tokens', 'users'] as $t) {
             $pdo->exec('TRUNCATE TABLE `' . $t . '`');
         }
         $pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
 
+        $pdo->beginTransaction();
         $stmt = $pdo->prepare('INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)');
         $stmt->execute([$username, auth_password_hash($password), $role]);
         $id = (int)$pdo->lastInsertId();
@@ -336,6 +394,9 @@ function devops_reset_users(PDO $pdo, string $username = DEVOPS_DEFAULT_ADMIN_US
  *
  * @doc-function live_app.includes.devops_lib.devops_stats
  * @doc-purpose Liefert ein kompaktes, PII-freies Lagebild der Datenbank.
+ * @doc-param PDO $pdo Aktive Datenbankverbindung.
+ * @doc-return array<string,int> Kennzahlen (fehlende Tabellen ergeben 0).
+ *
  * @param PDO $pdo Aktive Datenbankverbindung.
  * @return array<string,int> Kennzahlen (fehlende Tabellen ergeben 0).
  */
@@ -366,8 +427,11 @@ function devops_stats(PDO $pdo): array
  *
  * @doc-function live_app.includes.devops_lib.devops_consistency
  * @doc-purpose Deckt Dateninkonsistenzen auf, die auf Fehler im Zusammenspiel App/DB hinweisen.
+ * @doc-param PDO $pdo Aktive Datenbankverbindung.
+ * @doc-return array<string,int> Kennzahlen; Werte > 0 bei den beim Aufrufer als kritisch markierten Keys bedeuten Fehler.
+ *
  * @param PDO $pdo Aktive Datenbankverbindung.
- * @return array<string,int> Kennzahlen; Werte > 0 bei den beim Aufrufer als kritisch markierten Keys bedeuten Fehler.
+ * @return array<string,int> Kennzahlen; Werte > 0 zeigen Inkonsistenzen an.
  */
 function devops_consistency(PDO $pdo): array
 {
@@ -393,6 +457,10 @@ function devops_consistency(PDO $pdo): array
  *
  * @doc-function live_app.includes.devops_lib.devops_journal_read
  * @doc-purpose Laedt die juengsten Journalzeilen fuer Anzeige und Auswertung.
+ * @doc-param int $limit Maximale Anzahl Zeilen.
+ * @doc-param string $since Kurzdatum (Y-m-d) als untere Grenze oder Leerstring.
+ * @doc-return array<int,array<string,mixed>> Liste der Eintraege (neueste zuletzt).
+ *
  * @param int $limit Maximale Anzahl Zeilen.
  * @param string $since Kurzdatum (Y-m-d) als untere Grenze oder Leerstring.
  * @return array<int,array<string,mixed>> Liste der Eintraege (neueste zuletzt).
@@ -427,6 +495,8 @@ function devops_journal_read(int $limit = 100, string $since = ''): array
  *
  * @doc-function live_app.includes.devops_lib.devops_cli_available
  * @doc-purpose Erkennt, ob proc_open verfuegbar und nicht per disable_functions gesperrt ist.
+ * @doc-return bool True, wenn Hintergrundjobs moeglich sind.
+ *
  * @return bool True, wenn Hintergrundjobs moeglich sind.
  */
 function devops_cli_available(): bool
@@ -448,7 +518,11 @@ function devops_cli_available(): bool
  *
  * @doc-function live_app.includes.devops_lib.devops_run_cli_background
  * @doc-purpose Erlaubt lang laufende Vorgaenge (Seed, Simulation) aus dem Web ohne Request-Blockade.
- * @param array<int,string> $args Argumente fuer scripts/devops.php (ohne den PHP-Interpreter).
+ * @doc-param array<int,string> $args Argumente fuer scripts/devops.php (ohne den PHP-Interpreter).
+ * @doc-param string $tag Kennzeichner fuer die Logdatei.
+ * @doc-return array{ok:bool,pid:int,log:string,error:string} Ergebnis mit PID und Logdatei.
+ *
+ * @param array<int,string> $args Argumente fuer scripts/devops.php.
  * @param string $tag Kennzeichner fuer die Logdatei.
  * @return array{ok:bool,pid:int,log:string,error:string}
  */
@@ -471,6 +545,7 @@ function devops_run_cli_background(array $args, string $tag): array
         1 => ['file', $log, 'a'],
         2 => ['file', $log, 'a'],
     ];
+    $pipes = [];
     try {
         $process = @proc_open($cmd, $descriptors, $pipes, APP_ROOT, null);
         if (!is_resource($process)) {
@@ -491,6 +566,10 @@ function devops_run_cli_background(array $args, string $tag): array
  *
  * @doc-function live_app.includes.devops_lib.devops_report
  * @doc-purpose Fasst den Zustand sowie die protokollierten Vorgaenge zu einem auswertbaren Bericht zusammen.
+ * @doc-param PDO $pdo Aktive Datenbankverbindung.
+ * @doc-param string $since Kurzdatum (Y-m-d) fuer die Journal-Auswertung oder Leerstring.
+ * @doc-return array{generated_at:string,stats:array<string,int>,consistency:array<string,int>,critical:array<int,string>,journal:array<string,mixed>} Aggregierter Bericht.
+ *
  * @param PDO $pdo Aktive Datenbankverbindung.
  * @param string $since Kurzdatum (Y-m-d) fuer die Journal-Auswertung oder Leerstring.
  * @return array{generated_at:string,stats:array<string,int>,consistency:array<string,int>,critical:array<int,string>,journal:array<string,mixed>}

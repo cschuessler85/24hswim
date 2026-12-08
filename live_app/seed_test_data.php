@@ -2,7 +2,7 @@
 /**
  * @doc-file
  * @doc-id live_app.seed_test_data
- * @doc-kind dev-tool
+ * @doc-kind script
  * @doc-purpose Erzeugt umfangreiche, qualitativ hochwertige Testdaten fuer alle Funktionsbereiche des 24h-Schwimmen-Systems.
  * @doc-entry Ausschliesslich CLI-Aufruf: php seed_test_data.php [--participants=300] [--teams=20] [--paid-ratio=0.8] [--truncate]
  * @doc-input Bestehende Datenbankverbindung aus config/.env; Umfang und Verteilung ueber CLI-Optionen.
@@ -85,8 +85,8 @@ function seed_ok(string $msg): void
  *
  * @doc-function live_app.seed_test_data.seed_parse_opts
  * @doc-purpose Steuert Umfang und Verteilung der Testdaten (Teilnehmerzahl, Teams, Bezahlquote).
- * @param array<int,string> $argv Rohargumente der Kommandozeile.
- * @return array<string,string> Optionen ohne fuehrendes -- (Wert "1" bei Flags ohne =).
+ * @doc-param array<int,string> $argv Rohargumente der Kommandozeile.
+ * @doc-return array<string,string> Optionen ohne fuehrendes -- (Wert "1" bei Flags ohne =).
  *
  * @param array<int,string> $argv Rohargumente der Kommandozeile.
  * @return array<string,string> Optionen ohne fuehrendes --.

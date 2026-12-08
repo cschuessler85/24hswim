@@ -20,9 +20,9 @@ require_once __DIR__ . '/devops_lib.php';
  *
  * @doc-function live_app.includes.admin_devops_endpoints.admin_devops_json_response
  * @doc-purpose Einheitliche JSON-Antwort ueber den zentralen Helper app_json_response().
- * @param array<string,mixed> $payload Antwortdaten.
- * @param int $status HTTP-Statuscode, Standard 200.
- * @return never Die Funktion beendet den Request.
+ * @doc-param array<string,mixed> $payload Antwortdaten.
+ * @doc-param int $status HTTP-Statuscode, Standard 200.
+ * @doc-return never Die Funktion beendet den Request.
  *
  * @param array<string,mixed> $payload Antwortdaten.
  * @param int $status HTTP-Statuscode, Standard 200.
@@ -38,7 +38,7 @@ function admin_devops_json_response(array $payload, int $status = 200): never
  *
  * @doc-function live_app.includes.admin_devops_endpoints.admin_devops_current_ajax_action
  * @doc-purpose Bestimmt die Aktion so, dass bei POST-Requests der Body Vorrang vor der URL hat.
- * @return string Getrimmter Aktionsname oder Leerstring.
+ * @doc-return string Getrimmter Aktionsname oder Leerstring.
  *
  * @return string Getrimmter Aktionsname oder Leerstring.
  */
@@ -58,8 +58,8 @@ function admin_devops_current_ajax_action(): string
  *
  * @doc-function live_app.includes.admin_devops_endpoints.admin_devops_job_log_path
  * @doc-purpose Stellt sicher, dass nur Logdateien innerhalb des privaten Log-Verzeichnisses gelesen werden.
- * @param string $name Uebergebener Logname (wird auf den Basisnamen reduziert).
- * @return string|null Absoluter Pfad innerhalb von storage/logs oder null.
+ * @doc-param string $name Uebergebener Logname (wird auf den Basisnamen reduziert).
+ * @doc-return string|null Absoluter Pfad innerhalb von storage/logs oder null.
  * @doc-note SEC: Nur Dateien mit dem Praefix devops_job_ und der Endung .log werden akzeptiert (Path-Traversal-Schutz).
  *
  * @param string $name Uebergebener Logname.
@@ -83,9 +83,9 @@ function admin_devops_job_log_path(string $name): ?string
  *
  * @doc-function live_app.includes.admin_devops_endpoints.admin_handle_devops_ajax
  * @doc-purpose Bedient den Web-Kill-Switch zentral mit Rollen-, Dev-Modus-, Methoden- und CSRF-Pruefung.
- * @param PDO $pdo Aktive Datenbankverbindung.
- * @param array<string,mixed> $currentUser Angemeldeter Benutzer mit Rolle.
- * @return bool True, wenn die Aktion behandelt wurde (Antwort gesendet), sonst false.
+ * @doc-param PDO $pdo Aktive Datenbankverbindung.
+ * @doc-param array<string,mixed> $currentUser Angemeldeter Benutzer mit Rolle.
+ * @doc-return bool True, wenn die Aktion behandelt wurde (Antwort gesendet), sonst false.
  * @doc-note Fail-Closed: Alle zustandsaendernden Aktionen verlangen admin-Rolle, POST, CSRF-Token und
  *           APP_ENV=development/dev/local. In Produktion bleiben sie gesperrt.
  *
@@ -165,13 +165,21 @@ function admin_handle_devops_ajax(PDO $pdo, array $currentUser): bool
     }
 
     if ($ajaxAction === 'devops_backup') {
+        // @doc-note PERF-18: Backup bevorzugt als Hintergrundjob (kein Request-Timeout bei großen Tabellen).
+        $job = devops_run_cli_background(['backup', '--tag=manual'], 'backup');
+        if ($job['ok']) {
+            devops_journal('backup', ['ok' => true, 'phase' => 'start', 'via' => 'web', 'log' => basename($job['log']), 'pid' => $job['pid']]);
+            admin_devops_json_response(['success' => true, 'job' => 'backup', 'pid' => $job['pid'], 'log' => basename($job['log'])]);
+            return true;
+        }
+        // @doc-note Fallback (proc_open gesperrt): synchron sichern.
         $backup = devops_backup_database($pdo, 'manual');
-        devops_journal('backup', ['ok' => $backup['ok'], 'via' => 'web', 'file' => basename($backup['file']), 'bytes' => $backup['bytes'], 'error' => $backup['error']]);
+        devops_journal('backup', ['ok' => $backup['ok'], 'via' => 'web-sync', 'file' => basename($backup['file']), 'bytes' => $backup['bytes'], 'error' => $backup['error']]);
         if (!$backup['ok']) {
             admin_devops_json_response(['success' => false, 'error' => 'Backup fehlgeschlagen: ' . $backup['error']], 500);
             return true;
         }
-        admin_devops_json_response(['success' => true, 'file' => basename($backup['file']), 'bytes' => $backup['bytes']]);
+        admin_devops_json_response(['success' => true, 'file' => basename($backup['file']), 'bytes' => $backup['bytes'], 'sync' => true]);
         return true;
     }
 
@@ -179,7 +187,21 @@ function admin_handle_devops_ajax(PDO $pdo, array $currentUser): bool
         $withUsers = ((string)($_POST['with_users'] ?? '0')) === '1';
         $thenReset = ((string)($_POST['then_reset_users'] ?? '0')) === '1';
 
-        // @doc-note Fail-Closed: erst sichern, dann leeren; bei Backup-Fehler wird abgebrochen.
+        // @doc-note PERF-18: Kill-Switch (Backup + Leeren + optional Reset) als Hintergrundjob starten.
+        //           Die Fail-Closed-Reihenfolge (Backup vor Wipe) ist im CLI-Modus implementiert.
+        $job = devops_run_cli_background([
+            'wipe',
+            '--backup=1',
+            '--with-users=' . ($withUsers ? '1' : '0'),
+            '--then-reset-users=' . ($thenReset ? '1' : '0'),
+        ], 'wipe');
+        if ($job['ok']) {
+            devops_journal('wipe', ['ok' => true, 'phase' => 'start', 'via' => 'web', 'with_users' => $withUsers, 'then_reset_users' => $thenReset, 'log' => basename($job['log']), 'pid' => $job['pid']]);
+            admin_devops_json_response(['success' => true, 'job' => 'wipe', 'pid' => $job['pid'], 'log' => basename($job['log'])]);
+            return true;
+        }
+
+        // @doc-note Fallback (proc_open gesperrt): synchron, Fail-Closed: erst sichern, dann leeren.
         $backup = devops_backup_database($pdo, 'killswitch');
         devops_journal('wipe', ['ok' => $backup['ok'], 'phase' => 'backup', 'via' => 'web', 'file' => basename($backup['file']), 'bytes' => $backup['bytes'], 'error' => $backup['error']]);
         if (!$backup['ok']) {
@@ -224,8 +246,13 @@ function admin_handle_devops_ajax(PDO $pdo, array $currentUser): bool
         $user = trim((string)($_POST['username'] ?? DEVOPS_DEFAULT_ADMIN_USER));
         $pass = (string)($_POST['password'] ?? '');
         $role = trim((string)($_POST['role'] ?? DEVOPS_DEFAULT_ADMIN_ROLE));
+        // @doc-note SEC-02: Kein Klartext-Default im Code; leeres Feld faellt auf DEVOPS_DEFAULT_ADMIN_PASS (.env) zurueck.
         if ($pass === '') {
-            $pass = DEVOPS_DEFAULT_ADMIN_PASS;
+            $pass = devops_default_admin_pass();
+        }
+        if ($pass === '') {
+            admin_devops_json_response(['success' => false, 'error' => 'Bitte ein Passwort mit mindestens 12 Zeichen angeben (oder DEVOPS_DEFAULT_ADMIN_PASS in der .env setzen).'], 400);
+            return true;
         }
         $result = devops_reset_users($pdo, $user, $pass, $role);
         devops_journal('reset-users', ['ok' => $result['ok'], 'via' => 'web', 'user' => $user, 'role' => $role, 'error' => $result['error']]);
