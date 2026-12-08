@@ -43,15 +43,15 @@ live_app/                     ← privat (nicht über HTTP erreichbar)
 
 **Ablauf eines Aufrufs:** Der öffentliche Wrapper (z. B. `live_web/admin.php`) bindet `live_web/_bootstrap.php` ein. `app_private_root()` lokalisiert das private Wurzelverzeichnis (zuerst über die Umgebungsvariable `APP_PRIVATE_ROOT`, danach über bekannte Kandidatenpfade), `app_require_private()` lädt die zugehörige private Datei aus `live_app/`. Fehlt die Datei oder die Wurzel, antwortet der Loader mit HTTP 500 und Klartextmeldung (kein Stacktrace).
 
-Bekannte Wrapper-Routen (Auswahl): `index.php`, `admin.php`, `numbers.php`, `export.php`, `timeframes.php`, `bridge.php`, `impressum.php`, `eventlifkiosk.php` sowie `dashboard/{dashboard,eventlifkiosk,json_live}.php`. Jeder Wrapper ist ein reiner `entrypoint-proxy` ohne eigene Geschäftslogik.
+Bekannte Wrapper-Routen (Auswahl): `index.php`, `admin.php`, `numbers.php`, `export.php`, `timeframes.php`, `bridge.php`, `devops.php`, `impressum.php`, `eventlifkiosk.php` sowie `dashboard/{dashboard,eventlifkiosk,json_live}.php`. Jeder Wrapper ist ein reiner `entrypoint-proxy` ohne eigene Geschäftslogik.
 
 **VPS-Pfade (Split-Webroot):** Auf dem VPS liegt der öffentliche Webroot unter `/var/www/checkdeck/live_web` (DocumentRoot), der private Code unter `/var/www/checkdeck/live_app`. nginx reicht das private Wurzelverzeichnis über `fastcgi_param APP_PRIVATE_ROOT /var/www/checkdeck/live_app` an PHP weiter. Der LaneCounter läuft parallel unter `/var/www/lanecounter` mit dem Webroot `/var/www/lanecounter/php` (siehe 5.1).
 
 ### 1.2 Asset-Struktur
 
 - **Single Source of Truth:** Alle Styles, Skripte und Bilder liegen ausschließlich in `live_web/assets/` und `live_web/static/`. Es gibt keine Kopien unter `live_app/`.
-- **CSS (`live_web/assets/`):** `style.css`, `admin.css`, `numbers.css`, `timeframes.css`, `export.css`, `dashboard.css`, `event_live.css`, `json_live.css`, `bridge.css`, `bug-report.css`.
-- **JS (`live_web/assets/`):** `app.js` (globale Helfer, u. a. `window.appFetchJson`), `admin.js`, `numbers.js`, `timeframes.js`, `export.js`, `dashboard.js`, `event_live.js`, `json_live.js`, `registration_qr.js`, `admin-sidebar-init.js`, `theme-init.js`, `theme-toggle.js`.
+- **CSS (`live_web/assets/`):** `style.css`, `admin.css`, `numbers.css`, `timeframes.css`, `export.css`, `dashboard.css`, `event_live.css`, `json_live.css`, `bridge.css`, `bug-report.css`, `devops.css`.
+- **JS (`live_web/assets/`):** `app.js` (globale Helfer, u. a. `window.appFetchJson`), `admin.js`, `numbers.js`, `timeframes.js`, `export.js`, `dashboard.js`, `event_live.js`, `json_live.js`, `devops.js`, `registration_qr.js`, `admin-sidebar-init.js`, `theme-init.js`, `theme-toggle.js`.
 - **Lokale Bibliotheken (`live_web/static/`):** `qrcode.min.js` (QR-Erzeugung), `html5-qrcode.min.js` (QR-Scan per Kamera). Keine CDN-, Font- oder Tracker-Abhängigkeit (Zero-CDN), CSP `default-src 'self'`.
 - **Cache-Busting:** `app_asset_version()` erzeugt pro Asset eine Versionskennung aus dem Änderungszeitpunkt; `app_asset_real_path()` findet die real vorhandene Datei.
 
@@ -114,13 +114,56 @@ Kasse (admin.php) ── mark_paid ─▶ teilnehmer (bezahlt, startnummer)
 - Fehler werden in Produktion nie im Klartext ausgeliefert; Details gehen in `storage/logs/app-error.log`.
 - **HTTP-Härtung:** Auf dem VPS übernimmt nginx die Header (HTTPS-Redirect, CSP Zero-CDN, `X-Frame-Options: SAMEORIGIN`, `nosniff`, HSTS, `Permissions-Policy`), ergänzt um Zugriffssperren für Dotfiles und `.sql/.env/.ini/.log/.py/.sh/.md/.json` u. a. (`deploy/vps/nginx-checkdeck.conf`). Auf Apache/Webspace spiegelt die Datei `live_web/.htaccess` dieselben Regeln.
 
+### 1.5 Dev-Ops-Konsole / Kill-Switch (nur Entwicklungsbetrieb)
+
+Die Dev-Ops-Konsole ist ein **reines Werkzeug für Test-/Entwicklungsumgebungen**. Sie sichert und leert die Datenbank („Kill-Switch"), setzt Benutzer zurück, erzeugt Übungsdaten und führt eine 24h-Event-Simulation aus. Alle destruktiven Funktionen sind **Fail-Closed** und werden nur bei aktivem Entwicklungsmodus sowie für die Rolle `admin` ausgeführt.
+
+**Bestandteile (Split-Webroot-konform):**
+
+| Baustein | Pfad | Rolle |
+|---|---|---|
+| Öffentlicher Wrapper | `live_web/devops.php` | `entrypoint-proxy`, delegiert per `app_require_private('devops.php')` |
+| Seitencontroller | `live_app/devops.php` | Web-UI (Gate: Login + `role === 'admin'`, spiegelt `devops_is_enabled()`), bedient AJAX zuerst |
+| Endpunkte | `live_app/includes/admin_devops_endpoints.php` | Modulares `admin_*_endpoints.php`-Muster, `admin_handle_devops_ajax()` gibt `bool` zurück |
+| Bibliothek | `live_app/includes/devops_lib.php` | Backup/Wipe/Reset/Stats/Konsistenz/Journal/Report, `devops_is_enabled()` |
+| CLI-Orchestrator | `live_app/scripts/devops.php` | Subkommandos `reset-users`, `wipe`, `seed`, `simulate`, `backup`, `report`, `help` |
+| Frontend | `live_web/assets/devops.js`, `live_web/assets/devops.css` | Vanilla JS (Zero-CDN) über `window.appFetchJson`, Job-Beobachtung |
+
+**Zugriffs- und Sicherheitsmodell:**
+
+- **Gate 1 – Modus:** `devops_is_enabled()` prüft `app_security_is_dev()` bzw. `APP_ENV ∈ {development, dev, local}`. Ist der Modus nicht aktiv, zeigt die Seite einen Sperrhinweis („Gesperrt … Fail-Closed") und alle schreibenden Aktionen bleiben gesperrt.
+- **Gate 2 – Rolle:** `role === 'admin'`. Lesende Aktionen (`devops_status`, `devops_report`, `devops_job_tail`) sind per GET erlaubt; alle ändernden Aktionen verlangen `POST` (`app_require_post()`), einen gültigen `csrf_token` (`csrf_token_verify()`) und den Entwicklungsmodus.
+- **Menüzugang:** Der „Dev-Ops"-Knopf erscheint in `live_app/admin.php` nur, wenn `$is_logged_in && $role === 'admin' && devops_is_enabled()`; er öffnet `devops.php` in einem neuen Tab/Frame.
+- **Kein Klartext-Secret im Code (SEC-02):** Das Standard-Adminpasswort für den Benutzer-Reset kommt aus der `.env` (`DEVOPS_DEFAULT_ADMIN_PASS`), sonst interaktiv über STDIN (CLI) bzw. Formularfeld (Web). Ohne Passwort kein Konto (Fail-Closed).
+- **Formulare nie per GET (STAB-20):** Alle vier Dev-Ops-Formulare nutzen `method="post"` und blockieren den nativen Submit per JS (`preventDefault`), damit u. a. das Passwort nie in URL/History landet.
+
+**Datenfluss (Backup/Wipe/Seed/Simulation):**
+
+```
+devops.php ──▶ admin_handle_devops_ajax() ──▶ devops_lib.php
+   │                                              │
+   │  status/report (GET)                        ├─ devops_backup_database()  → storage/backups/<db>_<ts>_<tag>.sql
+   │  backup/wipe/seed/simulate (POST)           ├─ devops_wipe_tables()      → TRUNCATE (FOREIGN_KEY_CHECKS=0)
+   │                                              ├─ devops_reset_users()      → users (ARGON2ID/BCRYPT)
+   │                                              └─ devops_run_cli_background() → proc_open(Array-Form) → scripts/devops.php
+   ▼
+Journal storage/logs/devops_<YYYY-MM-DD>.jsonl  +  Joblog storage/logs/devops_job_<tag>_<ts>.log
+```
+
+**Hintergrundjobs (`PERF-18`):** Backup und Kill-Switch laufen bevorzugt als entkoppelter Prozess (`devops_run_cli_background()`, `proc_open` in Array-Form, Ausgabe in `devops_job_*.log`). Die Antwort enthält `job`, `pid` und `log`; `devops.js` beobachtet den Job über `devops_job_tail` (Polling, max. 300 Zeilen). Ist `proc_open`/`exec` per `disable_functions` gesperrt (`devops_cli_available() === false`), fällt das Backup auf einen synchronen Lauf zurück bzw. die Seite verweist auf das CLI. Das Backup selbst nutzt **kein** `mysqldump`, sondern schreibt streaming-basiert in reinem PHP (`SHOW CREATE TABLE` + `INSERT`-Zeilen), damit sich das Werkzeug auch auf Webhosting ohne Shell-Rechte einsetzen lässt.
+
+**Simulation (Zeitmodell):** `interval_ms = 60000 / (clicks-per-min × speed)`; `speed = 1` läuft in Echtzeit, höhere Werte zeitgerafft (z. B. ×360 ≈ 24 h in 4 Minuten). Es wird eine Profildatei `storage/logs/sim_profile_<ts>.json` erzeugt und das Harness `tests/lane_counter/03_event_day_simulation.php` über `TH_LC_SIM_PROFILES_FILE` gestartet.
+
 ---
+
 
 ## 2. Datenbank-Schema
 
 **Quellen:** `live_app/setup.sql` (Basisschema, einmalig) und `live_app/scripts/migrate.php` (idempotente Migration inkl. Trigger) für die Check-Deck-Tabellen; `deploy/vps/lanecounter_schema.sql` für die LaneCounter-Tabellen (identische Abschrift aus `init_db()`).
 `setup.sql` ist die fachliche „Single Source of Truth" der Struktur; `migrate.php` stellt dieselbe Struktur für Bestandsinstallationen her und ist zusätzlich für Audit-Trigger und Nachrüstungen zuständig. Beide Dateien sind inhaltlich synchron zu halten.
 Zeichenkodierung durchgängig `utf8mb4` / `utf8mb4_unicode_ci`, Engine InnoDB (Transaktionen, FKs).
+
+> **Dev-Ops ohne Schemaänderung:** Die Dev-Ops-Konsole legt **keine eigenen Tabellen** an. Sie arbeitet ausschließlich auf den bestehenden Check-Deck- und LaneCounter-Tabellen (siehe 1.3) und hält ihre Ergebnisse in Dateien (`storage/backups/`, `storage/logs/devops_*.jsonl`). Die von ihr zugrunde gelegten, per Whitelist geschützten Tabellennamen sind in `devops_tables()` fest hinterlegt: `core = bahn_ereignisse, lc_bindung, startnummern, teilnehmer, lane_timeframes, teams`; `users = access_tokens, webauthn_credentials, audit_log, users`; `lc = actions, schwimmer, clients, benutzer`.
 
 ### 2.1 `teams`
 
@@ -327,6 +370,7 @@ Alle delegieren per `app_require_private()` an die korrespondierende Datei in `l
 | `live_web/export.php` | `live_app/export.php` | `exports.participants` |
 | `live_web/timeframes.php` | `live_app/timeframes.php` | `timeframes.manage` |
 | `live_web/bridge.php` | `live_app/bridge.php` | `participants.edit` |
+| `live_web/devops.php` | `live_app/devops.php` | `admin` + Entwicklungsmodus |
 | `live_web/impressum.php` | `live_app/impressum.php` | öffentlich |
 | `live_web/eventlifkiosk.php` | `live_app/dashboard/eventlifkiosk.php` | `participants.read` |
 | `live_web/dashboard/dashboard.php` | `live_app/dashboard/dashboard.php` | `participants.read` |
@@ -468,6 +512,23 @@ Grundberechtigung `exports.participants`.
 | `dashboard/json_live.php` | GET | `participants.read` | `format=json`, `full=1` | HTML bzw. JSON; `*_full`-Toplisten nur mit `full=1` (Datensparsamkeit) |
 | `impressum.php` | GET | öffentlich | – | HTML-Impressum |
 
+### 3.14 Dev-Ops-Konsole (nur Entwicklungsmodus) — `live_app/devops.php` + `includes/admin_devops_endpoints.php`
+
+Gemeinsame Voraussetzungen: `role === 'admin'`. Lesende Aktionen sind per GET erlaubt; alle ändernden Aktionen verlangen `POST` + CSRF-Token **und** `devops_is_enabled()` (Fail-Closed). Dispatch über `admin_handle_devops_ajax()`; jeder Handler antwortet über `app_json_response()` und gibt `bool` zurück.
+
+| AJAX-Aktion | Methode | Berechtigung | Parameter | Antwort |
+|---|---|---|---|---|
+| `devops_status` | GET | `admin` | – | `{success, enabled, cli, stats{…}, consistency{…}, critical[], server_time}` |
+| `devops_report` | GET | `admin` | `since` (Y-m-d, optional) | `{success, report{generated_at, stats, consistency, critical[], journal{since,total,by_mode,errors,latest[]}}}` |
+| `devops_job_tail` | GET | `admin` | `log` (Basisname `devops_job_*.log`) | `{success, log, lines[]}` (max. 300 Zeilen) |
+| `devops_backup` | POST | `admin` + Dev-Modus + CSRF | – | `{success, job, pid, log}` (Job) bzw. `{success, file, bytes, sync:true}` (Fallback) |
+| `devops_wipe` | POST | `admin` + Dev-Modus + CSRF | `with_users` (0/1), `then_reset_users` (0/1) | `{success, job, pid, log}` (Job) bzw. `{success, backup_file, backup_bytes, cleared[], reset_user?, reset_ok?}` (Fallback) |
+| `devops_reset_users` | POST | `admin` + Dev-Modus + CSRF | `username`, `password` (leer = `.env`), `role` | `{success, user, role}` |
+| `devops_seed` | POST | `admin` + Dev-Modus + CSRF | `participants`, `teams`, `paid_ratio`, `truncate` | `{success, job, pid, log}` |
+| `devops_simulate` | POST | `admin` + Dev-Modus + CSRF | `lanes`, `clicks_per_min`, `duration_h`, `speed`, `participants` | `{success, job, pid, log}` |
+
+**Fehlercodes/Hinweise:** `403` bei fehlender admin-Rolle, fehlendem CSRF-Token oder inaktivem Entwicklungsmodus; `400` bei fehlendem/schwachem Passwort beim Reset; `404` bei unbekannter Job-Logdatei; `500` bei fehlgeschlagenem Backup/Synchron-Lauf (inkl. `cli_hint` mit dem passenden CLI-Aufruf). Beim Kill-Switch gilt strikt **Backup vor Wipe** (Fail-Closed): Scheitert das Backup, wird nicht geleert. Job-Logpfade werden über `admin_devops_job_log_path()` auf `storage/logs/` beschränkt und auf das Namensschema `devops_job_[A-Za-z0-9_-]+\.log` geprüft (Path-Traversal-Schutz).
+
 ---
 
 ## 4. Modul- & Funktions-Referenz
@@ -564,6 +625,38 @@ Grundberechtigung `exports.participants`.
 | `lc_bridge_maybe_run` | `(?PDO $writebackPdo = null): void` | Gedrosselter Lauf (Intervall, `flock`) |
 | `lc_bridge_run_now` | `(?PDO $writebackPdo = null): void` | Erzwungener Lauf (ignoriert Drosselung) |
 
+**`devops_lib.php`** — *library* · Zentrale Dev-Ops-Bibliothek (Kill-Switch, Backup, Reset, Seed/Simulation-Orchestrierung, Journal, Report). Bewusst dependency-frei (kein `mysqldump`/Shell-Zwang).
+
+| Funktion | Signatur | Zweck |
+|---|---|---|
+| `devops_default_admin_pass` | `(): string` | Standard-Adminpasswort aus `DEVOPS_DEFAULT_ADMIN_PASS` (leer = kein Default, SEC-02) |
+| `devops_is_enabled` | `(): bool` | Fail-Closed-Guard: nur im Entwicklungsmodus (`APP_ENV=development/dev/local`) |
+| `devops_env` | `(string $key, string $default = ''): string` | Umgebungswert aus `getenv`/`$_ENV` |
+| `devops_logs_dir` / `devops_backups_dir` | `(): string` | Privates `storage/logs` (0700) bzw. `storage/backups` (0750) sicherstellen |
+| `devops_journal_path` | `(?string $date = null): string` | Tagespfad `storage/logs/devops_<Y-m-d>.jsonl` |
+| `devops_journal` | `(string $mode, array $event): void` | PII-freien Vorgang als JSON-Zeile protokollieren (LOCK_EX) |
+| `devops_tables` | `(PDO $pdo): array` | Vorhandene Tabellen (Whitelist) → `{core, lc, users}` |
+| `devops_backup_database` | `(PDO $pdo, string $tag = 'manual'): array` | Streaming-SQL-Backup (`{ok,file,bytes,error}`), DB-Name hart validiert (SEC-14) |
+| `devops_wipe_tables` | `(PDO $pdo, array $tables, bool $withUsers = false): array` | FK-sicheres `TRUNCATE` (`{ok,cleared,error}`) |
+| `devops_reset_users` | `(PDO $pdo, ?string $username = null, ?string $password = null, ?string $role = null): array` | `users` zurücksetzen, Standard-Admin anlegen (ohne Passwort Fail-Closed) |
+| `devops_stats` | `(PDO $pdo): array` | Kernkennzahlen (`users`, `teams`, `teilnehmer`, …) |
+| `devops_consistency` | `(PDO $pdo): array` | Konsistenzprüfungen (siehe unten) |
+| `devops_journal_read` | `(int $limit = 100, string $since = ''): array` | Jüngste Journal-Einträge (Limit 1–2000) |
+| `devops_cli_available` | `(): bool` | Erkennt, ob `proc_open`/`exec` erlaubt sind (Hintergrundjobs) |
+| `devops_run_cli_background` | `(array $args, string $tag): array` | CLI als Hintergrundjob (`proc_open`, Array-Form) → `{ok,pid,log,error}` |
+| `devops_report` | `(PDO $pdo, string $since = ''): array` | Aggregierter Bericht (Stats + Konsistenz + kritische Keys + Journal) |
+
+**Konsistenzschlüssel (`devops_consistency`):** `startnummern.vergeben_ohne_teilnehmer`, `teilnehmer.mit_nummer_ohne_eintrag`, `teilnehmer.teamname_mismatch`, `teilnehmer.dubletten_code`, `users.ohne_admin`. Als **kritisch** gelten (Wert > 0) `startnummern.vergeben_ohne_teilnehmer`, `teilnehmer.mit_nummer_ohne_eintrag`, `teilnehmer.dubletten_code`, `users.ohne_admin`.
+
+**`admin_devops_endpoints.php`** — *helper-module* · JSON-Endpunkte der Dev-Ops-Konsole (modulares Muster).
+
+| Funktion | Signatur | Zweck |
+|---|---|---|
+| `admin_devops_json_response` | `(array $payload, int $status = 200): never` | JSON-Antwort über `app_json_response()` |
+| `admin_devops_current_ajax_action` | `(): string` | Aktion bestimmen (POST hat Vorrang vor URL) |
+| `admin_devops_job_log_path` | `(string $name): ?string` | Job-Logpfad validieren (nur `devops_job_*.log` in `storage/logs`) |
+| `admin_handle_devops_ajax` | `(PDO $pdo, array $currentUser): bool` | Zentrale Behandlung inkl. Rollen-, Modus-, Methoden- und CSRF-Prüfung |
+
 **`webauthn.php`** — *shared-library* · Passkey-Login (CBOR/COSE-Dekodierung, Signaturprüfung).
 
 | Funktion | Signatur | Zweck |
@@ -618,6 +711,21 @@ Grundberechtigung `exports.participants`.
 **`json_live.js`** — *frontend-controller* · Animierte Live-Übersicht.
 `fetchLatest()`, `render(data)`, `animateValue(element, nextValue, formatter)`.
 
+**`devops.js`** — *frontend-controller* · Dev-Ops-Konsole (Kill-Switch). Alle Aufrufe über `window.appFetchJson`; CSRF aus `#devops_csrf`.
+
+| Funktion | Signatur | Zweck |
+|---|---|---|
+| `devopsRequest` | `(action, params?, isGet?)` | JSON-Anfrage an `devops.php` (GET/POST) |
+| `devopsAlert` | `(type, message)` | Hinweisbox (DOM-API, kein `innerHTML` mit Serverdaten) |
+| `devopsBusy` | `(el, busy)` | Doppel-Submit-Schutz |
+| `devopsRenderStatus` / `refreshStatus` | `(data)` / `()` | Status/Kennzahlen aktualisieren |
+| `runBackup` / `runWipe` / `runReset` | `()` | Backup, Kill-Switch (mit Bestätigung), Benutzer-Reset |
+| `runSeed` / `runSimulate` | `()` | Seed- bzw. Simulations-Job starten |
+| `watchJob` | `(log)` | Job-Log über `devops_job_tail` beobachten (Polling, Stop nach 2 unveränderten Läufen) |
+| `loadReport` / `initDevops` | `()` | Bericht laden bzw. Handler verdrahten (`preventDefault`, STAB-20) |
+
+UI-Flow `devops-killswitch` ist als `@doc-ui-flow`/`@doc-ui-step`/`@doc-ui-target`/`@doc-ui-result` in `devops.js` dokumentiert (Targets `#devops_backup`, `#devops_wipe`, `#devops_reset`, `#devops_joblog`).
+
 **`registration_qr.js`** — *frontend-controller* · QR-Code der Erfolgsseite aus `data-code`.
 **`admin-sidebar-init.js`** — *frontend-controller* · Sidebar-Einklappzustand (`admin_sidebar_collapsed_v1`) vor dem Render.
 **`theme-init.js`** — *frontend-controller* · Farbschema vor dem Render setzen (`readStorage`, `prefersDark`).
@@ -667,6 +775,7 @@ Zielumgebung ist ein **Strato-Linux-VPS (Debian 12, 1 vCPU, 1 GB RAM, kein Docke
 | `ADMIN_SETUP_PASSWORD` | Initiales Setup-Passwort | `CHANGE_ME` |
 | `AUDIT_INCLUDE_REQUEST_HASHES` | Request-Hashes ins Audit-Log | `0` |
 | `PRIVACY_BAHN_RETENTION_DATUM` | Aufbewahrungsdatum Bahn-Ereignisse (`YYYY-MM-DD`, leer = keine Löschung) | `2026-12-31` |
+| `DEVOPS_DEFAULT_ADMIN_PASS` | Standard-Adminpasswort für den Dev-Ops-Reset (nur Entwicklung; leer = Reset verlangt Passwort, Fail-Closed) | `CHANGE_ME_MIN_12_ZEICHEN` |
 | `BUG_REPORT_EMAIL` / `BUG_REPORT_ENABLED` | Empfänger / Sichtbarkeit „Bug melden" | `bugreport@example.org` / `1` |
 | `APP_PRIVATE_ROOT` (Umgebungsvariable, VPS über `fastcgi_param`) | Pfad zum privaten Wurzelverzeichnis | `/var/www/checkdeck/live_app` |
 
@@ -682,14 +791,31 @@ Konstanten aus `config/event.php`: `EVENT_NAME`, `ORG_NAME`, `POOL_LENGTH_M` (De
 | `scripts/diagnose.php` → `diagnose.php` | `php live_app/scripts/diagnose.php` | Betriebs-/Config-/Brücken-Check (`[OK]/[WARN]/[FAIL]`) | 0/1 |
 | `scripts/privacy_cleanup.php` | `php live_app/scripts/privacy_cleanup.php [report\|cleanup]` | DSGVO-Bereinigung (Legacy-Metadaten, Bahn-Retention; `cleanup` mit DDL-Rechten als `cd_migrator`) | 0/1 |
 | `scripts/lc_bridge.php` | `php live_app/scripts/lc_bridge.php` | Brücke einmalig ausführen (idempotent); im Cron jede Minute mit `flock` | 0/1 |
-| `seed_test_data.php` | `php live_app/seed_test_data.php [--truncate]` | Testdaten (nur `APP_ENV=development`) | 0/1 |
+| `scripts/devops.php` | `php live_app/scripts/devops.php <modus> [--param=wert …]` | Dev-Ops-Orchestrator (siehe 5.4.1) | 0/1/2 |
+| `seed_test_data.php` | `php live_app/seed_test_data.php [--participants=300] [--teams=20] [--paid-ratio=0.8] [--truncate]` | Testdaten (nur `APP_ENV=development`) | 0/1 |
 
-Hinweise: CLI-Skripte sind gegen HTTP-Aufruf abgesichert (`backup.php`/`diagnose.php`/`seed_test_data.php` → 404, `scripts/lc_bridge.php` → 403). Sensible Eingaben kommen über STDIN, nie über Argumente. `migrate.php` setzt bei Aufruf aus der Web-Anwendung ein Auto-Run; die CLI deaktiviert dies (`APP_MIGRATION_AUTORUN_DISABLED`). Der Cron übergibt die abweichenden DB-Benutzer (`cd_backup`, `cd_migrator`) inline — der `.env`-Loader überschreibt bereits gesetzte Umgebungsvariablen bewusst nicht.
+Hinweise: CLI-Skripte sind gegen HTTP-Aufruf abgesichert (`backup.php`/`diagnose.php`/`seed_test_data.php` → 404, `scripts/lc_bridge.php` → 403, `scripts/devops.php` → 404). Sensible Eingaben kommen über STDIN, nie über Argumente. `migrate.php` setzt bei Aufruf aus der Web-Anwendung ein Auto-Run; die CLI deaktiviert dies (`APP_MIGRATION_AUTORUN_DISABLED`). Der Cron übergibt die abweichenden DB-Benutzer (`cd_backup`, `cd_migrator`) inline — der `.env`-Loader überschreibt bereits gesetzte Umgebungsvariablen bewusst nicht.
+
+#### 5.4.1 Dev-Ops-Orchestrator (`scripts/devops.php`)
+
+Aufruf: `php live_app/scripts/devops.php <modus> [--param=wert …]`. Exit-Codes: `0` Erfolg, `1` Fehler, `2` Guard/Setup (unbekannter Modus bzw. inaktivem Entwicklungsmodus). `help` (bzw. kein Modus) funktioniert auch ohne Datenbank. Alle Modi außer `report` verlangen `APP_ENV=development/dev/local` (Fail-Closed, sonst Exit 2).
+
+| Modus | Parameter | Zweck |
+|---|---|---|
+| `reset-users` | `--user` (Default `admin`), `--role` (Default `admin`); Passwort aus `DEVOPS_DEFAULT_ADMIN_PASS` (`.env`), sonst interaktiv per STDIN – bewusst **kein** CLI-Argument (SEC-02, Shell-History-Schutz) | Alle `users` zurücksetzen und einen Standard-Admin anlegen |
+| `wipe` | `--backup` (Default 1; `0` = ohne Backup), `--with-users` (0/1), `--then-reset-users` (0/1) | Kill-Switch: optional Backup, dann FK-sicheres Leeren; Fail-Closed (kein Wipe ohne erfolgreiches Backup) |
+| `seed` | `--participants` (Default 300), `--teams` (Default 20), `--paid-ratio` (Default 0.8), `--truncate` (Default 1) | Übungsdaten über `seed_test_data.php` erzeugen |
+| `simulate` | `--lanes`, `--clicks-per-min`, `--duration-h`, `--speed`, `--participants` (0 = kein Seed davor), `--swimmers-per-counter` (Default 4) | 24h-Event in Echtzeit/Zeitraffer über `tests/lane_counter/03_event_day_simulation.php` simulieren |
+| `backup` | `--tag` (Default `manual`) | SQL-Backup ohne Datenänderung |
+| `report` | `--since=YYYY-MM-DD` | Auswertungsbericht (Stats/Konsistenz/Journal) auf STDOUT; Exit 1 bei kritischen Inkonsistenzen |
+
+**Zeitmodell Simulation:** `interval_ms = max(50, 60000 / (clicks-per-min × speed))`, `clicks_per_counter = duration_h × 60 × clicks-per-min`. `speed = 1` = Echtzeit, `speed > 1` = zeitgerafft. Es wird eine Profildatei `storage/logs/sim_profile_<ts>.json` geschrieben und als Umgebungsvariable `TH_LC_SIM_PROFILES_FILE` an das Harness übergeben (STAB-22: leerer/fehlgeschlagener Profil-Write bricht ab). Prozessaufrufe erfolgen ohne Shell als Argument-Array (`proc_open`, SEC-05).
 
 ### 5.5 Aufbewahrung, Backup & Logs
 
 - Backups: `live_app/storage/backups/`, Dateiname `{DB_NAME}_{YYYY-MM-DD_His}.sql`, Rechte `0640`, Rotation 7 Tage (kein zusätzlicher 14-Tage-Lauf nötig).
 - Logs: `live_app/storage/logs/app-error.log` sowie Cron-Logs `cron-lc_bridge.log`, `cron-backup.log`, `cron-privacy.log` (Rotation siehe 5.1).
+- **Dev-Ops-Artefakte:** Backups `storage/backups/{DB_NAME}_{YYYY-MM-DD_His}_{tag}.sql` (Rechte `0640`); PII-armes JSONL-Journal `storage/logs/devops_{YYYY-MM-DD}.jsonl` (Zeilen `{ts, mode, host, actor ∈ {cli,web}, event}`); Job-Logs `storage/logs/devops_job_{tag}_{Ymd_His}.log`; Simulationsprofil `storage/logs/sim_profile_{Ymd_His}.json`. Der Bericht aggregiert Journal-Einträge (`total`, `by_mode`, `errors`) und markiert kritische Konsistenzverletzungen.
 - Schema-Marker: `live_app/storage/.schema_v5.migrated`; Brücken-Marker/-Lock: `storage/.lc_bridge.last` / `storage/.lc_bridge.lock`; Live-Cache: `storage/.live_overview.cache.json`.
 - `.gitignore` hält `.env`, `.htpasswd`, `storage/`, Backups (`*.sql` außer `setup.sql` und `deploy/vps/*.sql`), Logs, `lane_counter/` u. a. aus dem Repo.
 
@@ -703,7 +829,7 @@ Hinweise: CLI-Skripte sind gegen HTTP-Aufruf abgesichert (`backup.php`/`diagnose
 | `numbers` | `participants.read`, `participants.create`, `participants.edit`, `exports.participants`, `numbers.read`, `numbers.reserve`, `numbers.assign`, `numbers.unassign` |
 | `viewer` | `participants.read`, `numbers.read` |
 
-**Abgeleitete Bereichszugriffe:** Zeitfenster (`timeframes.manage`) → nur `admin`. Audit-Log und Benutzerverwaltung (`users.manage`) → nur `admin`. Teilnehmer löschen → nur `admin` (harter Rollencheck). Brücke (`participants.edit`) → `orga`/`admin`. Export (`exports.participants`) → `orga`/`admin`.
+**Abgeleitete Bereichszugriffe:** Zeitfenster (`timeframes.manage`) → nur `admin`. Audit-Log und Benutzerverwaltung (`users.manage`) → nur `admin`. Teilnehmer löschen → nur `admin` (harter Rollencheck). Brücke (`participants.edit`) → `orga`/`admin`. Export (`exports.participants`) → `orga`/`admin`. Dev-Ops-Konsole (`devops.php`) → nur `admin` **und** aktiver Entwicklungsmodus (`devops_is_enabled()`), sonst Fail-Closed.
 
 ### 5.7 Offene Doku-Lücken
 
@@ -715,10 +841,11 @@ Hinweise: CLI-Skripte sind gegen HTTP-Aufruf abgesichert (`backup.php`/`diagnose
 4. **`config/event.php` `@doc-file`-ID:** vorhanden, aber `@doc-kind`/`@doc-entry` beschreiben die Einbindung nur indirekt.
 5. **`bridge.php`/`numbers.php` – HTML-Fehlertexte vs. JSON:** Fachliche Meldungen (z. B. „Startnummer konnte nicht zugewiesen werden. Bitte Nummer prüfen.") existieren teils redundant in PHP-Templates und JS; eine kanonische Quelle fehlt (Konsistenzrisiko bei Textänderungen).
 6. **`seed_test_data.php` – Beispiel-Zugangsdaten:** Dokumentation verweist auf Testbenutzer mit Beispielpasswörtern; diese dürfen nie in Produktion verwendet werden (nur `APP_ENV=development`).
-7. **Fehlende `@doc-ui-*`-Tags:** Für die Helfer-Abläufe (Kasse, Reservierung, Kiosk, Brücke) fehlen durchgängig `@doc-ui-flow`/`@doc-ui-step`/`@doc-ui-target`/`@doc-ui-result`-Blöcke; die Ablaufdoku in `docs/BENUTZERHANDBUCH.html` wurde daher aus Template- und JS-Logik abgeleitet.
+7. **`@doc-ui-*`-Tags nur teilweise vorhanden:** Für die Kassen-/Reservierungs-/Kiosk-/Brücken-Abläufe fehlen weiterhin durchgängig `@doc-ui-flow`/`@doc-ui-step`/`@doc-ui-target`/`@doc-ui-result`-Blöcke; die Ablaufdoku in `docs/BENUTZERHANDBUCH.html` wurde daher aus Template- und JS-Logik abgeleitet. **Neu:** Der Dev-Ops-Kill-Switch besitzt in `devops.js` als einziger Ablauf einen vollständigen `@doc-ui-flow devops-killswitch`-Block; auf der PHP-Template-Ebene (`live_app/devops.php`) fehlt eine korrespondierende UI-Beschreibung.
 8. **Zeitfenster-Datumsplatzhalter:** Die Beispiel-Fenster (`2000-01-01/02`) sind absichtlich gesetzt, müssen aber vor jeder Veranstaltung manuell in `timeframes.php` gesetzt werden — kein Automatismus im Code.
 9. **LaneCounter `init_db()` im Requestpfad:** Solange der LaneCounter `init_db()` bei jedem Request aufruft, protokolliert er mit `lc_app` (bewusst **ohne** `CREATE`) pro Aufruf einen harmlosen Rechte-Fehler, weil die Tabellen auf dem VPS bereits über `lanecounter_schema.sql` vorab angelegt wurden. Empfehlung an LaneCounter: automatische Schema-Anlage im Requestpfad abschalten.
 10. **LaneCounter `erstellt_von_client_id`:** `insertOrUpdateSchwimmer()` in `php/db.php` verwendet `(int)($kwargs['erstellt_von_client_id'] ?? 0)`; der Wert `0` verletzt den Fremdschlüssel auf `clients(id)`. Empfehlung: bei fehlendem Client `NULL` statt `0` schreiben. Die Brücke selbst übergibt für ihre Zeilen bereits explizit `NULL`.
+11. **Dev-Ops Antwortformen (Job vs. synchron):** `devops_backup`/`devops_wipe` liefern je nach Server (proc_open verfügbar oder gesperrt) unterschiedliche JSON-Formen (`{job,pid,log}` vs. `{file,bytes,sync}` bzw. `{cleared[],backup_file,…}`). Frontend und die `@doc-*`-Blöcke dokumentieren die Job-Variante; die synchrone Fallback-Form ist nicht explizit per `@doc-return` beschrieben (Konsistenzrisiko bei künftigen Änderungen).
 
 ---
 

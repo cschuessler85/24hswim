@@ -356,6 +356,23 @@ Wandelt einen Wert HTML-sicher fuer die Live-Ausgabe um.
 
 ---
 
+## Modul: `live_app.devops` (page-controller)
+**Datei:** `live_app/devops.php`  
+**Zweck:** Dev-Ops-Konsole (Kill-Switch) fuer Test-/Entwicklungsumgebungen: zeigt den Datenbankzustand,
+
+| Eigenschaft | Beschreibung |
+| :--- | :--- |
+| **Einstieg (`@doc-entry`)** | HTTP-Aufruf durch Administratoren (nur im Entwicklungsmodus). |
+| **Eingaben (`@doc-input`)** | Session, Berechtigungen, Formular-/AJAX-Werte (CSRF-Token) und Datenbank. |
+| **Ausgaben (`@doc-output`)** | HTML der Dev-Ops-Seite oder JSON-Antworten der AJAX-Endpunkte. |
+| **Seiteneffekte (`@doc-side-effects`)** | Sichert/leert bei Bedarf die Datenbank, startet Hintergrundjobs und schreibt Journal-Eintraege. |
+
+### Oeffentliche Routen (Proxies)
+- **`live_web.devops`** – `live_web/devops.php`
+  - Zweck: Oeffentliche Route fuer die Dev-Ops-Konsole (Kill-Switch) mit Delegation in die private Anwendung.
+
+---
+
 ## Modul: `live_app.diagnose` (cli-script)
 **Datei:** `live_app/diagnose.php`  
 **Zweck:** Prueft Betrieb, Konfiguration und LaneCounter-Bruecke der Anwendung und meldet den Status pro Punkt.
@@ -600,6 +617,56 @@ Bedient Kassensuche, Bezahltmarkierung und Startnummernwechsel inklusive Berecht
 **Rückgabe:** `bool True, wenn die Aktion behandelt wurde (Antwort gesendet), sonst false.`
 
 > **Hinweis:** Unbekannte Aktionen liefern false, damit der Aufrufer normal weiterarbeiten kann.
+
+---
+
+## Modul: `live_app.includes.admin_devops_endpoints` (helper-module)
+**Datei:** `live_app/includes/admin_devops_endpoints.php`  
+**Zweck:** Kapselt die Dev-Ops-JSON-Endpunkte (Kill-Switch) der Admin-Oberflaeche ausserhalb des grossen
+
+| Eigenschaft | Beschreibung |
+| :--- | :--- |
+| **Einstieg (`@doc-entry`)** | Aufruf aus `devops.php` nach erfolgreicher Admin-Anmeldung. |
+| **Eingaben (`@doc-input`)** | PDO-Verbindung, aktueller Benutzer, POST-Parameter und CSRF-Token. |
+| **Ausgaben (`@doc-output`)** | JSON-Antworten fuer die Dev-Ops-Seite. |
+| **Seiteneffekte (`@doc-side-effects`)** | Sichert und leert bei Bedarf die Datenbank, setzt Benutzer zurueck, startet Hintergrundjobs |
+
+### Funktionen
+#### `live_app.includes.admin_devops_endpoints.admin_devops_json_response`
+Einheitliche JSON-Antwort ueber den zentralen Helper app_json_response().
+
+**Parameter:**
+- `array<string,mixed> $payload Antwortdaten.`
+- `int $status HTTP-Statuscode, Standard 200.`
+
+**Rückgabe:** `never Die Funktion beendet den Request.`
+
+#### `live_app.includes.admin_devops_endpoints.admin_devops_current_ajax_action`
+Bestimmt die Aktion so, dass bei POST-Requests der Body Vorrang vor der URL hat.
+
+
+**Rückgabe:** `string Getrimmter Aktionsname oder Leerstring.`
+
+#### `live_app.includes.admin_devops_endpoints.admin_devops_job_log_path`
+Stellt sicher, dass nur Logdateien innerhalb des privaten Log-Verzeichnisses gelesen werden.
+
+**Parameter:**
+- `string $name Uebergebener Logname (wird auf den Basisnamen reduziert).`
+
+**Rückgabe:** `string|null Absoluter Pfad innerhalb von storage/logs oder null.`
+
+> **Hinweis:** SEC: Nur Dateien mit dem Praefix devops_job_ und der Endung .log werden akzeptiert (Path-Traversal-Schutz).
+
+#### `live_app.includes.admin_devops_endpoints.admin_handle_devops_ajax`
+Bedient den Web-Kill-Switch zentral mit Rollen-, Dev-Modus-, Methoden- und CSRF-Pruefung.
+
+**Parameter:**
+- `PDO $pdo Aktive Datenbankverbindung.`
+- `array<string,mixed> $currentUser Angemeldeter Benutzer mit Rolle.`
+
+**Rückgabe:** `bool True, wenn die Aktion behandelt wurde (Antwort gesendet), sonst false.`
+
+> **Hinweis:** Fail-Closed: Alle zustandsaendernden Aktionen verlangen admin-Rolle, POST, CSRF-Token und
 
 ---
 
@@ -1123,6 +1190,167 @@ Kuerzt eine Zeichenkette multibyte-sicher und faellt auf substr zurueck.
 - `int|null $length Optionale Laenge.`
 
 **Rückgabe:** `string Gekuerzte Zeichenkette.`
+
+---
+
+## Modul: `live_app.includes.devops_lib` (library)
+**Datei:** `live_app/includes/devops_lib.php`  
+**Zweck:** Zentrale Dev-Ops-Bibliothek: sichert und leert die Datenbank, setzt Benutzer zurueck,
+
+| Eigenschaft | Beschreibung |
+| :--- | :--- |
+| **Einstieg (`@doc-entry`)** | Wird vom CLI-Orchestrator scripts/devops.php und vom Web-Endpunkt |
+| **Eingaben (`@doc-input`)** | PDO-Verbindung, Umgebungsvariablen (APP_ENV, DB_*) und Parameter der aufrufenden Instanz. |
+| **Ausgaben (`@doc-output`)** | Funktionsergebnisse (Arrays) sowie JSONL-Journal unter storage/logs. |
+| **Seiteneffekte (`@doc-side-effects`)** | Schreibt Backups nach storage/backups, Journal/Report nach storage/logs und aendert |
+
+### Funktionen
+#### `live_app.includes.devops_lib.devops_default_admin_pass`
+Liefert ein optional in der Umgebung konfiguriertes Standard-Passwort, ohne ein
+
+
+**Rückgabe:** `string Konfiguriertes Passwort oder Leerstring, wenn keines gesetzt ist.`
+
+#### `live_app.includes.devops_lib.devops_is_enabled`
+Fail-Closed-Guard: Dev-Ops nur im Entwicklungsmodus (APP_ENV=development/dev/local).
+
+
+**Rückgabe:** `bool True, wenn der Entwicklungsmodus aktiv ist.`
+
+#### `live_app.includes.devops_lib.devops_env`
+Vereinheitlichter Zugriff auf Umgebungswerte fuer CLI und Web.
+
+**Parameter:**
+- `string $key Schluesselname.`
+- `string $default Rueckfallwert.`
+
+**Rückgabe:** `string Wert oder Default.`
+
+#### `live_app.includes.devops_lib.devops_logs_dir`
+Stellt das private storage/logs-Verzeichnis mit restriktiven Rechten bereit.
+
+
+**Rückgabe:** `string Absoluter Verzeichnispfad.`
+
+#### `live_app.includes.devops_lib.devops_backups_dir`
+Stellt das private storage/backups-Verzeichnis bereit.
+
+
+**Rückgabe:** `string Absoluter Verzeichnispfad.`
+
+#### `live_app.includes.devops_lib.devops_journal_path`
+Liefert den taeglichen JSONL-Journalpfad.
+
+**Parameter:**
+- `string|null $date Datum (Y-m-d) oder null fuer heute.`
+
+**Rückgabe:** `string Absoluter Dateipfad.`
+
+#### `live_app.includes.devops_lib.devops_journal`
+Protokolliert jeden Dev-Ops-Schritt maschinenlesbar (PII-frei) fuer die Auswertung.
+
+**Parameter:**
+- `string $mode Modus/Quelle, z.B. 'wipe', 'reset-users', 'seed', 'simulate'.`
+- `array<string,mixed> $event Ereignisdaten (bereits PII-frei aufbereitet).`
+
+**Rückgabe:** `void`
+
+> **Hinweis:** Fehler beim Schreiben duerfen den Ablauf nicht unterbrechen; sie werden geloggt.
+
+#### `live_app.includes.devops_lib.devops_tables`
+Bestimmt die tatsaechlich existierenden Fach- und LaneCounter-Tabellen (Whitelist).
+
+**Parameter:**
+- `PDO $pdo Aktive Datenbankverbindung.`
+
+**Rückgabe:** `array{core:array<int,string>,lc:array<int,string>,users:array<int,string>} Gruppierte Tabellennamen.`
+
+> **Hinweis:** Nur fest hinterlegte Tabellennamen werden zurueckgegeben; variable Namen sind damit ausgeschlossen.
+
+#### `live_app.includes.devops_lib.devops_backup_database`
+Sichert Struktur und Daten aller Tabellen, bevor eine destruktive Aktion ausgefuehrt wird.
+
+**Parameter:**
+- `PDO $pdo Aktive Datenbankverbindung.`
+- `string $tag Kurzer Kennzeichner fuer den Dateinamen (z.B. 'killswitch').`
+
+**Rückgabe:** `array{ok:bool,file:string,bytes:int,error:string} Ergebnis mit Pfad und Groesse.`
+
+> **Hinweis:** Der Datenbankname wird hart validiert und fuer den Dateinamen bereinigt (SEC-14).
+
+#### `live_app.includes.devops_lib.devops_wipe_tables`
+Entfernt alle Datensaetze der uebergebenen (whitelisted) Tabellen.
+
+**Parameter:**
+- `PDO $pdo Aktive Datenbankverbindung.`
+- `array<int,string> $tables Zu leerende Tabellen.`
+- `bool $withUsers Benutzerbezogene Tabellen (users, webauthn_credentials, access_tokens) mit leeren.`
+
+**Rückgabe:** `array{ok:bool,cleared:array<int,string>,error:string} Ergebnis mit geleerten Tabellen.`
+
+#### `live_app.includes.devops_lib.devops_reset_users`
+Stellt den Zugang wieder her, wenn kein gueltiges Login mehr bekannt ist.
+
+**Parameter:**
+- `PDO $pdo Aktive Datenbankverbindung.`
+- `string|null $username Benutzername des neuen Admin-Kontos (null = Standard).`
+- `string|null $password Klartextpasswort (null = aus Umgebung/DEVOPS_DEFAULT_ADMIN_PASS).`
+- `string|null $role Rolle (null = admin).`
+
+**Rückgabe:** `array{ok:bool,id:int,error:string} Ergebnis mit neuer Benutzer-ID.`
+
+> **Hinweis:** Reused auth_password_validate()/auth_password_hash() der Anwendung; keine schwaecheren Konten.
+
+> **Hinweis:** SEC-02: Ohne uebergebenes bzw. konfiguriertes Passwort wird kein Konto angelegt (Fail-Closed).
+
+#### `live_app.includes.devops_lib.devops_stats`
+Liefert ein kompaktes, PII-freies Lagebild der Datenbank.
+
+**Parameter:**
+- `PDO $pdo Aktive Datenbankverbindung.`
+
+**Rückgabe:** `array<string,int> Kennzahlen (fehlende Tabellen ergeben 0).`
+
+#### `live_app.includes.devops_lib.devops_consistency`
+Deckt Dateninkonsistenzen auf, die auf Fehler im Zusammenspiel App/DB hinweisen.
+
+**Parameter:**
+- `PDO $pdo Aktive Datenbankverbindung.`
+
+**Rückgabe:** `array<string,int> Kennzahlen; Werte > 0 bei den beim Aufrufer als kritisch markierten Keys bedeuten Fehler.`
+
+#### `live_app.includes.devops_lib.devops_journal_read`
+Laedt die juengsten Journalzeilen fuer Anzeige und Auswertung.
+
+**Parameter:**
+- `int $limit Maximale Anzahl Zeilen.`
+- `string $since Kurzdatum (Y-m-d) als untere Grenze oder Leerstring.`
+
+**Rückgabe:** `array<int,array<string,mixed>> Liste der Eintraege (neueste zuletzt).`
+
+#### `live_app.includes.devops_lib.devops_cli_available`
+Erkennt, ob proc_open verfuegbar und nicht per disable_functions gesperrt ist.
+
+
+**Rückgabe:** `bool True, wenn Hintergrundjobs moeglich sind.`
+
+#### `live_app.includes.devops_lib.devops_run_cli_background`
+Erlaubt lang laufende Vorgaenge (Seed, Simulation) aus dem Web ohne Request-Blockade.
+
+**Parameter:**
+- `array<int,string> $args Argumente fuer scripts/devops.php (ohne den PHP-Interpreter).`
+- `string $tag Kennzeichner fuer die Logdatei.`
+
+**Rückgabe:** `array{ok:bool,pid:int,log:string,error:string} Ergebnis mit PID und Logdatei.`
+
+#### `live_app.includes.devops_lib.devops_report`
+Fasst den Zustand sowie die protokollierten Vorgaenge zu einem auswertbaren Bericht zusammen.
+
+**Parameter:**
+- `PDO $pdo Aktive Datenbankverbindung.`
+- `string $since Kurzdatum (Y-m-d) fuer die Journal-Auswertung oder Leerstring.`
+
+**Rückgabe:** `array{generated_at:string,stats:array<string,int>,consistency:array<string,int>,critical:array<int,string>,journal:array<string,mixed>} Aggregierter Bericht.`
 
 ---
 
@@ -1967,6 +2195,56 @@ Liest ein Passwort interaktiv von der Standardeingabe und verbirgt es nach Moegl
 
 ---
 
+## Modul: `live_app.scripts.devops` (script)
+**Datei:** `live_app/scripts/devops.php`  
+**Zweck:** Dev-Ops-Orchestrator fuer Test-/Entwicklungsumgebungen: setzt Benutzer zurueck, sichert und
+
+| Eigenschaft | Beschreibung |
+| :--- | :--- |
+| **Einstieg (`@doc-entry`)** | CLI-Aufruf: php scripts/devops.php <modus> [--param=wert ...] |
+| **Eingaben (`@doc-input`)** | Datenbankverbindung aus config/.env; Parameter ueber die Kommandozeile. |
+| **Ausgaben (`@doc-output`)** | Konsolenbericht (STDOUT/STDERR) und Journal; Exit 0=OK, 1=Fehler, 2=Guard/Setup. |
+| **Seiteneffekte (`@doc-side-effects`)** | Schreibt Backups, Journal, Report und aendert bei destruktiven Modi die Datenbank. |
+
+### Funktionen
+#### `live_app.scripts.devops.devops_out`
+Einheitliche Konsolenausgabe des Dev-Ops-Werkzeugs.
+
+**Parameter:**
+- `string $message Meldung.`
+
+**Rückgabe:** `void`
+
+#### `live_app.scripts.devops.devops_err`
+Einheitliche Fehlerausgabe des Dev-Ops-Werkzeugs.
+
+**Parameter:**
+- `string $message Meldung.`
+
+**Rückgabe:** `void`
+
+#### `live_app.scripts.devops.devops_parse_args`
+Trennt den ersten Positionsparameter (Modus) von --key=value-Optionen.
+
+**Parameter:**
+- `array<int,string> $argv Rohargumente.`
+
+**Rückgabe:** `array{mode:string,opts:array<string,string>} Modus und Optionsliste.`
+
+#### `live_app.scripts.devops.devops_run_php`
+Fuehrt Seed bzw. Simulations-Harness aus, ohne die eigene Umgebung zu verunreinigen.
+
+**Parameter:**
+- `string $scriptPath Absoluter Pfad zum PHP-Skript.`
+- `array<int,string> $args Argumente (ohne Interpreter).`
+- `array<string,string> $env Zusaetzliche Umgebungsvariablen.`
+
+**Rückgabe:** `int Exit-Code des gestarteten Prozesses.`
+
+> **Hinweis:** SEC-05: Aufruf ohne Shell als Argument-Array (proc_open); kein escapeshellarg-String mehr.
+
+---
+
 ## Modul: `live_app.scripts.diagnose` (script)
 **Datei:** `live_app/scripts/diagnose.php`  
 **Zweck:** Prueft Konfiguration, Datenbank und Laufzeitbedingungen ausserhalb der Weboberflaeche.
@@ -2318,16 +2596,25 @@ Erkennt einen direkten CLI-Aufruf dieser Datei und startet dann die Migration.
 
 ---
 
-## Modul: `live_app.seed_test_data` (dev-tool)
+## Modul: `live_app.seed_test_data` (script)
 **Datei:** `live_app/seed_test_data.php`  
 **Zweck:** Erzeugt umfangreiche, qualitativ hochwertige Testdaten fuer alle Funktionsbereiche des 24h-Schwimmen-Systems.
 
 | Eigenschaft | Beschreibung |
 | :--- | :--- |
-| **Einstieg (`@doc-entry`)** | Ausschliesslich CLI-Aufruf: php seed_test_data.php |
-| **Eingaben (`@doc-input`)** | Bestehende Datenbankverbindung aus config/.env. |
+| **Einstieg (`@doc-entry`)** | Ausschliesslich CLI-Aufruf: php seed_test_data.php [--participants=300] [--teams=20] [--paid-ratio=0.8] [--truncate] |
+| **Eingaben (`@doc-input`)** | Bestehende Datenbankverbindung aus config/.env; Umfang und Verteilung ueber CLI-Optionen. |
 | **Ausgaben (`@doc-output`)** | Testdatensaetze in teams, teilnehmer, startnummern, users, lane_timeframes, access_tokens. |
 | **Seiteneffekte (`@doc-side-effects`)** | Fuegt Testdaten in die Datenbank ein. Bestehende Daten werden NICHT geloescht (INSERT IGNORE). |
+
+### Funktionen
+#### `live_app.seed_test_data.seed_parse_opts`
+Steuert Umfang und Verteilung der Testdaten (Teilnehmerzahl, Teams, Bezahlquote).
+
+**Parameter:**
+- `array<int,string> $argv Rohargumente der Kommandozeile.`
+
+**Rückgabe:** `array<string,string> Optionen ohne fuehrendes -- (Wert "1" bei Flags ohne =).`
 
 ---
 
@@ -2701,6 +2988,85 @@ Prueft vor dem Neuladen die Erreichbarkeit des Servers und laedt nur dann neu.
 
 
 > **Hinweis:** ARCH-16: Kein harter location.reload() ohne Erreichbarkeitspruefung; appFetchJson
+
+---
+
+## Modul: `live_web.assets.devops_css` (style)
+**Datei:** `live_web/assets/devops.css`  
+**Zweck:** Layout und Darstellung der Dev-Ops-Konsole / Kill-Switch (Zero-CDN, lokal).
+
+| Eigenschaft | Beschreibung |
+| :--- | :--- |
+| **Einstieg (`@doc-entry`)** | Wird von live_app/devops.php eingebunden. |
+| **Eingaben (`@doc-input`)** | Globale Design-Tokens aus assets/style.css. |
+| **Ausgaben (`@doc-output`)** | Stilregeln fuer Status, Aktionen, Formulare und Job-Log. |
+| **Seiteneffekte (`@doc-side-effects`)** | Keine (reine Darstellung). |
+
+---
+
+## Modul: `live_web.assets.devops` (frontend-controller)
+**Datei:** `live_web/assets/devops.js`  
+**Zweck:** Steuert die Dev-Ops-Konsole (Kill-Switch): Status laden, Datenbank sichern/leeren, Benutzer
+
+| Eigenschaft | Beschreibung |
+| :--- | :--- |
+| **Einstieg (`@doc-entry`)** | Wird von live_app/devops.php eingebunden (Zero-CDN, Vanilla JS). |
+| **Eingaben (`@doc-input`)** | CSRF-Token aus #devops_csrf, Formularwerte der Dev-Ops-Konsole. |
+| **Ausgaben (`@doc-output`)** | Dynamische Aktualisierung von Status, Hinweisen und Job-Ausgabe. |
+| **Seiteneffekte (`@doc-side-effects`)** | Sendet AJAX-Requests an devops.php und aktualisiert das DOM. |
+
+### Funktionen
+#### `live_web.assets.devops.devopsRequest`
+Einheitlicher Aufruf ueber window.appFetchJson() mit CSRF und Timeout.
+
+
+#### `live_web.assets.devops.devopsAlert`
+Gibt Nutzer-Feedback zu Aktionen aus (kein innerHTML mit Serverdaten).
+
+
+#### `live_web.assets.devops.devopsBusy`
+Verhindert Doppel-Submits bei kritischen Aktionen.
+
+
+#### `live_web.assets.devops.devopsRenderStatus`
+Uebertraegt die Server-Kennzahlen in die Konsole.
+
+
+#### `live_web.assets.devops.refreshStatus`
+Aktualisiert Kennzahlen ohne Seiten-Reload.
+
+
+#### `live_web.assets.devops.runBackup`
+Kill-Switch Schritt 1: Datenbank sichern.
+
+
+#### `live_web.assets.devops.runWipe`
+Destruktive Aktion mit expliziter Bestaetigung.
+
+
+#### `live_web.assets.devops.runReset`
+Stellt den Zugang wieder her.
+
+
+#### `live_web.assets.devops.runSeed`
+Seed-Job mit anschliessender Log-Beobachtung.
+
+
+#### `live_web.assets.devops.runSimulate`
+Simulation in Echtzeit oder zeitgerafft (speed).
+
+
+#### `live_web.assets.devops.watchJob`
+Pollt devops_job_tail, bis der Job beendet wirkt oder das Limit erreicht ist.
+
+
+#### `live_web.assets.devops.loadReport`
+Zeigt den aggregierten Bericht als JSON.
+
+
+#### `live_web.assets.devops.initDevops`
+Initialisiert Event-Handler nach dem Laden der Seite.
+
 
 ---
 
@@ -3176,19 +3542,42 @@ Findet die Test-Zeile in der JSON-Liste unabhaengig von der ID.
 
 ## Modul: `tests.functional.09_bridge_e2e` (test-suite)
 **Datei:** `tests/functional/09_bridge_e2e.php`  
-**Zweck:** End-to-End-Pruefung der LaneCounter-Bruecke: Anlegen einer Bindung fuer einen neuen
+**Zweck:** Ende-zu-Ende-Pruefung der LaneCounter-Bruecke: Uebernahme bezahlter Teilnehmer in die
 
 | Eigenschaft | Beschreibung |
 | :--- | :--- |
 | **Einstieg (`@doc-entry`)** | CLI: php tests/functional/09_bridge_e2e.php |
-| **Eingaben (`@doc-input`)** | TH_BASE_URL, Testkonto mit participants.edit (TH_USER_ORGA/TH_PASS_ORGA) sowie TH_DB_* |
-| **Ausgaben (`@doc-output`)** | PM3-Ergebnis (tests/_results/...json) inkl. Findings. |
-| **Seiteneffekte (`@doc-side-effects`)** | Legt einen Teilnehmer-Fixture sowie eine ADD-Action an, loest zwei Brueckenlaeufe |
+| **Eingaben (`@doc-input`)** | TH_BASE_URL (Check Deck), TH_DB_* (Testdatenbank), TH_LC_URL/TH_LC_USER/TH_LC_PASS (LaneCounter), |
+| **Ausgaben (`@doc-output`)** | PM3-Ergebnis (tests/_results/...json) inkl. Findings, Metriken und Resilience-Ampel. |
+| **Seiteneffekte (`@doc-side-effects`)** | Legt Testteilnehmer, schwimmer-/lc_bindung-Zeilen und bahn_ereignisse an und raeumt sie |
 
 ### Funktionen
-#### `tests.functional.09.th_bridge_table`
-Stellt die fuer den Brueckentest noetigen Tabellen sicher.
+#### `tests.functional.09.be_run_bridge`
+Sendet den POST action=run mit frischem CSRF-Token und liefert Status und Meldung zurueck.
 
+**Parameter:**
+- `string $base Check-Deck-Basis-URL.`
+- `string $cookies Admin-Cookie-Jar.`
+
+**Rückgabe:** `array{ok:bool,status:int,body:string,message:string} ok=true bei HTTP 200; message enthaelt die`
+
+#### `tests.functional.09.be_free_number`
+Liefert eine Nummer, die weder in teilnehmer.startnummer noch in lc_bindung oder schwimmer belegt ist.
+
+**Parameter:**
+- `PDO $pdo Testdatenbank-Verbindung.`
+- `int $base Untere Grenze des Testbands.`
+- `int $span Zahl der zu pruefenden Nummern.`
+
+**Rückgabe:** `int|null Freie Nummer oder null, wenn im Bereich keine frei ist.`
+
+#### `tests.functional.09.be_teardown`
+Entfernt bahn_ereignisse, lc_bindung-Zeile, den LaneCounter-Schwimmer und die Testteilnehmer.
+
+**Parameter:**
+- `void`
+
+**Rückgabe:** `void`
 
 ---
 
@@ -3280,6 +3669,105 @@ Stellt die fuer den Brueckentest noetigen Tabellen sicher.
 | **Eingaben (`@doc-input`)** | TH_LC_URL (LaneCounter-Testinstanz). |
 | **Ausgaben (`@doc-output`)** | JSON-Ergebnis (tests/_results/...) inkl. Findings, Metriken und Resilience-Ampel; |
 | **Seiteneffekte (`@doc-side-effects`)** | Nur lesende HTTP-GET-Anfragen; keine schreibenden Zugriffe auf LaneCounter. |
+
+---
+
+## Modul: `tests.lane_counter.01_action_load` (test-suite)
+**Datei:** `tests/lane_counter/01_action_load.php`  
+**Zweck:** Lasttest der LaneCounter-Aktionsroute: parallele Lese-Kommandos (GETB/GET) ueber curl_multi
+
+| Eigenschaft | Beschreibung |
+| :--- | :--- |
+| **Einstieg (`@doc-entry`)** | CLI: php tests/lane_counter/01_action_load.php |
+| **Eingaben (`@doc-input`)** | TH_LC_URL, TH_LC_USER, TH_LC_PASS, TH_LC_CONCURRENCY, TH_LC_REQUESTS, TH_LC_SESSION_POOL, |
+| **Ausgaben (`@doc-output`)** | PM3-Ergebnis (tests/_results/...) inkl. Metriken und Findings; Exit 0=OK, 1=FAIL, 2=SETUP, 3=SKIP. |
+| **Seiteneffekte (`@doc-side-effects`)** | Sendet viele POST /action (nur lesende Kommandos) an die LaneCounter-Instanz. |
+
+---
+
+## Modul: `tests.lane_counter.02_action_burst` (test-suite)
+**Datei:** `tests/lane_counter/02_action_burst.php`  
+**Zweck:** Atomicity-/Burst-Test der LaneCounter-Aktionsroute: parallele ADD-Kommandos auf denselben
+
+| Eigenschaft | Beschreibung |
+| :--- | :--- |
+| **Einstieg (`@doc-entry`)** | CLI: php tests/lane_counter/02_action_burst.php |
+| **Eingaben (`@doc-input`)** | TH_LC_URL, TH_LC_USER, TH_LC_PASS, TH_LC_BURST, TH_LC_NUMBER_BASE, |
+| **Ausgaben (`@doc-output`)** | PM3-Ergebnis (tests/_results/...) inkl. Metriken und Findings; Exit 0=OK, 1=FAIL, 2=SETUP, 3=SKIP. |
+| **Seiteneffekte (`@doc-side-effects`)** | Legt Test-Schwimmer und actions an; Test-Schwimmer werden im Teardown wieder entfernt. |
+
+### Funktionen
+#### `tests.lane_counter.02.lc_pick_free_number`
+Stellt sicher, dass der Burst auf einem unbenutzten Schwimmer startet.
+
+
+#### `tests.lane_counter.02.lc_precreate`
+Erzeugt den Ausgangszustand (bahnanzahl) vor dem parallelen Burst.
+
+
+#### `tests.lane_counter.02.lc_send_burst`
+Fuehrt die parallelen Schreiboperationen aus und zaehlt Serverfehler sowie gueltige Antworten.
+
+
+---
+
+## Modul: `tests.lane_counter.03_event_day_simulation` (test-suite)
+**Datei:** `tests/lane_counter/03_event_day_simulation.php`  
+**Zweck:** Verhaltens- und Lastsimulation eines Veranstaltungstages: erzeugt N simultane
+
+| Eigenschaft | Beschreibung |
+| :--- | :--- |
+| **Einstieg (`@doc-entry`)** | CLI: php tests/lane_counter/03_event_day_simulation.php |
+| **Eingaben (`@doc-input`)** | tests/.env.test bzw. Umgebungsvariablen (TH_LC_URL, TH_LC_USER, TH_LC_PASS, |
+| **Ausgaben (`@doc-output`)** | Harness-JSON (tests/_results/lane_counter_03_event_day_simulation.json) je Profil/Lauf; |
+| **Seiteneffekte (`@doc-side-effects`)** | Legt Test-Schwimmer an, sendet viele POST /action (ADD) an die LaneCounter-Instanz |
+
+### Funktionen
+#### `tests.lane_counter.03.ed_load_profiles`
+Liefert die Liste der zu simulierenden Parameterprofile.
+
+
+#### `tests.lane_counter.03.ed_resolve`
+Macht das Konfigurationsinterface robust: Profilwerte schlagen Env-Defaults, sonst Default.
+
+
+#### `tests.lane_counter.03.ed_purge_range`
+Stellt deterministische Startbedingungen her, indem Vorlauf-Reste der Testnummern entfernt werden.
+
+
+#### `tests.lane_counter.03.ed_snapshot`
+Effiziente Gegenprobe des gespeicherten Zustands ohne eine Anfrage je Schwimmer.
+
+
+#### `tests.lane_counter.03.ed_tally`
+Zaehlt Latenzen, Fehler, gueltige JSON-Antworten und akzeptierte Bahnen je Schwimmer.
+
+
+---
+
+## Modul: `tests.lane_counter.04_resilience_outage` (test-suite)
+**Datei:** `tests/lane_counter/04_resilience_outage.php`  
+**Zweck:** Resilienz-/Offline-Test der LaneCounter-Aktionsroute: simuliert den Verbindungsausfall
+
+| Eigenschaft | Beschreibung |
+| :--- | :--- |
+| **Einstieg (`@doc-entry`)** | CLI: php tests/lane_counter/04_resilience_outage.php |
+| **Eingaben (`@doc-input`)** | TH_LC_URL, TH_LC_USER, TH_LC_PASS, TH_LC_NUMBER_BASE, TH_LC_RESILIENCE_FLUSH, |
+| **Ausgaben (`@doc-output`)** | PM3-Ergebnis (tests/_results/...) inkl. Metriken und Findings; Exit 0=OK, 1=FAIL, 2=SETUP, 3=SKIP. |
+| **Seiteneffekte (`@doc-side-effects`)** | Legt Test-Schwimmer und actions an; Test-Schwimmer werden im Teardown wieder entfernt. |
+
+### Funktionen
+#### `tests.lane_counter.04.ro_pick_free_number`
+Stellt sicher, dass die Simulation auf einem unbenutzten Schwimmer startet.
+
+
+#### `tests.lane_counter.04.ro_bahnanzahl`
+Gegenprobe der serverseitig gespeicherten Bahnanzahl fuer die Szenario-Vergleiche.
+
+
+#### `tests.lane_counter.04.ro_server_error`
+Zaehlt Verbindungsabbrueche und 5xx-Antworten als Serverfehler.
+
 
 ---
 
@@ -3458,6 +3946,82 @@ Fuehrt den Login gegen Check Deck (admin.php) aus und liefert die Cookie-Session
 
 
 > **Hinweis:** Nur fuer Testumgebungen. Nutzt das Feld csrf_token der Login-Seite.
+
+---
+
+## Modul: `tests.lib.lanecounter` (test-library)
+**Datei:** `tests/lib/lanecounter.php`  
+**Zweck:** Helfer der LaneCounter-Testsuite: Login an der PHP-Variante, Absetzen von Aktions-Kommandos
+
+| Eigenschaft | Beschreibung |
+| :--- | :--- |
+| **Einstieg (`@doc-entry`)** | Wird von tests/lane_counter/*.php nach lib/harness.php eingebunden. |
+| **Eingaben (`@doc-input`)** | TH_LC_URL, TH_LC_USER, TH_LC_PASS sowie die Lastparameter der LaneCounter-Suiten. |
+| **Ausgaben (`@doc-output`)** | Rueckgabewerte je Helferfunktion (Sessions, HTTP-Ergebnisse, Schwimmerdatensaetze, Strings). |
+| **Seiteneffekte (`@doc-side-effects`)** | Fuehrt HTTP-Anfragen an die LaneCounter-Instanz aus (POST /login, POST /action, POST /admin). |
+
+### Funktionen
+#### `tests.lib.lanecounter.lc_url`
+Liefert die konfigurierte LaneCounter-Basis-URL aus TH_LC_URL.
+
+
+#### `tests.lib.lanecounter.lc_ts`
+Liefert einen Zeitstempel; dient zugleich als Idempotenzschluessel der LaneCounter-App.
+
+
+#### `tests.lib.lanecounter.lc_login`
+Fuehrt den Formular-Login aus und liefert die Cookie-Session fuer Folgeanfragen.
+
+
+> **Hinweis:** Erfolg wird am Fehlen des Passwortfelds in der Antwort erkannt (die Login-Seite enthaelt es sonst).
+
+#### `tests.lib.lanecounter.lc_action`
+Sendet die Kommandos (z.B. ADD/GETB/GET/VIEW) als JSON-Body an die Aktionsroute.
+
+
+#### `tests.lib.lanecounter.lc_get_swimmer`
+Gegenprobe: liefert den Schwimmerdatensatz (inkl. bahnanzahl) ueber die Aktionsroute.
+
+
+#### `tests.lib.lanecounter.lc_delete_swimmer`
+Teardown: raeumt angelegte Test-Schwimmer wieder auf.
+
+
+#### `tests.lib.lanecounter.lc_admin`
+Zentrale Huelle fuer Admin-Kommandos (import_schwimmer, delete_swimmer, get_checkAnzahlTable).
+
+
+#### `tests.lib.lanecounter.lc_seed_swimmers`
+Stellt sicher, dass alle fuer die Simulation benoetigten Schwimmer vor dem Testlauf
+
+
+#### `tests.lib.lanecounter.lc_spawn_counters`
+Bildet die simultanen Bahnenzaehler als eigenstaendige Sessions ab, damit das
+
+
+#### `tests.lib.lanecounter.lc_click_add`
+Simuliert den Live-Klick eines Bahnenzaehlers, der eine Bahn hinzufuegt.
+
+
+#### `tests.lib.lanecounter.lc_get_swimmers`
+Prueft die serverseitig gespeicherte bahnanzahl mehrerer Testschwimmer.
+
+
+#### `tests.lib.lanecounter.lc_get_lane`
+Gegenprobe der bahnbezogenen Anzeige des Bahnenzaehlers.
+
+
+#### `tests.lib.lanecounter.lc_delete_swimmers`
+Stellt die Wiederholbarkeit her: raeumt angelegte Testschwimmer wieder auf.
+
+
+#### `tests.lib.lanecounter.lc_check_bahnanzahlen`
+Gegenprobe: vergleicht actions-Summe und schwimmer.bahnanzahl je Schwimmer.
+
+
+#### `tests.lib.lanecounter.lc_host_abort`
+Verhindert, dass ein Lastlauf den Host ueberlastet.
+
 
 ---
 

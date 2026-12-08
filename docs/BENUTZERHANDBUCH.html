@@ -197,6 +197,7 @@
     <a href="#s-dashboard">Live-Dashboard &amp; Kiosk</a>
     <a href="#s-urkunden">Urkunden-Grundlage</a>
     <a href="#s-benutzer">Benutzerverwaltung</a>
+    <a href="#s-devops">Dev-Ops &amp; Kill-Switch (Test)</a>
     <a href="#s-hilfe">Pannen &amp; schnelle Hilfe</a>
     <a href="#s-glossar">Kurz-Glossar</a>
   </nav>
@@ -415,6 +416,66 @@
       <p>Zugriffstoken (für dauerhafte Zugänge) erstellst Du unter <span class="btn-badge">Zugriffstoken erstellen</span>. <span class="msg warn">Bitte sofort kopieren – das Token wird nur einmal angezeigt.</span></p>
     </section>
 
+    <!-- DEV-OPS / KILL-SWITCH -->
+    <section class="card" id="s-devops" data-roles="admin">
+      <h2>Dev-Ops &amp; Kill-Switch (nur Testbetrieb) <span class="tag">Nur Entwicklung/Test</span></h2>
+      <div class="note danger">Dieser Bereich ist <strong>nur für die Vorbereitung und Testläufe</strong>, niemals für die echte Veranstaltung. Er löscht auf Knopfdruck <strong>alle</strong> angemeldeten Personen, Teams und Startnummern. Den Knopf siehst Du als <span class="field-badge">Admin</span> nur, wenn das Programm im Testmodus läuft; im echten Betrieb ist der Bereich gesperrt.</div>
+      <p>Die Seite heißt „Admin … Dev-Ops &amp; Kill-Switch". Oben links bringt Dich <span class="btn-badge">Admin</span> zurück zur normalen Verwaltung.</p>
+
+      <h3>Status ansehen</h3>
+      <ol class="steps">
+        <li>Im Feld <strong>Status &amp; Konsistenz</strong> siehst Du Zahlen wie Teilnehmer, Bezahlte, vergebene Startnummern und Bahn-Ereignisse.</li>
+        <li>Mit <span class="btn-badge">Status aktualisieren</span> holst Du jederzeit die aktuellen Zahlen.</li>
+        <li>Ganz unten steht <strong>„Ergebnis: OK"</strong> (alles plausibel) oder eine Warnung mit „kritische Inkonsistenz(en)" – dann stimmt etwas zwischen Programm und Zeitnahme nicht.</li>
+      </ol>
+
+      <h3>Datenbank sichern (Kill-Switch, Schritt 1)</h3>
+      <ol class="steps">
+        <li>Klicke im Feld <strong>Kill-Switch</strong> auf <span class="btn-badge">Datenbank sichern</span>.</li>
+        <li>Es erscheint: <span class="msg ok">Backup gestartet (PID …). Log: …</span> Die Datei landet im geschützten Ordner <span class="field-badge">storage/backups</span>.</li>
+      </ol>
+      <p>Das Sichern allein verändert nichts – es ist der „Sicherheitsgurt" vor dem Leeren.</p>
+
+      <h3>Sichern &amp; leeren (Kill-Switch, Schritt 2)</h3>
+      <ol class="steps">
+        <li>Setze – falls gewünscht – einen Haken bei <span class="field-badge">Benutzerkonten mit leeren (Login danach neu anlegen)</span>.</li>
+        <li>Lass den Haken bei <span class="field-badge">Danach Standard-Admin admin anlegen (Passwort aus .env bzw. selbst vergeben)</span> stehen, damit Du Dich danach wieder anmelden kannst.</li>
+        <li>Klicke auf <span class="btn-badge">Sichern &amp; leeren</span> und bestätige die Rückfrage <span class="msg warn">Datenbank sichern UND danach leeren? Diese Aktion loescht alle Fachdaten.</span></li>
+      </ol>
+      <div class="note">Sicher geht vor: Leeren läuft nur, wenn das Sichern davor geklappt hat. Schlägt das Sichern fehl, passiert nichts.</div>
+
+      <h3>Benutzer zurücksetzen (wenn kein Login mehr geht)</h3>
+      <ol class="steps">
+        <li>Trage unter <span class="field-badge">Benutzername</span> den gewünschten Admin-Namen ein (Standard: <span class="field-badge">admin</span>).</li>
+        <li>Trage unter <span class="field-badge">Passwort (leer = aus .env)</span> ein neues Passwort ein (mindestens 12 Zeichen mit Groß-, Kleinbuchstaben und Ziffer). Bleibt das Feld leer, gilt das Standard-Passwort aus der Konfiguration.</li>
+        <li>Wähle unter <span class="field-badge">Rolle</span> die Rolle (Standard: <span class="field-badge">admin</span>).</li>
+        <li>Klicke auf <span class="btn-badge">Benutzer zurücksetzen</span> und bestätige die Rückfrage <span class="msg warn">Alle Benutzer zuruecksetzen und einen neuen Admin anlegen?</span></li>
+      </ol>
+      <span class="msg err">Bitte ein Passwort mit mindestens 12 Zeichen angeben (oder DEVOPS_DEFAULT_ADMIN_PASS in der .env setzen).</span>
+      <span class="msg err">Passwort zu schwach: …</span>
+
+      <h3>Übungsdaten erzeugen</h3>
+      <ol class="steps">
+        <li>Im Feld <strong>Übungsdaten erzeugen</strong> die gewünschten Werte eintragen: <span class="field-badge">Teilnehmer</span>, <span class="field-badge">Teams</span>, <span class="field-badge">Bezahlquote (0–1)</span>.</li>
+        <li>Haken bei <span class="field-badge">Vorhandene Daten vorher leeren</span> setzen, wenn zuerst aufgeräumt werden soll.</li>
+        <li>Klicke auf <span class="btn-badge">Übungsdaten erzeugen</span>. Es erscheint <span class="msg ok">Seed gestartet (PID …). Log: …</span></li>
+      </ol>
+
+      <h3>24h-Event simulieren</h3>
+      <ol class="steps">
+        <li>Werte einstellen: <span class="field-badge">Bahnen</span>, <span class="field-badge">Klicks/Bahn/Minute</span>, <span class="field-badge">Dauer (Stunden)</span>, <span class="field-badge">Geschwindigkeit (×)</span> und optional <span class="field-badge">Teilnehmer vorab anlegen (0 = keine)</span>.</li>
+        <li>Merke: <span class="field-badge">Geschwindigkeit ×1</span> läuft in Echtzeit; <span class="field-badge">×360</span> lässt 24 Stunden in etwa 4 Minuten durchlaufen. Das Programm zeigt Dir oben den Zeitraffer-Hinweis an.</li>
+        <li>Klicke auf <span class="btn-badge">Simulation starten</span>. Es erscheint <span class="msg ok">Simulation gestartet (PID …). Log: …</span></li>
+      </ol>
+
+      <h3>Bericht &amp; laufende Jobs ansehen</h3>
+      <ul class="plain">
+        <li>Unter <strong>Auswertung &amp; Journal</strong> zeigt <span class="btn-badge">Bericht laden</span> die zusammengefassten Zahlen (Einträge, Fehler, kritische Punkte).</li>
+        <li>Unter <strong>Hintergrundjobs</strong> läuft die Ausgabe des zuletzt gestarteten Vorgangs mit (z. B. <span class="msg ok">[ OK ] Backup: …</span> oder <span class="msg ok">[ OK ] Übungsdaten erzeugt.</span>). Die Anzeige aktualisiert sich von selbst und hört auf, wenn der Job fertig ist.</li>
+      </ul>
+      <div class="note">Wenn an dieser Stelle steht <span class="msg warn">Hintergrundjobs sind auf diesem Server nicht verfügbar (proc_open/exec gesperrt).</span>, müssen lange Aufgaben über die Kommandozeile gestartet werden – frage dann die Turnierleitung.</div>
+    </section>
+
     <!-- HILFE -->
     <section class="card" id="s-hilfe" data-roles="admin cashier orga viewer">
       <h2>Pannen &amp; schnelle Hilfe – „Was tun, wenn …?" <span class="tag">Hilfe</span></h2>
@@ -451,6 +512,12 @@
 
       <h3>… die Anmeldung plötzlich nicht mehr geht (längere Pause)?</h3>
       <p>Aus Sicherheitsgründen meldet das Programm Dich nach längerer Untätigkeit selbst ab. Dann einfach neu anmelden. Deshalb: bei Pausen und Schichtwechsel sauber <span class="btn-badge">Abmelden</span>.</p>
+
+      <h3>… der Dev-Ops-Bereich gesperrt ist oder der Knopf <span class="btn-badge">Dev-Ops</span> fehlt?</h3>
+      <p>Das ist so gewollt: Der Bereich ist nur im Testmodus und nur für die Rolle <span class="field-badge">Admin</span> sichtbar. Meldung <span class="msg err">Gesperrt: Dev-Ops ist nur im Entwicklungsmodus erlaubt.</span> bedeutet, dass das Programm im echten Betrieb läuft – hier darf nichts geleert werden. Frage bei Bedarf die Turnierleitung.</p>
+
+      <h3>… im Kill-Switch willst Du etwas rückgängig machen?</h3>
+      <p>Ein gesicherter Stand ist Dein Rettungsnetz. Ohne <span class="btn-badge">Datenbank sichern</span> davor gibt es keine Rücknahme. Bei Unsicherheit also immer <strong>erst sichern</strong>, dann handeln.</p>
     </section>
 
     <!-- GLOSSAR -->
@@ -466,6 +533,11 @@
           <tr><td><strong>Brücke (LaneCounter)</strong></td><td>Übergabe bezahlter Schwimmer an das Zeitnahme-Programm und Rückholen der gezählten Bahnen.</td></tr>
           <tr><td><strong>Voranmeldung</strong></td><td>Selbstanmeldung des Schwimmers über die Startseite, inklusive QR-Code für die Kasse.</td></tr>
           <tr><td><strong>Passkey</strong></td><td>Anmeldung ohne Passwort über Fingerabdruck, Gesicht oder Sicherheitsschlüssel.</td></tr>
+          <tr><td><strong>Kill-Switch</strong></td><td>Knopf im Testbereich, der die Datenbank vorher sichert und danach leert. Nur für Testläufe, nie im echten Betrieb.</td></tr>
+          <tr><td><strong>Backup</strong></td><td>Eine Sicherungskopie der Datenbank, mit der sich ein Stand wiederherstellen lässt. Entsteht über <span class="btn-badge">Datenbank sichern</span>.</td></tr>
+          <tr><td><strong>Übungsdaten</strong></td><td>Erfundene Test-Teilnehmer, Teams und Startnummern, mit denen man das Programm ohne echte Personen ausprobieren kann.</td></tr>
+          <tr><td><strong>Simulation (Zeitraffer)</strong></td><td>Ein nachgestellter Veranstaltungsverlauf. Mit <span class="field-badge">Geschwindigkeit ×1</span> in Echtzeit, mit höheren Werten (z. B. <span class="field-badge">×360</span>) läuft das 24-Stunden-Event stark beschleunigt ab.</td></tr>
+          <tr><td><strong>Entwicklungsmodus (Testmodus)</strong></td><td>Eine Einstellung, mit der das Programm zu Testzwecken läuft. Nur dann ist der Dev-Ops-Bereich für Admins überhaupt sichtbar.</td></tr>
         </tbody>
       </table>
     </section>

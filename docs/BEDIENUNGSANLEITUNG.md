@@ -37,3 +37,16 @@ Steuert Volltextsuche und Tab-Filterung im generierten Offline-HTML-Handbuch.
 - **Schritt:** 2 Der Wert im Zielfeld wird um den Schritt erhoeht bzw. verringert und auf min/max begrenzt.
 
 ---
+
+## Ablauf: devops-killswitch
+*Modul: `live_web.assets.devops`*
+
+Kill-Switch-Ablauf der Dev-Ops-Konsole (Sichern -> optional Leeren -> optional Admin-Reset).
+
+### Schritt-für-Schritt-Anleitung
+- **Schritt:** 1 "Datenbank sichern" ausloesen (devops_backup, bevorzugt als Hintergrundjob). *(Element: `#devops_backup, #devops_wipe, #devops_reset, #devops_joblog`)* → **Ergebnis:** Aktualisierter Status, Hinweisbox und laufende Job-Ausgabe.
+- **Schritt:** 2 "Sichern & leeren" mit Bestaetigung (devops_wipe); Fail-Closed: Backup immer vor Wipe.
+- **Schritt:** 3 Optional Standard-Admin anlegen (then_reset_users) bzw. "Benutzer zuruecksetzen".
+- **Schritt:** 4 Status neu laden und Job-Ausgabe ueber devops_job_tail beobachten.
+
+---
