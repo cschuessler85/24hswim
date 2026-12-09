@@ -20,7 +20,8 @@ live_app/config/http/.htpasswd
 !composer.lock
 !tsconfig*.json
 !jsconfig.json
-!config.json
+# SEC-01: kein globales "!config.json" mehr – es machte jedes beliebige config.json (z. B. mit
+# DB-Passwort) versionierbar. LaneCounters config.json wird ueber dessen eigenes (Sub-)Repo verwaltet.
 24hschwimmen.json
 supply_mask/.old/schwimmer-final.csv
 supply_mask/.old/teilnehmer.csv
