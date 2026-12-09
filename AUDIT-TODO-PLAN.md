@@ -272,3 +272,21 @@ Quellen: `SECURITY_DSGVO_AUDIT.md` (Delta 2026-12-08: SEC-01…SEC-05, DSGVO-01,
 - **HINWEIS-01** `proc_open`-Handle: entkoppelter Hintergrundjob wird bewusst nicht geschlossen; korrektes GC-/Plattformverhalten im Zielbetrieb zu beobachten (STAB-23 dokumentiert).
 - **HINWEIS-02** Backup ohne Snapshot: bei ruhendem Betrieb gedacht; Hinweis ausreichend.
 - **HINWEIS-03** Rate-Limit auf destruktive Endpunkte: Rolle + CSRF + Dev-Modus gelten als ausreichend; optionaler Throttle bleibt Backlog.
+
+---
+
+## 7. Voll-Audit (Security & DSGVO) 2026-12-08 ✅ abgeschlossen
+
+Voll-Audit über den gesamten Workspace (`lane_counter/` per Hard-Constraint ausgenommen); Ergebnis-Dokument `SECURITY_DSGVO_AUDIT.md` neu generiert.
+
+**Gesamtnote 🟢 GUT — release-tauglich.** Keine 🔴-/🟠-Funde.
+
+| Prio | Anzahl | IDs |
+| --- | --- | --- |
+| 🟡 MITTEL | 1 | SEC-01 |
+| 🔵 NIEDRIG | 4 | SEC-02, SEC-03, DSGVO-01, DSGVO-02 |
+| ℹ️ HINWEIS | 4 | HINWEIS-01…04 |
+
+- [x] **SEC-01** (MITTEL) Globales `.gitignore`-Whitelist `!config.json` entfernt — es hob den `*.json`-Schutz auf und machte jedes beliebige `config.json` (z. B. mit DB-Passwort) versionierbar. LaneCounters `config.json` wird über dessen eigenes Sub-Repo verwaltet.
+- [ ] **SEC-02 / SEC-03 / DSGVO-01 / DSGVO-02** und **HINWEIS-01…04**: dokumentierte NIEDRIG-/Hinweis-Funde; Umsetzung nach Priorisierung durch Corbi (kein Release-Blocker).
+- [x] Das behobene Dev-Ops-Delta (siehe Abschnitt 6) ist im Audit als „bestätigt/erledigt" referenziert, nicht erneut gemeldet.
