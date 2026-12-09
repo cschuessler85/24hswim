@@ -5,6 +5,8 @@
 !.env.example
 # Testsuite: Vorlage versionieren, die echte Konfiguration (tests/.env.test) bleibt ignoriert.
 !tests/.env.test.example
+# Ergebnis- und Laufzeitdateien der Testlaeufe (Ergebnis-JSONs, Wegwerf-Sessions) nicht versionieren.
+tests/_results/
 live_app/config/http/.htpasswd
 
 # --- Datenbanken und Laufzeitdaten ---
