@@ -13,7 +13,7 @@
  * @doc-source live_app/setup.sql
  * @doc-note live_app/setup.sql bleibt die fachliche Referenz des Schemas. Diese Datei haelt Bestands-
  *           installationen idempotent auf demselben Stand und muss inhaltlich mit setup.sql synchron bleiben.
- * @doc-note Diese Datei laeuft nur, wenn die Marker-Datei storage/.schema_v5.migrated fehlt oder der
+ * @doc-note Diese Datei laeuft nur, wenn die Marker-Datei storage/.schema_v6.migrated fehlt oder der
  *           CLI-Aufruf dies explizit erzwingt. Damit entfallen Metadata-Locks im normalen Requestpfad.
  * @doc-note Audit-Trigger werden nur erzeugt, wenn sie fehlen. Eine Erneuerung bestehender Trigger
  *           erfordert den expliziten CLI-Parameter --force-triggers.
@@ -54,7 +54,7 @@ function app_migration_storage_dir(): ?string
  */
 function app_migration_marker_path(): string
 {
-    return APP_ROOT . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . '.schema_v5.migrated';
+    return APP_ROOT . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . '.schema_v6.migrated';
 }
 
 /**
@@ -70,7 +70,7 @@ function app_migration_acquire_lock(float $timeoutSeconds = 5.0)
         return null;
     }
 
-    $handle = @fopen($dir . DIRECTORY_SEPARATOR . '.schema_v5.lock', 'c');
+    $handle = @fopen($dir . DIRECTORY_SEPARATOR . '.schema_v6.lock', 'c');
     if (!is_resource($handle)) {
         return null;
     }
@@ -115,11 +115,11 @@ function app_migration_write_marker(string $source = 'runtime'): bool
         return false;
     }
 
-    $payload = "schema=v5\n"
+    $payload = "schema=v6\n"
         . 'migrated_at=' . date('c') . "\n"
         . 'source=' . $source . "\n";
 
-    return @file_put_contents($dir . DIRECTORY_SEPARATOR . '.schema_v5.migrated', $payload) !== false;
+    return @file_put_contents($dir . DIRECTORY_SEPARATOR . '.schema_v6.migrated', $payload) !== false;
 }
 
 // @doc-section schema-introspection
@@ -353,6 +353,14 @@ function app_migration_table_statements(): array
                 UNIQUE KEY uniq_credential_id (credential_id),
                 KEY idx_webauthn_user_id (user_id),
                 CONSTRAINT fk_webauthn_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+        ",
+        'user_preferences' => "
+            CREATE TABLE IF NOT EXISTS user_preferences (
+                user_id INT NOT NULL PRIMARY KEY,
+                open_mode ENUM('inline','tab','window') NOT NULL DEFAULT 'inline',
+                updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                CONSTRAINT fk_user_preferences_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
             ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
         ",
     ];

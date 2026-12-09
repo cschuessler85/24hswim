@@ -11,7 +11,7 @@
  * @doc-side-effects Startet die Session, setzt das PHP-Fehlerverhalten, verbindet die Datenbank, setzt die
  *                  Audit-Session-Variablen und stoesst einmalig die Schema-Migration an.
  * @doc-note Seit der Entkopplung der Migrationen fuehrt diese Datei kein DDL mehr im Requestpfad aus.
- *           Solange storage/.schema_v5.migrated fehlt, wird scripts/migrate.php genau einmal eingebunden.
+ *           Solange storage/.schema_v6.migrated fehlt, wird scripts/migrate.php genau einmal eingebunden.
  * @doc-note Mit dem Konstanten-Schalter APP_MIGRATION_AUTORUN_DISABLED kann der automatische
  *           Migrationslauf unterdrueckt werden, etwa beim direkten CLI-Aufruf von migrate.php.
  */
@@ -406,13 +406,13 @@ try {
 // @doc-section schema-migration
 // @doc-purpose Prueft per Marker-Datei, ob das Schema bereits initialisiert wurde, und stoesst andernfalls
 //             genau einmal das entkoppelte Migrationsmodul scripts/migrate.php an.
-// @doc-note Der normale Requestpfad fuehrt kein DDL aus; sobald storage/.schema_v5.migrated existiert,
+// @doc-note Der normale Requestpfad fuehrt kein DDL aus; sobald storage/.schema_v6.migrated existiert,
 //           entfaellt jede weitere Pruefung und es wird ausschliesslich die Dateiexistenz geprueft.
 // @doc-note Die Parallelitaetssicherung (Advisory File-Lock) sowie das Schreiben der Marker-Datei liegen
 //           vollstaendig in app_migration_maybe_run() aus scripts/migrate.php.
 // @doc-note Ist APP_MIGRATION_AUTORUN_DISABLED definiert, wird der automatische Lauf unterdrueckt, damit
 //           der direkte CLI-Aufruf von scripts/migrate.php die Ausfuehrung allein steuert.
-$appMigrationMarker = APP_ROOT . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . '.schema_v5.migrated';
+$appMigrationMarker = APP_ROOT . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . '.schema_v6.migrated';
 if (!defined('APP_MIGRATION_AUTORUN_DISABLED') && !is_file($appMigrationMarker)) {
     require_once APP_ROOT . '/scripts/migrate.php';
     if (function_exists('app_migration_maybe_run')) {

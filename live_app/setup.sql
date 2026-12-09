@@ -160,6 +160,18 @@ CREATE TABLE IF NOT EXISTS webauthn_credentials (
   DEFAULT CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci;
 
+-- @doc-note user_preferences speichert benutzerbezogene Oberflaechen-Einstellungen (derzeit das
+--           Oeffnungsverhalten fuer Unterseiten: inline = im aktuellen Fenster, tab = neuer Tab,
+--           window = eigenes Fenster). Ein Datensatz je Benutzer; fehlt er, gilt der Standard inline.
+CREATE TABLE IF NOT EXISTS user_preferences (
+  user_id INT NOT NULL PRIMARY KEY,
+  open_mode ENUM('inline','tab','window') NOT NULL DEFAULT 'inline',
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_user_preferences_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+)
+  DEFAULT CHARACTER SET utf8mb4
+  COLLATE utf8mb4_unicode_ci;
+
 -- @doc-section initial-timeframes
 -- @doc-purpose Beispiel-Zeitfenster (Standard dieser Veranstaltung), abgeleitet aus den LaneCounter-Spezialzeiten.
 -- @doc-note Platzhalter-Anker 01.01.2000 12:00 (Samstag). Die Uhrzeiten bilden ein 24-Stunden-Event von Samstag
