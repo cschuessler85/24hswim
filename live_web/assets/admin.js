@@ -115,6 +115,50 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     settingsEventType.addEventListener('change', () => applyEventType(settingsEventType.value));
   }
+  // @doc-section settings-open-mode-client
+  // @doc-purpose Steuert das benutzerbezogene Oeffnungsverhalten fuer Unterseiten (Block 4) inklusive
+  //             sofortiger Anwendung und serverseitiger Speicherung.
+  // @doc-ui-flow settings-open-mode
+  // @doc-ui-step 1 Der Nutzer waehlt in den Einstellungen eine der drei Optionen (aktuelles Fenster, neuer Tab, neues Fenster).
+  // @doc-ui-step 2 Die Auswahl wird sofort am body-Datenattribut gesetzt und damit auf alle Unterseiten-Links angewandt.
+  // @doc-ui-step 3 Die Auswahl wird per AJAX benutzerbezogen gespeichert; eine Statuszeile informiert ueber das Ergebnis.
+  // @doc-ui-result Unterseiten oeffnen ab sofort im gewaehlten Ziel, auch nach einem Reload.
+  const settingsOpenMode = document.getElementById('settings_open_mode_select');
+  const settingsOpenModeStatus = document.getElementById('settings_open_mode_status');
+  if (settingsOpenMode) {
+    settingsOpenMode.addEventListener('change', () => {
+      const mode = settingsOpenMode.value;
+      // @doc-note Sofortige Anwendung: Der Klick-Handler der Unterseiten-Links liest den Modus bei jedem Klick neu.
+      document.body.setAttribute('data-admin-open-mode', mode);
+      if (!settingsOpenModeStatus) {
+        return;
+      }
+      settingsOpenModeStatus.hidden = false;
+      settingsOpenModeStatus.textContent = 'Wird gespeichert …';
+      const fetchJson = window.appFetchJson;
+      if (typeof fetchJson !== 'function') {
+        settingsOpenModeStatus.textContent = 'Speichern ist derzeit nicht möglich.';
+        return;
+      }
+      const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
+      fetchJson('admin.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ ajax_action: 'settings_save_open_mode', open_mode: mode, csrf_token: csrf })
+      }, 8000)
+        .then(({ ok, data }) => {
+          if (ok && data && data.success) {
+            settingsOpenModeStatus.textContent = 'Öffnungsverhalten gespeichert.';
+          } else {
+            settingsOpenModeStatus.textContent = (data && data.error) || 'Öffnungsverhalten konnte nicht gespeichert werden.';
+          }
+        })
+        .catch(() => {
+          settingsOpenModeStatus.textContent = 'Öffnungsverhalten konnte nicht gespeichert werden (Netzwerkfehler).';
+        });
+    });
+  }
+
   if (settingsResetBtn) {
     settingsResetBtn.addEventListener('click', () => {
       if (confirm('Möchten Sie wirklich alle lokal im Browser gespeicherten Daten löschen? Die Anmeldung bleibt bestehen. Die Seite wird danach neu geladen.')) {
@@ -743,12 +787,62 @@ html[data-admin-embedded-frame="true"][data-theme="dark"] .participant-actions-w
             frameDoc.head.appendChild(frameStyle);
           }
         }
+        // @doc-note Block 2: Frame exakt an die Inhaltshoehe anpassen, damit im Inline-Modus die ganze
+        //           Seite scrollt und der Frame keine eigene Scrollleiste zeigt.
+        sizeEmbeddedAdminFrame();
+        observeEmbeddedAdminFrame();
       } catch (error) {
         // Same-origin Unterseiten werden gestylt; bei Ausnahmen bleibt die Seite funktionsfaehig.
       }
     };
 
+    // @doc-section admin-embedded-frame-height
+    // @doc-purpose Passt die Hoehe des eingebetteten Frames an die Inhaltshoehe an, damit ausschliesslich
+    //             die Seite (und nicht der Frame) scrollt.
+    // @doc-note Same-origin Frame-Dokumente erlauben das direkte Messen der Inhaltshoehe. Ein ResizeObserver
+    //           haelt die Hoehe auch bei internen Aenderungen (z. B. aufgeklappte Listen) aktuell.
+    let embeddedFrameResizeObserver = null;
+    const sizeEmbeddedAdminFrame = () => {
+      try {
+        const frameDoc = adminContentIframe.contentDocument;
+        if (!frameDoc || !frameDoc.documentElement) {
+          return;
+        }
+        const docEl = frameDoc.documentElement;
+        const bodyEl = frameDoc.body;
+        const contentHeight = Math.max(docEl.scrollHeight, bodyEl ? bodyEl.scrollHeight : 0);
+        const currentHeight = parseFloat(adminContentIframe.style.height) || 0;
+        // @doc-note 1px-Hysterese verhindert eine ResizeObserver-Rueckkopplung bei stabiler Inhaltshoehe.
+        if (contentHeight > 0 && Math.abs(contentHeight - currentHeight) > 1) {
+          adminContentIframe.style.height = `${contentHeight}px`;
+        }
+      } catch (error) {
+        // Fremde oder noch leere Dokumente: Standardhoehe aus dem Stylesheet bleibt erhalten.
+      }
+    };
+    const observeEmbeddedAdminFrame = () => {
+      try {
+        const frameDoc = adminContentIframe.contentDocument;
+        if (!frameDoc || typeof ResizeObserver !== 'function') {
+          return;
+        }
+        if (embeddedFrameResizeObserver) {
+          embeddedFrameResizeObserver.disconnect();
+        }
+        embeddedFrameResizeObserver = new ResizeObserver(() => {
+          sizeEmbeddedAdminFrame();
+        });
+        embeddedFrameResizeObserver.observe(frameDoc.documentElement);
+        if (frameDoc.body) {
+          embeddedFrameResizeObserver.observe(frameDoc.body);
+        }
+      } catch (error) {
+        // Ohne ResizeObserver bleibt die einmalige Hoehenanpassung aktiv.
+      }
+    };
+
     adminContentIframe.addEventListener('load', syncEmbeddedAdminFrame);
+    window.addEventListener('resize', sizeEmbeddedAdminFrame);
     // @doc-note Iframe-Inhalt nach jedem Laden an den oberen Rand des Viewframes setzen.
     adminContentIframe.addEventListener('load', () => {
       try {
@@ -948,9 +1042,57 @@ html[data-admin-embedded-frame="true"][data-theme="dark"] .participant-actions-w
       });
     }
 
+    // @doc-section admin-open-target
+    // @doc-purpose Bestimmt und realisiert das Oeffnungsziel fuer Unterseiten-Links (Block 3/4).
+    // @doc-note Dashboard und Event-Kiosk tragen data-admin-open-target="tab" und oeffnen damit immer in
+    //           einem neuen Tab. Alle anderen Unterseiten folgen dem benutzerbezogenen body-Attribut
+    //           data-admin-open-mode (inline, tab oder window).
+    const getAdminOpenTarget = (link) => {
+      const fixed = link.getAttribute('data-admin-open-target');
+      if (fixed === 'inline' || fixed === 'tab' || fixed === 'window') {
+        return fixed;
+      }
+      const mode = document.body ? document.body.getAttribute('data-admin-open-mode') : 'inline';
+      return mode === 'tab' || mode === 'window' ? mode : 'inline';
+    };
+
+    // @doc-note F2: Feste Fenstergroesse, auf den sichtbaren Bildschirm gedeckelt und zentriert.
+    const openAdminSubpageInWindow = (url) => {
+      const availWidth = window.screen && window.screen.availWidth ? window.screen.availWidth : 1360;
+      const availHeight = window.screen && window.screen.availHeight ? window.screen.availHeight : 900;
+      const width = Math.min(1360, availWidth);
+      const height = Math.min(900, availHeight);
+      const left = Math.max(0, Math.round((availWidth - width) / 2));
+      const top = Math.max(0, Math.round((availHeight - height) / 2));
+      const features = `popup=yes,width=${width},height=${height},left=${left},top=${top}`;
+      const win = window.open(url, '_blank', features);
+      if (win) {
+        win.focus();
+      }
+    };
+
     adminFrameLinks.forEach((link) => {
       link.addEventListener('click', (event) => {
         if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+          return;
+        }
+        const target = getAdminOpenTarget(link);
+        // @doc-note Fuer Tab/Fenster die eigenstaendige Adresse (href, inkl. standalone) verwenden.
+        const standaloneUrl = String(link.getAttribute('href') || link.getAttribute('data-admin-frame-url') || '');
+        if (target === 'tab') {
+          setAdminMobileMenuOpen(false);
+          if (link.getAttribute('target') === '_blank') {
+            // @doc-note Target="_blank" des Links nativ nutzen: kein Popup-Blocker, neue Tab-Zuordnung.
+            return;
+          }
+          event.preventDefault();
+          window.open(standaloneUrl, '_blank', 'noopener');
+          return;
+        }
+        if (target === 'window') {
+          event.preventDefault();
+          openAdminSubpageInWindow(standaloneUrl);
+          setAdminMobileMenuOpen(false);
           return;
         }
         event.preventDefault();

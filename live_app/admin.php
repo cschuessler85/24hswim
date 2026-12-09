@@ -19,6 +19,7 @@ require_once __DIR__ . '/includes/admin_participant_endpoints.php';
 require_once __DIR__ . '/includes/admin_team_endpoints.php';
 require_once __DIR__ . '/includes/admin_webauthn_endpoints.php';
 require_once __DIR__ . '/includes/admin_devops_endpoints.php';
+require_once __DIR__ . '/includes/admin_settings_endpoints.php';
 
 // @doc-section logout-and-entry
 // @doc-purpose Behandelt fruehe Admin-Einstiege wie Logout, bevor weitere Controller-Logik ausgefuehrt wird.
@@ -54,6 +55,8 @@ $current_user = auth_current_user($pdo);
 $is_logged_in = $current_user !== null;
 $basic_auth_user = auth_http_user();
 $basic_auth_detected = $basic_auth_user !== null;
+// @doc-note Benutzerbezogenes Oeffnungsverhalten fuer Unterseiten (F1=B, serverseitig gespeichert).
+$current_open_mode = $is_logged_in ? admin_get_user_open_mode($pdo, (int)($current_user['id'] ?? 0)) : 'inline';
 
 $login_mode_label = 'Benutzer-Login';
 $login_mode_message = 'Login ist nur per Benutzername/Passwort möglich.';
@@ -162,6 +165,9 @@ if ($is_logged_in) {
         exit;
     }
     if (admin_handle_devops_ajax($pdo, $current_user ?? [])) {
+        exit;
+    }
+    if (admin_handle_settings_ajax($pdo, $current_user ?? [])) {
         exit;
     }
 
@@ -722,7 +728,7 @@ if ($can_manage_users) {
     <meta name="csrf-token" content="<?php echo escape(csrf_token_get()); ?>" />
     <link rel="stylesheet" href="<?php echo escape($assetBase . '/assets/admin.css'); ?>?v=<?php echo escape(app_asset_version('assets/admin.css')); ?>" />
   </head>
-  <body class="admin-page" data-can-pay="<?php echo $can_pay ? '1' : '0'; ?>" data-can-change-num="<?php echo $can_change_num ? '1' : '0'; ?>">
+  <body class="admin-page" data-admin-open-mode="<?php echo escape($current_open_mode); ?>" data-can-pay="<?php echo $can_pay ? '1' : '0'; ?>" data-can-change-num="<?php echo $can_change_num ? '1' : '0'; ?>">
     <script src="<?php echo escape($assetBase . '/assets/admin-sidebar-init.js'); ?>?v=<?php echo escape(app_asset_version('assets/admin-sidebar-init.js')); ?>"></script>
     <div class="page">
       <div class="container u-w-full" >
@@ -870,8 +876,8 @@ if ($can_manage_users) {
                           <a class="btn btn-secondary admin-link-btn" href="numbers.php?standalone=1" target="_blank" rel="noopener noreferrer" data-admin-frame-url="numbers.php" data-admin-frame-title="Startnummern">Startnummern</a>
                         <?php endif; ?>
                         <?php if ($can_dashboard_page): ?>
-                          <a class="btn btn-secondary admin-link-btn" href="dashboard/dashboard.php" target="_blank" rel="noopener noreferrer" data-admin-frame-url="dashboard/dashboard.php" data-admin-frame-title="Dashboard">Dashboard</a>
-                          <a class="btn btn-secondary admin-link-btn" href="dashboard/eventlifkiosk.php?standalone=1" target="_blank" rel="noopener noreferrer" data-admin-frame-url="dashboard/eventlifkiosk.php" data-admin-frame-title="Event Live Kiosk">Event Kiosk</a>
+                          <a class="btn btn-secondary admin-link-btn" href="dashboard/dashboard.php" target="_blank" rel="noopener noreferrer" data-admin-frame-url="dashboard/dashboard.php" data-admin-frame-title="Dashboard" data-admin-open-target="tab">Dashboard</a>
+                          <a class="btn btn-secondary admin-link-btn" href="dashboard/eventlifkiosk.php?standalone=1" target="_blank" rel="noopener noreferrer" data-admin-frame-url="dashboard/eventlifkiosk.php" data-admin-frame-title="Event Live Kiosk" data-admin-open-target="tab">Event Kiosk</a>
                         <?php endif; ?>
                         <?php if ($can_manage_teams): ?>
                           <button type="button" class="btn btn-secondary admin-nav-btn" data-admin-target="teams_manage" aria-controls="teams_manage" title="Verwaltet Teams und Teamzuordnungen">Teams</button>
@@ -882,8 +888,7 @@ if ($can_manage_users) {
                     <div class="admin-side-subgroup">
                       <p class="sidebar-label">Verwaltung</p>
                       <nav class="admin-nav" aria-label="Verwaltung">
-                        <button type="button" class="btn btn-secondary admin-nav-btn" data-admin-target="profile" aria-controls="profile" title="Bearbeitet Ihr eigenes Profil (Name, Rolle, Passwort)">Mein Profil bearbeiten</button>
-                        <button type="button" class="btn btn-secondary admin-nav-btn" data-admin-target="settings" aria-controls="settings" title="Öffnet die Systemeinstellungen (Design, Sprache, Reset)">Einstellungen</button>
+                        <button type="button" class="btn btn-secondary admin-nav-btn" data-admin-target="settings" aria-controls="settings" title="Öffnet die Systemeinstellungen (Profil, Design, Sprache, Öffnungsverhalten, Reset)">Einstellungen</button>
                         <?php if ($can_manage_users): ?>
                           <button type="button" class="btn btn-secondary admin-nav-btn" data-admin-target="users" aria-controls="users" title="Verwaltet Benutzerkonten und Zugriffstokens">Nutzerverwaltung</button>
                         <?php endif; ?>
@@ -933,10 +938,6 @@ if ($can_manage_users) {
                     <div class="admin-side-group-head">
                     </div>
                     <div class="admin-session-actions">
-                      <button type="button" class="btn btn-secondary" data-theme-toggle="1" aria-pressed="false">
-                        <span class="admin-session-action-icon" aria-hidden="true">&#9790;</span>
-                        <span class="admin-session-action-label">Dunkelmodus</span>
-                      </button>
                       <form method="post" action="admin.php">
                         <input type="hidden" name="action" value="logout">
                         <input type="hidden" name="csrf_token" value="<?php echo escape(csrf_token_get()); ?>">
@@ -1143,6 +1144,25 @@ if ($can_manage_users) {
                   <p class="muted u-m-0" >Legt die primäre Akzentfarbe für Buttons und Hervorhebungen fest.</p>
                 </div>
               </div>
+            </div>
+
+            <div class="panel admin-anchor-target u-mt-12" id="settings_open_mode" data-admin-anchor-label="Öffnungsverhalten" >
+              <h3 class="u-m-block-10">Öffnungsverhalten</h3>
+              <p class="muted u-m-block-10" >Legt fest, wie Unterseiten wie Datenexport, Zeitfenster oder Dev-Ops geöffnet werden. Die Einstellung wird für dein Benutzerkonto gespeichert und gilt für alle Unterseiten. Dashboard und Event-Kiosk öffnen immer in einem neuen Tab.</p>
+              <div class="field u-maxw-320" >
+                <label for="settings_open_mode_select">Unterseiten öffnen …</label>
+                <select id="settings_open_mode_select" name="settings_open_mode_select">
+                  <option value="inline" <?php echo $current_open_mode === 'inline' ? 'selected' : ''; ?>>Im aktuellen Fenster (im Admin-Bereich)</option>
+                  <option value="tab" <?php echo $current_open_mode === 'tab' ? 'selected' : ''; ?>>In einem neuen Tab</option>
+                  <option value="window" <?php echo $current_open_mode === 'window' ? 'selected' : ''; ?>>In einem neuen Fenster (feste Größe)</option>
+                </select>
+              </div>
+              <ul class="muted u-m-block-10" >
+                <li><strong>Im aktuellen Fenster:</strong> Die Unterseite wird direkt im Admin-Bereich geladen; beim Scrollen scrollt die ganze Seite.</li>
+                <li><strong>Neuer Tab:</strong> Die Unterseite öffnet sich in einem neuen Browser-Tab.</li>
+                <li><strong>Neues Fenster:</strong> Die Unterseite öffnet sich in einem eigenen, zentrierten Fenster mit fester Größe.</li>
+              </ul>
+              <p class="muted u-m-0" id="settings_open_mode_status" role="status" aria-live="polite" hidden></p>
             </div>
 
             <div class="panel admin-anchor-target u-mt-12" id="settings_language_panel" data-admin-anchor-label="Sprache" >
