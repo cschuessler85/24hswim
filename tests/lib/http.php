@@ -24,7 +24,8 @@ $GLOBALS['th_curl_headers'] = $GLOBALS['th_curl_headers'] ?? [];
  * @param string $method HTTP-Methode (GET, POST, HEAD, PUT, DELETE, OPTIONS).
  * @param string $url Ziel-URL.
  * @param array<string,mixed> $opt Optionen: post(array), json(array|string), raw(string), headers(array),
- *        cookies(string Pfad), timeout(int s), follow(bool), auth(array), ua(string), insecure(bool).
+ *        cookies(string Pfad), timeout(int s), follow(bool), auth(array), ua(string), insecure(bool),
+ *        ca_bundle(string Pfad zu CA-Bundle, ueberschreibt TH_CA_BUNDLE).
  * @return array{status:int,headers:array<string,string>,body:string,time_ms:float,error:string,final_url:string}
  */
 function th_http(string $method, string $url, array $opt = []): array
@@ -165,6 +166,8 @@ function th_curl_prepare(string $method, string $url, array $opt = [])
         $headers[] = 'Content-Type: application/x-www-form-urlencoded';
     }
 
+    $insecure = (bool)($opt['insecure'] ?? (th_cfg('TH_INSECURE', '0') === '1'));
+
     $opts = [
         CURLOPT_URL            => $url,
         CURLOPT_CUSTOMREQUEST  => $method,
@@ -175,12 +178,20 @@ function th_curl_prepare(string $method, string $url, array $opt = [])
         CURLOPT_CONNECTTIMEOUT => (int)($opt['connect_timeout'] ?? 8),
         CURLOPT_FOLLOWLOCATION => (bool)($opt['follow'] ?? false),
         CURLOPT_MAXREDIRS      => (int)($opt['max_redirects'] ?? 5),
-        CURLOPT_SSL_VERIFYPEER => !($opt['insecure'] ?? false),
-        CURLOPT_SSL_VERIFYHOST => ($opt['insecure'] ?? false) ? 0 : 2,
+        CURLOPT_SSL_VERIFYPEER => !$insecure,
+        CURLOPT_SSL_VERIFYHOST => $insecure ? 0 : 2,
         CURLOPT_HTTPHEADER     => $headers,
     ];
     if ($body !== null) {
         $opts[CURLOPT_POSTFIELDS] = $body;
+    }
+    if (!$insecure) {
+        // Lokales CA-Bundle (z.B. TLS-Interception durch Virenscanner) explizit vorgeben;
+        // curl.cainfo/CURL_CA_BUNDLE werden in dieser Umgebung nicht zuverlaessig ausgewertet.
+        $caBundle = (string)($opt['ca_bundle'] ?? th_cfg('TH_CA_BUNDLE', ''));
+        if ($caBundle !== '' && is_file($caBundle)) {
+            $opts[CURLOPT_CAINFO] = $caBundle;
+        }
     }
     if (!empty($opt['auth'])) {
         $opts[CURLOPT_HTTPAUTH] = CURLAUTH_BASIC;
