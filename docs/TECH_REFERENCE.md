@@ -132,7 +132,7 @@ Die Dev-Ops-Konsole ist ein **reines Werkzeug für Test-/Entwicklungsumgebungen*
 **Zugriffs- und Sicherheitsmodell:**
 
 - **Gate 1 – Modus:** `devops_is_enabled()` prüft `app_security_is_dev()` bzw. `APP_ENV ∈ {development, dev, local}`. Ist der Modus nicht aktiv, zeigt die Seite einen Sperrhinweis („Gesperrt … Fail-Closed") und alle schreibenden Aktionen bleiben gesperrt.
-- **Gate 2 – Rolle:** `role === 'admin'`. Lesende Aktionen (`devops_status`, `devops_report`, `devops_job_tail`) sind per GET erlaubt; alle ändernden Aktionen verlangen `POST` (`app_require_post()`), einen gültigen `csrf_token` (`csrf_token_verify()`) und den Entwicklungsmodus.
+- **Gate 2 – Rolle:** `role === 'admin'`. Nur die rein lesenden Statusaktionen (`devops_status`, `devops_report`) sind per GET erlaubt; `devops_job_tail` (liest Job-Logs) sowie alle ändernden Aktionen verlangen `POST` (`app_require_post()`), einen gültigen `csrf_token` (`csrf_token_verify()`) und den Entwicklungsmodus (SEC-04).
 - **Menüzugang:** Der „Dev-Ops"-Knopf erscheint in `live_app/admin.php` nur, wenn `$is_logged_in && $role === 'admin' && devops_is_enabled()`; er öffnet `devops.php` in einem neuen Tab/Frame.
 - **Kein Klartext-Secret im Code (SEC-02):** Das Standard-Adminpasswort für den Benutzer-Reset kommt aus der `.env` (`DEVOPS_DEFAULT_ADMIN_PASS`), sonst interaktiv über STDIN (CLI) bzw. Formularfeld (Web). Ohne Passwort kein Konto (Fail-Closed).
 - **Formulare nie per GET (STAB-20):** Alle vier Dev-Ops-Formulare nutzen `method="post"` und blockieren den nativen Submit per JS (`preventDefault`), damit u. a. das Passwort nie in URL/History landet.
@@ -514,13 +514,13 @@ Grundberechtigung `exports.participants`.
 
 ### 3.14 Dev-Ops-Konsole (nur Entwicklungsmodus) — `live_app/devops.php` + `includes/admin_devops_endpoints.php`
 
-Gemeinsame Voraussetzungen: `role === 'admin'`. Lesende Aktionen sind per GET erlaubt; alle ändernden Aktionen verlangen `POST` + CSRF-Token **und** `devops_is_enabled()` (Fail-Closed). Dispatch über `admin_handle_devops_ajax()`; jeder Handler antwortet über `app_json_response()` und gibt `bool` zurück.
+Gemeinsame Voraussetzungen: `role === 'admin'`. Nur die rein lesenden Statusaktionen (`devops_status`, `devops_report`) sind per GET erlaubt; `devops_job_tail` (liest Job-Logs) und alle ändernden Aktionen verlangen `POST` + CSRF-Token **und** `devops_is_enabled()` (Fail-Closed, SEC-04). Dispatch über `admin_handle_devops_ajax()`; jeder Handler antwortet über `app_json_response()` und gibt `bool` zurück.
 
 | AJAX-Aktion | Methode | Berechtigung | Parameter | Antwort |
 |---|---|---|---|---|
 | `devops_status` | GET | `admin` | – | `{success, enabled, cli, stats{…}, consistency{…}, critical[], server_time}` |
 | `devops_report` | GET | `admin` | `since` (Y-m-d, optional) | `{success, report{generated_at, stats, consistency, critical[], journal{since,total,by_mode,errors,latest[]}}}` |
-| `devops_job_tail` | GET | `admin` | `log` (Basisname `devops_job_*.log`) | `{success, log, lines[]}` (max. 300 Zeilen) |
+| `devops_job_tail` | POST | `admin` + CSRF | `log` (Basisname `devops_job_*.log`) | `{success, log, lines[]}` (max. 300 Zeilen) |
 | `devops_backup` | POST | `admin` + Dev-Modus + CSRF | – | `{success, job, pid, log}` (Job) bzw. `{success, file, bytes, sync:true}` (Fallback) |
 | `devops_wipe` | POST | `admin` + Dev-Modus + CSRF | `with_users` (0/1), `then_reset_users` (0/1) | `{success, job, pid, log}` (Job) bzw. `{success, backup_file, backup_bytes, cleared[], reset_user?, reset_ok?}` (Fallback) |
 | `devops_reset_users` | POST | `admin` + Dev-Modus + CSRF | `username`, `password` (leer = `.env`), `role` | `{success, user, role}` |

@@ -6,8 +6,8 @@ Lebendes Arbeitsdokument. Speist sich aus den Trae-Audit-Durchgängen.
 |---|---|
 | **Projekt** | `24h-Schwimmen` (Check Deck – Eventmanager) |
 | **Quelle Durchgang 1** | `Durchgang 1: SECURITY_DSGVO_AUDIT.md` — 19 Funde, SEC-01…SEC-19 |
-| **Status** | Durchgang 1/3 **komplett abgeschlossen 2026-11-25** — Phase 1 (Blocker) und Phase 2 (Härtung & Hygiene) vollständig umgesetzt; **SEC-12 Teil 2 per SSH bestätigt (PHP 8.5)**; offen nur noch die **manuelle Phase 0: SEC-01 (Corbi)** · Durchgang 2/3 **abgeschlossen 2026-11-26** (ARCH-01…ARCH-17) · finale Abnahme-Nachzügler **N-01…N-06 erledigt 2026-11-26** · Durchgang 3/3 **ausstehend** |
-| **Stand** | 2026-11-26 |
+| **Status** | Durchgang 1/3 **komplett abgeschlossen 2026-11-25** — Phase 1 (Blocker) und Phase 2 (Härtung & Hygiene) vollständig umgesetzt; **SEC-12 Teil 2 per SSH bestätigt (PHP 8.5)**; offen nur noch die **manuelle Phase 0: SEC-01 (Corbi)** · Durchgang 2/3 **abgeschlossen 2026-11-26** (ARCH-01…ARCH-17) · finale Abnahme-Nachzügler **N-01…N-06 erledigt 2026-11-26** · **Dev-Ops-/Kill-Switch-Delta (Durchgang 4) abgeschlossen 2026-12-08** (SEC-01…05, DSGVO-01, STAB-18…23, PERF-18/19, ARCH-18…22, DOC-18…20) |
+| **Stand** | 2026-12-08 |
 | **Abgrenzung** | `lane_counter/` gemäß Projekt-Hard-Constraint ausgenommen |
 
 > Hinweis: Die im Repo vorhandene `SECURITY_DSGVO_AUDIT.md` (Datum 2026-10-22, 16 Funde, alte Nummerierung) ist durch diese 19er-Nummerierung inhaltlich überholt und wird nach Abschluss aller Durchgänge neu generiert.
@@ -217,8 +217,8 @@ Legende: ✅ = umgesetzt/verifiziert · offen = Folgeblöcke (Block 2C bzw. Durc
 
 ### 4.4 Durchgang 3/3
 
-- [ ] Durchgang 3/3 einarbeiten.
-- [ ] Abschließend `SECURITY_DSGVO_AUDIT.md` neu generieren (Voll-Audit über gesamten Workspace).
+- [x] Durchgang 3/3 als fokussiertes **Dev-Ops-/Kill-Switch-Delta** eingearbeitet — siehe Abschnitt 6 (SEC-01…05, DSGVO-01, STAB-18…23, PERF-18/19, ARCH-18…22, DOC-18…20).
+- [ ] Abschließend `SECURITY_DSGVO_AUDIT.md` als Voll-Audit über den gesamten Workspace neu generieren.
 
 ---
 
@@ -233,3 +233,42 @@ Quelle: Nachzügler-Liste aus dem finalen Abnahme-Check (unmittelbar nach Block 
 - [x] **N-05** `live_web/assets/style.css` (Mobile-Ansicht `#participants_list`): `participant_laps` → `order: 8` ergänzt; `registered_at` → 9, `id` → 10, `paid` → 11, `actions` → 12 nachgezogen.
 - [x] **N-06** `live_web/bridge.php:9`: `@doc-output` korrigiert; in `admin_{cashier,participant,team,webauthn}_endpoints.php` bei schreibenden Actions `app_require_post()` vor der CSRF-Prüfung ergänzt (8 Stellen) und die doppelten `header('Content-Type: application/json')` entfernt (lesende `search`-Actions bleiben GET-fähig und behalten kein `app_require_post()`).
 - [x] **Abschluss** `php -l` über die 10 geänderten PHP-Dateien (0 Fehler), `node --check` für `event_live.js`/`json_live.js` (0 Fehler), `py docs/build.py` fehlerfrei; Plan aktualisiert.
+
+---
+
+## 6. Dev-Ops-/Kill-Switch-Delta (Durchgang 4) ✅ abgeschlossen 2026-12-08
+
+Quellen: `SECURITY_DSGVO_AUDIT.md` (Delta 2026-12-08: SEC-01…SEC-05, DSGVO-01, HINWEIS-01…03) und `ARCHITECTURE_QUALITY_AUDIT.md` Teil II (STAB-18…STAB-23, PERF-18/19, ARCH-18…ARCH-22, DOC-18…DOC-20). Kein 🔴-KRITISCH-Fund. Alle Findings umgesetzt; HINWEISE bewusst dokumentiert.
+
+### 6.1 Security & DSGVO
+
+- [x] **SEC-01 / STAB-18** `devops_lib.php::devops_reset_users()`: `TRUNCATE` (DDL) aus der Transaktion gezogen; die Transaktion schützt nur noch den `INSERT`-Writeback (kein impliziter Commit). `@doc-note STAB-18/SEC-01`.
+- [x] **SEC-02 / STAB-19** Klartext-Konstante `DEVOPS_DEFAULT_ADMIN_PASS` entfernt; `devops_default_admin_pass()` liest nur noch aus `.env` (`DEVOPS_DEFAULT_ADMIN_PASS`) bzw. interaktiv (CLI/Formular). Keine Passwortanzeige mehr in UI/CLI (`devops.php`, `scripts/devops.php`).
+- [x] **SEC-03** `seed_test_data.php`: `auth_password_hash()` (ARGON2ID) statt `password_hash(..., PASSWORD_DEFAULT)`; Klartext-Testzugangsdaten nur noch mit explizitem `--show-credentials`.
+- [x] **SEC-04** `admin_devops_endpoints.php`: `devops_job_tail` aus der GET-Readonly-Liste entfernt (`$readOnly = ['devops_status','devops_report']`); Logabruf jetzt POST + CSRF (`$_POST['log']`); `devops.js::watchJob()` entsprechend auf POST umgestellt.
+- [x] **SEC-05** `scripts/devops.php::devops_run_php()`: Shell-String/`escapeshellarg`/`passthru` durch die Array-Form von `proc_open` ersetzt (kein Shell).
+- [x] **DSGVO-01** `devops_lib.php`: `devops_pseudonym()` (SHA-256/`DEVOPS_LOG_PEPPER`, 12 Hex); Journal speichert `user_ref` statt Benutzername (`reset-users` in Web + CLI); `devops_journal()` entfernt defensiv `user`/`username`/`password`. Neu `devops_backups_prune()` (Retention via `DEVOPS_BACKUP_KEEP_DAYS`, Default 14), aufgerufen am Ende von `devops_backup_database()`.
+
+### 6.2 Architektur / Stabilität / Performance
+
+- [x] **STAB-20** Alle Dev-Ops-Formulare `method="post"` + JS-`preventDefault` (kein Passwort in URL/History).
+- [x] **STAB-21** `security_bootstrap.php::app_timezone_apply()` (liest `APP_TIMEZONE`, Default `Europe/Berlin`), aufgerufen in `db_connect.php`.
+- [x] **STAB-22** `scripts/devops.php`: Return-Check von `file_put_contents()` (Profil-Abbruch bei Fehler); `devops_run_php()` nutzt die `proc_open`-**Env-Array**-Form → kein `putenv`-Leck mehr.
+- [x] **STAB-23** `devops_run_cli_background()`: `$pipes = []` vor `proc_open`; das bewusste Nicht-Schließen (entkoppelter Job) ist dokumentiert.
+- [x] **PERF-18** Backup/Wipe laufen bevorzugt als Hintergrundjob (`devops_run_cli_background`, Status/Log via `devops_job_tail`); synchroner Fallback nur, wenn `proc_open` gesperrt ist.
+- [x] **PERF-19** `seed_test_data.php`: `$dupCheck`/`$codeCheck`/`$stCheck` einmalig vor der Teilnehmer-Schleife vorbereitet; neue Teilnehmer-ID über `lastInsertId()` statt `SELECT id … WHERE code =`.
+- [x] **ARCH-18** `live_app/backup.php` delegiert vollständig an `devops_backup_database()` (Single Source, inkl. Retention) — keine driftende Zweitimplementierung mehr.
+- [x] **ARCH-19** Neues Modul `live_app/includes/cli_args.php` (`cli_parse_args`/`cli_parse_opts`); `scripts/devops.php::devops_parse_args()` und `seed_test_data.php::seed_parse_opts()` delegieren dorthin.
+- [x] **ARCH-20** Sidebar-Link in `admin.php` auf `devops.php?standalone=1`; `devops.php` behandelt `$is_standalone` (`page-shell-standalone`).
+- [x] **ARCH-21** Semantische Design-Tokens in `style.css` (`--surface-muted`, `--surface-code`, `--code-bg/-text`, `--success-bg/-text`, `--danger-bg`); `devops.css` referenziert sie inkl. Dark-Mode-Override.
+- [x] **ARCH-22** `admin_devops_json_response()` bewusst modul-lokal belassen; `@doc-note` verweist auf die bewusste Duplikation zu `admin_audit_json_response()`.
+- [x] **DOC-18** `@doc-param`/`@doc-return` in allen zuvor lückenhaften Funktionsblöcken (`devops_lib.php`, `scripts/devops.php`, `admin_devops_endpoints.php`, `seed_test_data.php`) ergänzt; doppelte `@param`/`@return` bereinigt.
+- [x] **DOC-19** `@doc-kind` korrigiert: `devops.css` → `style`, `devops.js` → `frontend-controller`, `seed_test_data.php` → `script`.
+- [x] **DOC-20** `devops.js`: `@doc-ui-flow devops-killswitch` mit `@doc-ui-step` 1–4 (Backup → Wipe → Reset → Status/Job-Watch).
+- [x] **Abschluss** `php -l` über alle geänderten PHP-Dateien (0 Fehler), `node --check live_web/assets/devops.js` (0 Fehler); `docs/TECH_REFERENCE.md` auf das neue `devops_job_tail`-Verhalten (POST) korrigiert.
+
+### 6.3 Bewusst nicht umgesetzt (Hinweise)
+
+- **HINWEIS-01** `proc_open`-Handle: entkoppelter Hintergrundjob wird bewusst nicht geschlossen; korrektes GC-/Plattformverhalten im Zielbetrieb zu beobachten (STAB-23 dokumentiert).
+- **HINWEIS-02** Backup ohne Snapshot: bei ruhendem Betrieb gedacht; Hinweis ausreichend.
+- **HINWEIS-03** Rate-Limit auf destruktive Endpunkte: Rolle + CSRF + Dev-Modus gelten als ausreichend; optionaler Throttle bleibt Backlog.

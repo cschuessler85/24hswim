@@ -574,6 +574,8 @@ Delegiert an den zentralen Helper app_json_response und beendet die Anfrage.
 
 > **Hinweis:** ARCH-10: Einheitliche JSON-Antworten ueber app_json_response() aus security_bootstrap.php.
 
+> **Hinweis:** ARCH-22: Bewusste, minimale Duplikation zu admin_devops_json_response() (identischer Ein-Zeilen-
+
 #### `live_app.includes.admin_audit_endpoints.admin_handle_audit_ajax`
 Behandelt Audit-Anzeige und -Loeschaktionen zentral und prueft dabei Rolle und CSRF-Token.
 
@@ -640,6 +642,8 @@ Einheitliche JSON-Antwort ueber den zentralen Helper app_json_response().
 - `int $status HTTP-Statuscode, Standard 200.`
 
 **Rückgabe:** `never Die Funktion beendet den Request.`
+
+> **Hinweis:** ARCH-22: Bewusste, minimale Duplikation zu admin_audit_json_response() (identischer Ein-Zeilen-
 
 #### `live_app.includes.admin_devops_endpoints.admin_devops_current_ajax_action`
 Bestimmt die Aktion so, dass bei POST-Requests der Body Vorrang vor der URL hat.
@@ -1128,6 +1132,36 @@ Prueft, ob ein HTTP-Auth-Logout angefordert wurde.
 
 ---
 
+## Modul: `live_app.includes.cli_args` (library)
+**Datei:** `live_app/includes/cli_args.php`  
+**Zweck:** Einheitlicher Parser fuer CLI-Argumente (--key=value und Positionsparameter). Er beseitigt
+
+| Eigenschaft | Beschreibung |
+| :--- | :--- |
+| **Einstieg (`@doc-entry`)** | Wird von privaten CLI-Skripten per require_once eingebunden. |
+| **Eingaben (`@doc-input`)** | Roh-Argumentliste (typisch globales $argv). |
+| **Ausgaben (`@doc-output`)** | Assoziative Optionsliste bzw. Modus plus Optionsliste. |
+| **Seiteneffekte (`@doc-side-effects`)** | Keine (reine Funktionen). |
+
+### Funktionen
+#### `live_app.includes.cli_args.cli_parse_args`
+Trennt den ersten Positionsparameter (Modus) von --key=value-Optionen.
+
+**Parameter:**
+- `array<int,string> $argv Rohargumente (inkl. Programmpfad an Position 0).`
+
+**Rückgabe:** `array{mode:string,opts:array<string,string>} Modus und Optionsliste.`
+
+#### `live_app.includes.cli_args.cli_parse_opts`
+Kompakter Zugriff auf die Optionsliste fuer Skripte ohne Modusparameter.
+
+**Parameter:**
+- `array<int,string> $argv Rohargumente (inkl. Programmpfad an Position 0).`
+
+**Rückgabe:** `array<string,string> Optionsliste ohne fuehrendes "--" (Wert "1" bei Flags ohne "=").`
+
+---
+
 ## Modul: `live_app.includes.db_connect` (bootstrap)
 **Datei:** `live_app/includes/db_connect.php`  
 **Zweck:** Initialisiert Umgebung, Session, Datenbankverbindung und Audit-Kontext und ist die einzige
@@ -1246,6 +1280,16 @@ Liefert den taeglichen JSONL-Journalpfad.
 
 **Rückgabe:** `string Absoluter Dateipfad.`
 
+#### `live_app.includes.devops_lib.devops_pseudonym`
+Pseudonymisiert Benutzernamen fuer das Journal, damit keine Klartext-PII protokolliert wird (DSGVO-01).
+
+**Parameter:**
+- `string $value Rohwert (z. B. Benutzername).`
+
+**Rückgabe:** `string Erste 12 Hex-Zeichen des SHA-256-Hashes oder Leerstring bei leerer Eingabe.`
+
+> **Hinweis:** Der Bezeichner bleibt stabil, erlaubt also die Zuordnung mehrerer Vorgaenge desselben Kontos,
+
 #### `live_app.includes.devops_lib.devops_journal`
 Protokolliert jeden Dev-Ops-Schritt maschinenlesbar (PII-frei) fuer die Auswertung.
 
@@ -1256,6 +1300,8 @@ Protokolliert jeden Dev-Ops-Schritt maschinenlesbar (PII-frei) fuer die Auswertu
 **Rückgabe:** `void`
 
 > **Hinweis:** Fehler beim Schreiben duerfen den Ablauf nicht unterbrechen; sie werden geloggt.
+
+> **Hinweis:** DSGVO-01: Benutzernamen werden nur als Pseudonym (user_ref) protokolliert; ein etwaig uebergebenes
 
 #### `live_app.includes.devops_lib.devops_tables`
 Bestimmt die tatsaechlich existierenden Fach- und LaneCounter-Tabellen (Whitelist).
@@ -1277,6 +1323,16 @@ Sichert Struktur und Daten aller Tabellen, bevor eine destruktive Aktion ausgefu
 **Rückgabe:** `array{ok:bool,file:string,bytes:int,error:string} Ergebnis mit Pfad und Groesse.`
 
 > **Hinweis:** Der Datenbankname wird hart validiert und fuer den Dateinamen bereinigt (SEC-14).
+
+#### `live_app.includes.devops_lib.devops_backups_prune`
+Begrenzt die Zahl der Sicherungen auf die letzten Tage (Datenminimierung, DSGVO-01).
+
+**Parameter:**
+- `int $keepDays Aufbewahrungsdauer in Tagen (Standard 14, ueber DEVOPS_BACKUP_KEEP_DAYS ueberschreibbar).`
+
+**Rückgabe:** `int Anzahl der geloeschten Dateien.`
+
+> **Hinweis:** Loescht ausschliesslich Dateien auf oberster Ebene im privaten Backup-Verzeichnis, die dem
 
 #### `live_app.includes.devops_lib.devops_wipe_tables`
 Entfernt alle Datensaetze der uebergebenen (whitelisted) Tabellen.
@@ -1939,6 +1995,14 @@ Liefert einen absoluten Pfad innerhalb des privaten storage-Verzeichnisses.
 
 **Rückgabe:** `string Absoluter Verzeichnispfad.`
 
+#### `live_app.includes.security_bootstrap.app_timezone_apply`
+Setzt eine einheitliche Anwendungszeitzone (STAB-21), damit Zeitstempel in Logs
+
+
+**Rückgabe:** `string Die tatsaechlich gesetzte Zeitzone.`
+
+> **Hinweis:** Die Zeitzone stammt aus APP_TIMEZONE; Standard ist Europe/Berlin passend zum Veranstaltungsort.
+
 #### `live_app.includes.security_bootstrap.app_log_error`
 Schreibt eine Fehlermeldung mit Zeitstempel in storage/logs/app-error.log.
 
@@ -2230,6 +2294,8 @@ Trennt den ersten Positionsparameter (Modus) von --key=value-Optionen.
 - `array<int,string> $argv Rohargumente.`
 
 **Rückgabe:** `array{mode:string,opts:array<string,string>} Modus und Optionsliste.`
+
+> **Hinweis:** ARCH-19: Delegiert an den gemeinsamen Parser cli_parse_args() (includes/cli_args.php).
 
 #### `live_app.scripts.devops.devops_run_php`
 Fuehrt Seed bzw. Simulations-Harness aus, ohne die eigene Umgebung zu verunreinigen.
@@ -2615,6 +2681,8 @@ Steuert Umfang und Verteilung der Testdaten (Teilnehmerzahl, Teams, Bezahlquote)
 - `array<int,string> $argv Rohargumente der Kommandozeile.`
 
 **Rückgabe:** `array<string,string> Optionen ohne fuehrendes -- (Wert "1" bei Flags ohne =).`
+
+> **Hinweis:** ARCH-19: Delegiert an den gemeinsamen Parser cli_parse_opts() (includes/cli_args.php).
 
 ---
 
