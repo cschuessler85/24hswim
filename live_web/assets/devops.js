@@ -383,7 +383,8 @@
 
     var tick = function () {
       polls += 1;
-      devopsRequest('devops_job_tail', { log: log }, true).then(function (res) {
+      // @doc-note SEC-04: Job-Log wird per POST mit CSRF-Token abgerufen (kein GET-Lesezugriff auf Logs).
+      devopsRequest('devops_job_tail', { log: log }).then(function (res) {
         if (!res.ok || !res.data || !res.data.success) {
           return;
         }

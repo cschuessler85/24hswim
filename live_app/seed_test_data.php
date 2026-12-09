@@ -8,8 +8,10 @@
  * @doc-input Bestehende Datenbankverbindung aus config/.env; Umfang und Verteilung ueber CLI-Optionen.
  * @doc-output Testdatensaetze in teams, teilnehmer, startnummern, users, lane_timeframes, access_tokens.
  * @doc-side-effects Fuegt Testdaten in die Datenbank ein. Bestehende Daten werden NICHT geloescht (INSERT IGNORE).
- * @doc-note Nur fuer Entwicklungs- und Testumgebungen verwenden. Passwoerter werden per password_hash gehasht.
+ * @doc-note Nur fuer Entwicklungs- und Testumgebungen verwenden. Passwoerter werden per auth_password_hash() (ARGON2ID) gehasht.
  * @doc-note Enthaelt eingebaute Qualitaetskontrollen (Dublettenpruefung, Feldvalidierung, Referenzintegritaet).
+ * @doc-note SEC-03: Die Test-Zugangsdaten werden nur mit dem expliziten Flag --show-credentials ausgegeben,
+ *           damit Klartextpasswoerter nicht ungefragt in Logs oder Terminal-Historien landen.
  */
 declare(strict_types=1);
 
@@ -22,6 +24,10 @@ if (PHP_SAPI !== 'cli') {
 }
 
 require __DIR__ . '/includes/db_connect.php';
+// @doc-note SEC-03: auth_password_hash() liegt in includes/auth.php und stellt ARGON2ID mit Bcrypt-Fallback bereit.
+require_once __DIR__ . '/includes/auth.php';
+// @doc-note ARCH-19: Gemeinsamer CLI-Parser (Single Source of Truth) statt eigener Implementierung.
+require_once __DIR__ . '/includes/cli_args.php';
 
 // @doc-note SEC-04: Zusaetzliche Absicherung gegen den Einsatz in Produktion — nur APP_ENV=development/dev/local.
 if (!app_security_is_dev()) {
@@ -87,25 +93,14 @@ function seed_ok(string $msg): void
  * @doc-purpose Steuert Umfang und Verteilung der Testdaten (Teilnehmerzahl, Teams, Bezahlquote).
  * @doc-param array<int,string> $argv Rohargumente der Kommandozeile.
  * @doc-return array<string,string> Optionen ohne fuehrendes -- (Wert "1" bei Flags ohne =).
+ * @doc-note ARCH-19: Delegiert an den gemeinsamen Parser cli_parse_opts() (includes/cli_args.php).
  *
  * @param array<int,string> $argv Rohargumente der Kommandozeile.
  * @return array<string,string> Optionen ohne fuehrendes --.
  */
 function seed_parse_opts(array $argv): array
 {
-    $opts = [];
-    foreach (array_slice($argv, 1) as $arg) {
-        if (!str_starts_with($arg, '--')) {
-            continue;
-        }
-        $eq = strpos($arg, '=');
-        if ($eq === false) {
-            $opts[substr($arg, 2)] = '1';
-        } else {
-            $opts[substr($arg, 2, $eq - 2)] = substr($arg, $eq + 1);
-        }
-    }
-    return $opts;
+    return cli_parse_opts($argv);
 }
 
 // ------------------------------------------------------------------
@@ -350,6 +345,12 @@ $vergebeneNummernUpdate = $pdo->prepare(
     'UPDATE startnummern SET status = :s, teilnehmer_id = :tid, team_id = :sntid WHERE nummer = :n'
 );
 
+// @doc-note PERF-19: Dubletten-, Code- und Startnummern-Statuspruefung einmalig vorbereiten
+//           (kein prepare() je Iteration) – spuerbar bei --participants=300+.
+$dupCheck = $pdo->prepare('SELECT 1 FROM teilnehmer WHERE vorname = :v AND nachname = :n LIMIT 1');
+$codeCheck = $pdo->prepare('SELECT 1 FROM teilnehmer WHERE code = :c LIMIT 1');
+$stCheck = $pdo->prepare('SELECT status FROM startnummern WHERE nummer = :n');
+
 // Gesamtziel aus --participants (siehe Abschnitt 0a).
 $i = 0;
 $versuche = 0;
@@ -367,7 +368,6 @@ while ($count < $zielAnzahl && $versuche < $maxVersuche) {
         continue;
     }
     // Auch in der DB vorhandene Namen vermeiden
-    $dupCheck = $pdo->prepare('SELECT 1 FROM teilnehmer WHERE vorname = :v AND nachname = :n LIMIT 1');
     $dupCheck->execute([':v' => $vor, ':n' => $nach]);
     if ((int)$dupCheck->fetchColumn() === 1) {
         $i++;
@@ -379,7 +379,6 @@ while ($count < $zielAnzahl && $versuche < $maxVersuche) {
     $code = '';
     for ($t = 0; $t < 10; $t++) {
         $candidate = seed_generate_code();
-        $codeCheck = $pdo->prepare('SELECT 1 FROM teilnehmer WHERE code = :c LIMIT 1');
         $codeCheck->execute([':c' => $candidate]);
         if ((int)$codeCheck->fetchColumn() === 0) {
             $code = $candidate;
@@ -441,7 +440,6 @@ while ($count < $zielAnzahl && $versuche < $maxVersuche) {
             $candidate = 1 + (($i * 13 + $k * 7) % 999);
             if (!in_array($candidate, $vergebeneNummern, true) && $candidate >= 1 && $candidate <= 999) {
                 // Status in DB pruefen
-                $stCheck = $pdo->prepare('SELECT status FROM startnummern WHERE nummer = :n');
                 $stCheck->execute([':n' => $candidate]);
                 $status = $stCheck->fetchColumn();
                 if ($status === 'frei' || $status === 'reserviert') {
@@ -474,7 +472,8 @@ while ($count < $zielAnzahl && $versuche < $maxVersuche) {
 
         // startnummern.teilnehmer_id nachtraeglich setzen
         if ($snr !== null) {
-            $tidDb = (int)$pdo->query("SELECT id FROM teilnehmer WHERE code = " . $pdo->quote($code))->fetchColumn();
+            // @doc-note PERF-19: Neu angelegte ID direkt aus lastInsertId() (kein SELECT-Roundtrip).
+            $tidDb = (int)$pdo->lastInsertId();
             if ($tidDb > 0) {
                 $vergebeneNummernUpdate->execute([
                     ':s' => 'vergeben',
@@ -509,7 +508,8 @@ $users = [
 ];
 $userStmt = $pdo->prepare('INSERT IGNORE INTO users (username, password_hash, role) VALUES (:u, :h, :r)');
 foreach ($users as $u) {
-    $hash = password_hash($u[1], PASSWORD_DEFAULT);
+    // @doc-note SEC-03: Zentrale Hash-Funktion der Anwendung (ARGON2ID mit Bcrypt-Fallback) statt PASSWORD_DEFAULT.
+    $hash = auth_password_hash($u[1]);
     $userStmt->execute([':u' => $u[0], ':h' => $hash, ':r' => $u[2]]);
 }
 seed_ok('Benutzer erstellt: ' . count($users) . ' (Rollen: admin, cashier, orga, viewer)');
@@ -796,11 +796,18 @@ if ($errors === 0) {
 echo str_repeat('=', 70) . PHP_EOL;
 
 // Test-Benutzer ausgeben
-echo PHP_EOL . 'Test-Benutzer:' . PHP_EOL;
-foreach ($users as $u) {
-    echo '  ' . $u[0] . ' / ' . $u[1] . ' (Rolle: ' . $u[2] . ')' . PHP_EOL;
+// @doc-note SEC-03: Klartext-Zugangsdaten nur auf ausdruecklichen Wunsch (--show-credentials) ausgeben.
+if (isset($seedOpts['show-credentials'])) {
+    echo PHP_EOL . 'Test-Benutzer (Klartext-Ausgabe via --show-credentials):' . PHP_EOL;
+    foreach ($users as $u) {
+        echo '  ' . $u[0] . ' / ' . $u[1] . ' (Rolle: ' . $u[2] . ')' . PHP_EOL;
+    }
+    echo PHP_EOL;
+} else {
+    echo PHP_EOL . 'Test-Benutzer angelegt: ' . implode(', ', array_map(static fn (array $u): string => $u[0], $users)) . PHP_EOL;
+    echo 'Passwoerter sind gehasht gespeichert; Klartext nur mit --show-credentials.' . PHP_EOL;
+    echo PHP_EOL;
 }
-echo PHP_EOL;
 echo 'Hinweis: Die Demo-Access-Tokens sind nicht nutzbar (nur Dummy-Hashes).' . PHP_EOL;
 echo 'Echte Tokens muessen ueber die Admin-Oberflaeche erzeugt werden.' . PHP_EOL;
 echo PHP_EOL;
@@ -810,3 +817,4 @@ echo '  --participants=300  Anzahl der Teilnehmer (Default 300)' . PHP_EOL;
 echo '  --teams=20         Anzahl der Teams (Default: alle Namen)' . PHP_EOL;
 echo '  --paid-ratio=0.8   Anteil bezahlter Teilnehmer 0..1 (Default 0.8)' . PHP_EOL;
 echo '  --truncate         Vorhandene Tabellen vor dem Seed leeren' . PHP_EOL;
+echo '  --show-credentials Test-Passwoerter im Klartext ausgeben (nur Dev)' . PHP_EOL;

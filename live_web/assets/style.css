@@ -30,6 +30,15 @@
   --border: #d7dbe0;
   --muted: #5a6570;
   --focus: rgba(227, 6, 19, 0.25);
+  /* @doc-note ARCH-21: Zusaetzliche Flaechen-, Status- und Codefarben, damit Seiten ihre
+     Konsolen-/Statusdarstellung ohne hartkodierte Farben aufbauen koennen. */
+  --surface-muted: #f7f8fa;
+  --surface-code: #f4f5f7;
+  --code-bg: #1f2430;
+  --code-text: #e6e8eb;
+  --success-bg: #e6f4ea;
+  --success-text: #1a7f37;
+  --danger-bg: #fdecea;
 }
 
 * {

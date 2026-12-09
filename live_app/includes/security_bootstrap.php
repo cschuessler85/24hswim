@@ -85,6 +85,27 @@ if (!function_exists('app_storage_dir')) {
     }
 }
 
+/**
+ * @doc-function live_app.includes.security_bootstrap.app_timezone_apply
+ * @doc-purpose Setzt eine einheitliche Anwendungszeitzone (STAB-21), damit Zeitstempel in Logs
+ *             und Journal unabhaengig von der Server-PHP-Konfiguration identisch sind.
+ * @doc-return string Die tatsaechlich gesetzte Zeitzone.
+ * @doc-note Die Zeitzone stammt aus APP_TIMEZONE; Standard ist Europe/Berlin passend zum Veranstaltungsort.
+ *           Ein ungueltiger Wert wird ignoriert und der bisherige Zustand beibehalten.
+ *
+ * @return string Die tatsaechlich gesetzte Zeitzone.
+ */
+if (!function_exists('app_timezone_apply')) {
+    function app_timezone_apply(): string
+    {
+        $tz = trim(app_security_env('APP_TIMEZONE', 'Europe/Berlin'));
+        if ($tz !== '' && in_array($tz, timezone_identifiers_list(), true)) {
+            @date_default_timezone_set($tz);
+        }
+        return date_default_timezone_get();
+    }
+}
+
 // @doc-section error-logging
 // @doc-purpose Schreibt Anwendungsfehler in eine eigene Logdatei und registriert dauerhaft aktive Fehler-Handler.
 

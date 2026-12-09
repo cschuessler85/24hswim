@@ -47,6 +47,8 @@ $journal = $report['journal'];
 $assetBase = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '/')), '/');
 $assetBase = $assetBase === '' ? '' : $assetBase;
 $lanesDefault = defined('LANE_COUNT') ? (int)LANE_COUNT : 16;
+// @doc-note ARCH-20: Wie export.php/bridge.php/timeframes.php im Admin-Iframe eingebettet darstellbar.
+$is_standalone = isset($_GET['standalone']) && (string)$_GET['standalone'] === '1';
 ?>
 <!DOCTYPE html>
 <html lang="de" data-theme="light">
@@ -75,7 +77,7 @@ $lanesDefault = defined('LANE_COUNT') ? (int)LANE_COUNT : 16;
             </h1>
         </header>
 
-        <div class="page-shell">
+        <div class="page-shell<?php echo $is_standalone ? ' page-shell-standalone' : ''; ?>">
             <div class="page-main">
                 <input type="hidden" id="devops_csrf" value="<?php echo escape(csrf_token_get()); ?>">
                 <div id="devops_alert_slot" aria-live="polite"></div>

@@ -23,6 +23,9 @@ require_once __DIR__ . '/devops_lib.php';
  * @doc-param array<string,mixed> $payload Antwortdaten.
  * @doc-param int $status HTTP-Statuscode, Standard 200.
  * @doc-return never Die Funktion beendet den Request.
+ * @doc-note ARCH-22: Bewusste, minimale Duplikation zu admin_audit_json_response() (identischer Ein-Zeilen-
+ *           Wrapper). Die Endpunkt-Module bleiben damit unabhaengig voneinander ladbar; beide delegieren an
+ *           dieselbe Single Source of Truth app_json_response().
  *
  * @param array<string,mixed> $payload Antwortdaten.
  * @param int $status HTTP-Statuscode, Standard 200.
@@ -116,7 +119,9 @@ function admin_handle_devops_ajax(PDO $pdo, array $currentUser): bool
     }
 
     // @doc-note Lesende Aktionen sind auch per GET erlaubt; alles andere ausschliesslich per POST (SEC-09).
-    $readOnly = in_array($ajaxAction, ['devops_status', 'devops_report', 'devops_job_tail'], true);
+    // @doc-note SEC-04: devops_job_tail liest Job-Logs und wird daher wie eine schreibende Aktion nur per
+    //           POST mit CSRF-Token bedient, damit der Logabruf nicht ueber GET (CSRF-frei) ausloesbar ist.
+    $readOnly = in_array($ajaxAction, ['devops_status', 'devops_report'], true);
     if (!$readOnly) {
         app_require_post();
         if (!csrf_token_verify($_POST['csrf_token'] ?? null)) {
@@ -151,7 +156,7 @@ function admin_handle_devops_ajax(PDO $pdo, array $currentUser): bool
     }
 
     if ($ajaxAction === 'devops_job_tail') {
-        $path = admin_devops_job_log_path((string)($_REQUEST['log'] ?? ''));
+        $path = admin_devops_job_log_path((string)($_POST['log'] ?? ''));
         if ($path === null) {
             admin_devops_json_response(['success' => false, 'error' => 'Logdatei nicht gefunden.'], 404);
             return true;
@@ -230,7 +235,7 @@ function admin_handle_devops_ajax(PDO $pdo, array $currentUser): bool
 
         if ($thenReset) {
             $reset = devops_reset_users($pdo);
-            devops_journal('reset-users', ['ok' => $reset['ok'], 'via' => 'wipe', 'user' => DEVOPS_DEFAULT_ADMIN_USER, 'role' => DEVOPS_DEFAULT_ADMIN_ROLE, 'error' => $reset['error']]);
+            devops_journal('reset-users', ['ok' => $reset['ok'], 'via' => 'wipe', 'user_ref' => devops_pseudonym(DEVOPS_DEFAULT_ADMIN_USER), 'role' => DEVOPS_DEFAULT_ADMIN_ROLE, 'error' => $reset['error']]);
             $payload['reset_user'] = $reset['ok'] ? DEVOPS_DEFAULT_ADMIN_USER : '';
             $payload['reset_ok'] = $reset['ok'];
             if (!$reset['ok']) {
@@ -255,7 +260,7 @@ function admin_handle_devops_ajax(PDO $pdo, array $currentUser): bool
             return true;
         }
         $result = devops_reset_users($pdo, $user, $pass, $role);
-        devops_journal('reset-users', ['ok' => $result['ok'], 'via' => 'web', 'user' => $user, 'role' => $role, 'error' => $result['error']]);
+        devops_journal('reset-users', ['ok' => $result['ok'], 'via' => 'web', 'user_ref' => devops_pseudonym($user), 'role' => $role, 'error' => $result['error']]);
         if (!$result['ok']) {
             admin_devops_json_response(['success' => false, 'error' => $result['error']], 400);
             return true;

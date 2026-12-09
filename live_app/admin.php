@@ -900,7 +900,7 @@ if ($can_manage_users) {
                           <a class="btn btn-secondary admin-link-btn" href="timeframes.php?standalone=1" target="_blank" rel="noopener noreferrer" data-admin-frame-url="timeframes.php" data-admin-frame-title="Zeitfenster">Zeitfenster</a>
                         <?php endif; ?>
                         <?php if ($can_devops): ?>
-                          <a class="btn btn-secondary admin-link-btn" href="devops.php" target="_blank" rel="noopener noreferrer" data-admin-frame-url="devops.php" data-admin-frame-title="Dev-Ops &amp; Kill-Switch" title="Dev-Ops-Konsole: Datenbank sichern/leeren, Übungsdaten, 24h-Simulation und Auswertung (nur Entwicklungsmodus)">Dev-Ops</a>
+                          <a class="btn btn-secondary admin-link-btn" href="devops.php?standalone=1" target="_blank" rel="noopener noreferrer" data-admin-frame-url="devops.php" data-admin-frame-title="Dev-Ops &amp; Kill-Switch" title="Dev-Ops-Konsole: Datenbank sichern/leeren, Übungsdaten, 24h-Simulation und Auswertung (nur Entwicklungsmodus)">Dev-Ops</a>
                         <?php endif; ?>
                       </nav>
                     </div>

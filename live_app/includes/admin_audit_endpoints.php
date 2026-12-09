@@ -41,6 +41,9 @@ function admin_audit_current_ajax_action(): string
  * @doc-param int $statusCode HTTP-Statuscode, Standard 200.
  * @doc-return never Die Funktion beendet den Request.
  * @doc-note ARCH-10: Einheitliche JSON-Antworten ueber app_json_response() aus security_bootstrap.php.
+ * @doc-note ARCH-22: Bewusste, minimale Duplikation zu admin_devops_json_response() (identischer Ein-Zeilen-
+ *           Wrapper). Die Endpunkt-Module bleiben damit unabhaengig voneinander ladbar; beide delegieren an
+ *           dieselbe Single Source of Truth app_json_response().
  *
  * @param array $payload Zu sendende Antwortdaten.
  * @param int $statusCode HTTP-Statuscode, Standard 200.

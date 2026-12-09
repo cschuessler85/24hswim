@@ -23,6 +23,8 @@ if (PHP_SAPI !== 'cli') {
 }
 
 // @doc-note Die Datenbank wird erst nach der Hilfeprüfung geladen, damit "help" auch ohne DB funktioniert.
+// @doc-note ARCH-19: Der gemeinsame CLI-Parser liegt in includes/cli_args.php (Single Source of Truth).
+require_once dirname(__DIR__) . '/includes/cli_args.php';
 
 const DEVOPS_EXIT_OK = 0;
 const DEVOPS_EXIT_ERROR = 1;
@@ -67,27 +69,14 @@ function devops_err(string $message): void
  * @doc-purpose Trennt den ersten Positionsparameter (Modus) von --key=value-Optionen.
  * @doc-param array<int,string> $argv Rohargumente.
  * @doc-return array{mode:string,opts:array<string,string>} Modus und Optionsliste.
+ * @doc-note ARCH-19: Delegiert an den gemeinsamen Parser cli_parse_args() (includes/cli_args.php).
  *
  * @param array<int,string> $argv Rohargumente.
  * @return array{mode:string,opts:array<string,string>}
  */
 function devops_parse_args(array $argv): array
 {
-    $mode = '';
-    $opts = [];
-    foreach (array_slice($argv, 1) as $arg) {
-        if (str_starts_with($arg, '--')) {
-            $eq = strpos($arg, '=');
-            if ($eq === false) {
-                $opts[substr($arg, 2)] = '1';
-            } else {
-                $opts[substr($arg, 2, $eq - 2)] = substr($arg, $eq + 1);
-            }
-        } elseif ($mode === '') {
-            $mode = $arg;
-        }
-    }
-    return ['mode' => $mode, 'opts' => $opts];
+    return cli_parse_args($argv);
 }
 
 /**
@@ -189,7 +178,7 @@ switch ($mode) {
         $result = devops_reset_users($pdo, $user, $pass, $role);
         devops_journal('reset-users', [
             'ok' => $result['ok'],
-            'user' => $user,
+            'user_ref' => devops_pseudonym($user),
             'role' => $role,
             'error' => $result['error'],
         ]);
@@ -235,7 +224,7 @@ switch ($mode) {
 
         if ($thenReset) {
             $result = devops_reset_users($pdo);
-            devops_journal('reset-users', ['ok' => $result['ok'], 'user' => DEVOPS_DEFAULT_ADMIN_USER, 'role' => DEVOPS_DEFAULT_ADMIN_ROLE, 'error' => $result['error'], 'via' => 'wipe']);
+            devops_journal('reset-users', ['ok' => $result['ok'], 'user_ref' => devops_pseudonym(DEVOPS_DEFAULT_ADMIN_USER), 'role' => DEVOPS_DEFAULT_ADMIN_ROLE, 'error' => $result['error'], 'via' => 'wipe']);
             if ($result['ok']) {
                 devops_out('[ OK ] Standard-Admin angelegt: ' . DEVOPS_DEFAULT_ADMIN_USER);
             } else {

@@ -133,6 +133,30 @@ function devops_journal_path(?string $date = null): string
 }
 
 /**
+ * Bildet einen stabilen, nicht umkehrbaren Kurz-Bezeichner fuer einen Benutzernamen.
+ *
+ * @doc-function live_app.includes.devops_lib.devops_pseudonym
+ * @doc-purpose Pseudonymisiert Benutzernamen fuer das Journal, damit keine Klartext-PII protokolliert wird (DSGVO-01).
+ * @doc-param string $value Rohwert (z. B. Benutzername).
+ * @doc-return string Erste 12 Hex-Zeichen des SHA-256-Hashes oder Leerstring bei leerer Eingabe.
+ * @doc-note Der Bezeichner bleibt stabil, erlaubt also die Zuordnung mehrerer Vorgaenge desselben Kontos,
+ *           ohne den Klartextnamen offenzulegen.
+ *
+ * @param string $value Rohwert (z. B. Benutzername).
+ * @return string Pseudonymer Kurz-Bezeichner.
+ */
+function devops_pseudonym(string $value): string
+{
+    $value = trim($value);
+    if ($value === '') {
+        return '';
+    }
+    // @doc-note Optionale Pepper aus der Umgebung erhoeht die Widerstandsfaehigkeit gegen Woerterbuch-Rueckrechnung.
+    $pepper = devops_env('DEVOPS_LOG_PEPPER', '');
+    return substr(hash('sha256', $pepper . $value), 0, 12);
+}
+
+/**
  * Schreibt einen Vorgang als JSON-Zeile in das taegliche Journal.
  *
  * @doc-function live_app.includes.devops_lib.devops_journal
@@ -141,6 +165,8 @@ function devops_journal_path(?string $date = null): string
  * @doc-param array<string,mixed> $event Ereignisdaten (bereits PII-frei aufbereitet).
  * @doc-return void
  * @doc-note Fehler beim Schreiben duerfen den Ablauf nicht unterbrechen; sie werden geloggt.
+ * @doc-note DSGVO-01: Benutzernamen werden nur als Pseudonym (user_ref) protokolliert; ein etwaig uebergebenes
+ *           Feld 'user' wird hier defensiv entfernt, damit kein Klartextname ins Journal gelangt.
  *
  * @param string $mode Modus/Quelle (z.B. 'wipe').
  * @param array<string,mixed> $event Ereignisdaten.
@@ -148,6 +174,7 @@ function devops_journal_path(?string $date = null): string
  */
 function devops_journal(string $mode, array $event): void
 {
+    unset($event['user'], $event['username'], $event['password']);
     $record = [
         'ts'   => date('c'),
         'mode' => $mode,
@@ -269,11 +296,56 @@ function devops_backup_database(PDO $pdo, string $tag = 'manual'): array
         if ($bytes <= 0) {
             return ['ok' => false, 'file' => $file, 'bytes' => 0, 'error' => 'Backup ist leer.'];
         }
+        // @doc-note DSGVO-01/ARCH-18: Retention begrenzt die Aufbewahrung alter Sicherungen (Datenminimierung).
+        devops_backups_prune();
         return ['ok' => true, 'file' => $file, 'bytes' => $bytes, 'error' => ''];
     } catch (Throwable $e) {
         app_log_error('devops_backup_database fehlgeschlagen: ' . $e->getMessage());
         return ['ok' => false, 'file' => $file, 'bytes' => 0, 'error' => 'Backup fehlgeschlagen.'];
     }
+}
+
+/**
+ * Entfernt Backups, die aelter als die konfigurierte Aufbewahrungsfrist sind.
+ *
+ * @doc-function live_app.includes.devops_lib.devops_backups_prune
+ * @doc-purpose Begrenzt die Zahl der Sicherungen auf die letzten Tage (Datenminimierung, DSGVO-01).
+ * @doc-param int $keepDays Aufbewahrungsdauer in Tagen (Standard 14, ueber DEVOPS_BACKUP_KEEP_DAYS ueberschreibbar).
+ * @doc-return int Anzahl der geloeschten Dateien.
+ * @doc-note Loescht ausschliesslich Dateien auf oberster Ebene im privaten Backup-Verzeichnis, die dem
+ *           Muster <db>_<datum>_<tag>.sql entsprechen; Fehler werden geloggt, nie geworfen.
+ *
+ * @param int $keepDays Aufbewahrungsdauer in Tagen.
+ * @return int Anzahl der geloeschten Dateien.
+ */
+function devops_backups_prune(int $keepDays = 14): int
+{
+    $keepDays = (int)devops_env('DEVOPS_BACKUP_KEEP_DAYS', (string)$keepDays);
+    if ($keepDays <= 0) {
+        $keepDays = 14;
+    }
+    $cutoff = time() - ($keepDays * 86400);
+    $deleted = 0;
+    $dir = devops_backups_dir();
+    try {
+        $files = glob($dir . DIRECTORY_SEPARATOR . '*.sql') ?: [];
+        foreach ($files as $file) {
+            if (!is_file($file)) {
+                continue;
+            }
+            if (!preg_match('/^[A-Za-z0-9_]+_\d{4}-\d{2}-\d{2}_\d{6}_[A-Za-z0-9_-]+\.sql$/', basename($file))) {
+                continue;
+            }
+            if (@filemtime($file) !== false && (int)@filemtime($file) < $cutoff) {
+                if (@unlink($file)) {
+                    $deleted++;
+                }
+            }
+        }
+    } catch (Throwable $e) {
+        app_log_error('devops_backups_prune fehlgeschlagen: ' . $e->getMessage());
+    }
+    return $deleted;
 }
 
 /**

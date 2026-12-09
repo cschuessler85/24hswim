@@ -24,6 +24,10 @@ if (!defined('APP_ROOT')) {
 // @doc-note Zentrale Sicherheitsgrundlage (Logging, Fehler-Handler, Session-Haertung, Request-Guards, CSV-Schutz).
 require_once __DIR__ . '/security_bootstrap.php';
 
+// @doc-note STAB-21: Einheitliche Anwendungszeitzone setzen (APP_TIMEZONE, Standard Europe/Berlin),
+//           damit alle Zeitstempel in Logs, Journal und Auswertung konsistent sind.
+app_timezone_apply();
+
 // @doc-section session-bootstrap
 // @doc-purpose Kapselt Ermittlung des Session-Speicherpfads, Verzeichnisanlage und Session-Start.
 

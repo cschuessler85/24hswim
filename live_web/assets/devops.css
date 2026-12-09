@@ -40,7 +40,7 @@
   padding: 0.5rem 0.65rem;
   border: 1px solid var(--border);
   border-radius: 0.35rem;
-  background: #f7f8fa;
+  background: var(--surface-muted);
 }
 
 .devops-stat-label {
@@ -87,12 +87,12 @@
 }
 
 .devops-result.is-ok {
-  background: #e6f4ea;
-  color: #1a7f37;
+  background: var(--success-bg);
+  color: var(--success-text);
 }
 
 .devops-result.is-bad {
-  background: #fdecea;
+  background: var(--danger-bg);
   color: var(--dlrg-rot);
 }
 
@@ -126,8 +126,8 @@
   padding: 0.65rem;
   border: 1px solid var(--border);
   border-radius: 0.35rem;
-  background: #1f2430;
-  color: #e6e8eb;
+  background: var(--code-bg);
+  color: var(--code-text);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 0.8125rem;
   line-height: 1.4;
@@ -137,7 +137,7 @@
 
 .devops-json {
   margin-top: var(--spacing-lg);
-  background: #f4f5f7;
+  background: var(--surface-code);
   color: var(--text);
 }
 
@@ -155,4 +155,14 @@
 .devops-journal dd {
   margin: 0;
   font-weight: 700;
+}
+
+/* @doc-note ARCH-21: Dunkelmodus-Overrides der zusaetzlichen Design-Tokens, damit die Konsole
+   auch im dunklen Design lesbar bleibt (nur auf dieser Seite geladen). */
+html[data-theme="dark"] {
+  --surface-muted: #1a2130;
+  --surface-code: #141a24;
+  --success-bg: rgba(26, 127, 55, 0.18);
+  --success-text: #4ade80;
+  --danger-bg: rgba(227, 6, 19, 0.16);
 }
