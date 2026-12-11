@@ -909,6 +909,13 @@ if ($can_manage_users) {
                         <?php endif; ?>
                       </nav>
                     </div>
+
+                    <div class="admin-side-subgroup">
+                      <p class="sidebar-label">Hilfe</p>
+                      <nav class="admin-nav" aria-label="Hilfe">
+                        <a class="btn btn-secondary admin-link-btn" href="dokumentation.php" target="_blank" rel="noopener noreferrer" data-admin-frame-url="dokumentation.php" data-admin-frame-title="Dokumentation" data-admin-open-target="tab" title="Öffnet die Projekt-Dokumentation (Handbuch, Technik-Referenz, Testberichte) in einem neuen Tab">Dokumentation</a>
+                      </nav>
+                    </div>
                   </section>
 
                   <section class="admin-side-group" id="admin_table_controls">

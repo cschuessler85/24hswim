@@ -92,6 +92,7 @@ $is_standalone = isset($_GET['standalone']) && (string)$_GET['standalone'] === '
 
                 <div class="devops-toolbar">
                     <a class="btn btn-secondary" href="admin.php" title="Zurück zur Admin-Oberfläche">Admin</a>
+                    <a class="btn btn-secondary" href="dokumentation.php" target="_blank" rel="noopener noreferrer" title="Öffnet die Projekt-Dokumentation in einem neuen Tab">Dokumentation</a>
                     <button type="button" class="btn btn-secondary" id="devops_refresh" title="Aktualisiert Kennzahlen und Bericht">Status aktualisieren</button>
                 </div>
 

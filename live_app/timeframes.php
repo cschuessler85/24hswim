@@ -362,6 +362,7 @@ $is_standalone = isset($_GET['standalone']) && (string)$_GET['standalone'] === '
                         <button type="button" class="btn btn-secondary" id="theme_toggle" aria-pressed="false" title="Wechselt zwischen hellem und dunklem Design">Dunkelmodus</button>
                         <a class="btn btn-yellow" href="timeframes.php?format=json" title="Exportiert alle Zeitfenster als JSON">JSON exportieren</a>
                         <a class="btn btn-secondary" href="admin.php" title="Wechselt zur Admin-Oberfläche">Admin</a>
+                        <a class="btn btn-secondary" href="dokumentation.php" target="_blank" rel="noopener noreferrer" title="Öffnet die Projekt-Dokumentation in einem neuen Tab">Dokumentation</a>
                         <?php if ($can_dashboard_page): ?>
                             <a class="btn btn-secondary" href="dashboard/dashboard.php" title="Öffnet das Live-Dashboard">Dashboard</a>
                         <?php endif; ?>

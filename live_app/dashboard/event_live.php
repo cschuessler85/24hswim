@@ -100,6 +100,7 @@ if (isset($_GET['format']) && (string)$_GET['format'] === 'json') {
                 <button class="btn btn-primary" type="button" id="reloadNow">Jetzt aktualisieren</button>
                 <button class="btn btn-secondary" type="button" id="fullscreenBtn">Vollbild</button>
                 <a class="btn btn-secondary" href="<?php echo escape($rootBase . '/admin.php'); ?>">Admin</a>
+                <a class="btn btn-secondary" href="<?php echo escape($rootBase . '/dokumentation.php'); ?>" target="_blank" rel="noopener noreferrer">Dokumentation</a>
             </div>
             <details class="settings-panel">
                 <summary>Tabellen und Spalten konfigurieren</summary>

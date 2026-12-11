@@ -294,6 +294,7 @@ $is_standalone = isset($_GET['standalone']) && (string)$_GET['standalone'] === '
                 <?php endif; ?>
                 <button type="button" class="btn btn-secondary numbers-theme-toggle" id="theme_toggle" aria-pressed="false" title="Wechselt zwischen hellem und dunklem Design">Dunkelmodus</button>
                 <a class="btn btn-secondary" href="<?php echo escape($assetBase . '/admin.php'); ?>" title="Wechselt zur Admin-Oberfläche">Admin</a>
+                <a class="btn btn-secondary" href="<?php echo escape($assetBase . '/dokumentation.php'); ?>" target="_blank" rel="noopener noreferrer" title="Öffnet die Projekt-Dokumentation in einem neuen Tab">Dokumentation</a>
                 <?php if ($can_dashboard_page): ?>
                   <a class="btn btn-secondary" href="dashboard/dashboard.php" title="Öffnet das Live-Dashboard">Dashboard</a>
                 <?php endif; ?>

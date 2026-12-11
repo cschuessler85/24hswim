@@ -178,6 +178,7 @@ $paidPct = $gesamt > 0 ? (int)round(($bezahlt / $gesamt) * 100) : 0;
                 </div>
                 <div class="dash-actions">
                     <a class="btn btn-secondary" href="<?php echo escape($rootBase . '/admin.php'); ?>" title="Wechselt zur Admin-Oberfläche">Admin</a>
+                    <a class="btn btn-secondary" href="<?php echo escape($rootBase . '/dokumentation.php'); ?>" target="_blank" rel="noopener noreferrer" title="Öffnet die Projekt-Dokumentation in einem neuen Tab">Dokumentation</a>
                     <?php if ($can_numbers): ?>
                         <a class="btn btn-yellow" href="<?php echo escape($rootBase . '/numbers.php'); ?>" title="Öffnet die Startnummernverwaltung">Startnummern</a>
                     <?php endif; ?>
