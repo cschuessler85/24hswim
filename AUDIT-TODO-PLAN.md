@@ -218,7 +218,7 @@ Legende: ✅ = umgesetzt/verifiziert · offen = Folgeblöcke (Block 2C bzw. Durc
 ### 4.4 Durchgang 3/3
 
 - [x] Durchgang 3/3 als fokussiertes **Dev-Ops-/Kill-Switch-Delta** eingearbeitet — siehe Abschnitt 6 (SEC-01…05, DSGVO-01, STAB-18…23, PERF-18/19, ARCH-18…22, DOC-18…20).
-- [ ] Abschließend `SECURITY_DSGVO_AUDIT.md` als Voll-Audit über den gesamten Workspace neu generieren.
+- [x] Abschließend `SECURITY_DSGVO_AUDIT.md` als Voll-Audit über den gesamten Workspace neu generieren — erledigt 2026-12-08 (siehe Abschnitt 7).
 
 ---
 
