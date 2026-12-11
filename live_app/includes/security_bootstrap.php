@@ -326,11 +326,52 @@ if (!function_exists('app_session_enforce_timeouts')) {
 // @doc-purpose Erzwingt zulaessige HTTP-Methoden und setzt einen Basisschutz gegen MIME-Sniffing.
 
 /**
+ * @doc-note N-04: POST-Payload-Limits.
+ * @doc-note Standard fuer alle Endpunkte: APP_POST_LIMIT_DEFAULT_BYTES (262144 Byte = 256 KiB).
+ * @doc-note Ausnahme nur fuer den Bug-Report-Endpunkt (bug_report.php): APP_POST_LIMIT_BUG_REPORT_BYTES
+ *           (6815744 Byte = 6,5 MiB), damit ein Screenshot als Data-URL (bis ~6 MB) den Guard passieren
+ *           kann. Alle anderen Endpunkte bleiben unveraendert beim Standardlimit.
+ */
+if (!defined('APP_POST_LIMIT_DEFAULT_BYTES')) {
+    define('APP_POST_LIMIT_DEFAULT_BYTES', 262144);
+}
+if (!defined('APP_POST_LIMIT_BUG_REPORT_BYTES')) {
+    define('APP_POST_LIMIT_BUG_REPORT_BYTES', 6815744);
+}
+
+/**
+ * Ermittelt das erlaubte POST-Payload-Limit fuer die aktuell angeforderte Route.
+ *
+ * @doc-function live_app.includes.security_bootstrap.app_post_payload_limit_bytes
+ * @doc-purpose Liefert das Bug-Report-Limit nur fuer die Bug-Report-Route und sonst das Standardlimit,
+ *           wobei ausschliesslich der Pfadanteil (ohne Query-String) betrachtet wird, damit ein
+ *           manipulierter Query-String das Limit nicht auf beliebigen Endpunkten aushebeln kann.
+ * @doc-return int Erlaubtes POST-Limit in Bytes.
+ *
+ * @return int Erlaubtes POST-Limit in Bytes.
+ */
+if (!function_exists('app_post_payload_limit_bytes')) {
+    function app_post_payload_limit_bytes(): int
+    {
+        $path = (string)parse_url((string)($_SERVER['SCRIPT_NAME'] ?? ''), PHP_URL_PATH);
+        if ($path === '') {
+            $path = (string)parse_url((string)($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH);
+        }
+        return basename($path) === 'bug_report.php'
+            ? APP_POST_LIMIT_BUG_REPORT_BYTES
+            : APP_POST_LIMIT_DEFAULT_BYTES;
+    }
+}
+
+/**
  * @doc-function live_app.includes.security_bootstrap.app_enforce_request_guards
  * @doc-purpose Blockiert unzulaessige HTTP-Methoden, begrenzt POST-Payloads und setzt den nosniff-Header.
  * @doc-return void
  * @doc-note Erlaubt GET, HEAD und POST; alles andere wird mit 405 beendet.
- * @doc-note N-04: Zusaetzlich fuer POST ein Payload-Limit (CONTENT_LENGTH > 262144 Byte -> 413) und eine
+ * @doc-note N-04: Zusaetzlich fuer POST ein Payload-Limit. Standard ist CONTENT_LENGTH >
+ *           APP_POST_LIMIT_DEFAULT_BYTES (262144 Byte -> 413); nur die Bug-Report-Route
+ *           (basename === bug_report.php) erlaubt APP_POST_LIMIT_BUG_REPORT_BYTES (6815744 Byte).
+ *           Ausserdem eine
  *           Sec-Fetch-Site-Pruefung (erlaubt same-origin/same-site/none). Ein fehlender Header blockiert
  *           bewusst nicht (aeltere Browser bzw. Nicht-Browser); dort schuetzt weiterhin der CSRF-Token.
  *
@@ -357,8 +398,9 @@ if (!function_exists('app_enforce_request_guards')) {
         }
         if ($method === 'POST') {
             // @doc-note N-04: DoS-Schutz beim Parsen - zu grosse Request-Bodies werden abgewiesen.
+            //           Das Limit ist routenabhaengig (Bug-Report-Route hoeher, siehe app_post_payload_limit_bytes()).
             $contentLength = (int)($_SERVER['CONTENT_LENGTH'] ?? 0);
-            if ($contentLength > 262144) {
+            if ($contentLength > app_post_payload_limit_bytes()) {
                 if (!headers_sent()) {
                     http_response_code(413);
                     header('Content-Type: text/plain; charset=utf-8');
