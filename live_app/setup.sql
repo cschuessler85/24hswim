@@ -160,14 +160,30 @@ CREATE TABLE IF NOT EXISTS webauthn_credentials (
   DEFAULT CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci;
 
--- @doc-note user_preferences speichert benutzerbezogene Oberflaechen-Einstellungen (derzeit das
---           Oeffnungsverhalten fuer Unterseiten: inline = im aktuellen Fenster, tab = neuer Tab,
---           window = eigenes Fenster). Ein Datensatz je Benutzer; fehlt er, gilt der Standard inline.
+-- @doc-note user_preferences speichert benutzerbezogene Oberflaechen-Einstellungen. open_mode steuert
+--           das Oeffnungsverhalten fuer Unterseiten (inline = im aktuellen Fenster, tab = neuer Tab,
+--           window = eigenes Fenster). prefs_json buendelt weitere Profil-/Anzeigeeinstellungen als
+--           validiertes JSON (Theme, Akzentfarbe, Sprache, Bugreport-Mail-Schalter); prefs_version ist
+--           die Vergleichsversion fuer konfliktfreies Speichern ueber mehrere Clients. Ein Datensatz je
+--           Benutzer; fehlt er, gelten die Standardwerte (inline, leere Zusatz-Einstellungen).
 CREATE TABLE IF NOT EXISTS user_preferences (
   user_id INT NOT NULL PRIMARY KEY,
   open_mode ENUM('inline','tab','window') NOT NULL DEFAULT 'inline',
+  prefs_json LONGTEXT NULL,
+  prefs_version INT NOT NULL DEFAULT 0,
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   CONSTRAINT fk_user_preferences_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+)
+  DEFAULT CHARACTER SET utf8mb4
+  COLLATE utf8mb4_unicode_ci;
+
+-- @doc-note app_settings speichert aplikationsweite Schalter, die NICHT an einen Benutzer gebunden sind
+--           (z. B. den globalen An/Aus-Schalter fuer den Bugreport-Button). Es ist eine kleine
+--           Schluessel-Wert-Tabelle; fehlt ein Schluessel, gilt der im Code definierte Standardwert.
+CREATE TABLE IF NOT EXISTS app_settings (
+  setting_key VARCHAR(64) NOT NULL PRIMARY KEY,
+  setting_value VARCHAR(255) NOT NULL DEFAULT '',
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 )
   DEFAULT CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci;

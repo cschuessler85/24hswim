@@ -13,7 +13,7 @@
  * @doc-source live_app/setup.sql
  * @doc-note live_app/setup.sql bleibt die fachliche Referenz des Schemas. Diese Datei haelt Bestands-
  *           installationen idempotent auf demselben Stand und muss inhaltlich mit setup.sql synchron bleiben.
- * @doc-note Diese Datei laeuft nur, wenn die Marker-Datei storage/.schema_v6.migrated fehlt oder der
+ * @doc-note Diese Datei laeuft nur, wenn die Marker-Datei storage/.schema_v7.migrated fehlt oder der
  *           CLI-Aufruf dies explizit erzwingt. Damit entfallen Metadata-Locks im normalen Requestpfad.
  * @doc-note Audit-Trigger werden nur erzeugt, wenn sie fehlen. Eine Erneuerung bestehender Trigger
  *           erfordert den expliziten CLI-Parameter --force-triggers.
@@ -54,7 +54,7 @@ function app_migration_storage_dir(): ?string
  */
 function app_migration_marker_path(): string
 {
-    return APP_ROOT . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . '.schema_v6.migrated';
+    return APP_ROOT . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . '.schema_v7.migrated';
 }
 
 /**
@@ -70,7 +70,7 @@ function app_migration_acquire_lock(float $timeoutSeconds = 5.0)
         return null;
     }
 
-    $handle = @fopen($dir . DIRECTORY_SEPARATOR . '.schema_v6.lock', 'c');
+    $handle = @fopen($dir . DIRECTORY_SEPARATOR . '.schema_v7.lock', 'c');
     if (!is_resource($handle)) {
         return null;
     }
@@ -115,11 +115,11 @@ function app_migration_write_marker(string $source = 'runtime'): bool
         return false;
     }
 
-    $payload = "schema=v6\n"
+    $payload = "schema=v7\n"
         . 'migrated_at=' . date('c') . "\n"
         . 'source=' . $source . "\n";
 
-    return @file_put_contents($dir . DIRECTORY_SEPARATOR . '.schema_v6.migrated', $payload) !== false;
+    return @file_put_contents($dir . DIRECTORY_SEPARATOR . '.schema_v7.migrated', $payload) !== false;
 }
 
 // @doc-section schema-introspection
@@ -359,8 +359,17 @@ function app_migration_table_statements(): array
             CREATE TABLE IF NOT EXISTS user_preferences (
                 user_id INT NOT NULL PRIMARY KEY,
                 open_mode ENUM('inline','tab','window') NOT NULL DEFAULT 'inline',
+                prefs_json LONGTEXT NULL,
+                prefs_version INT NOT NULL DEFAULT 0,
                 updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 CONSTRAINT fk_user_preferences_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+        ",
+        'app_settings' => "
+            CREATE TABLE IF NOT EXISTS app_settings (
+                setting_key VARCHAR(64) NOT NULL PRIMARY KEY,
+                setting_value VARCHAR(255) NOT NULL DEFAULT '',
+                updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
             ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
         ",
     ];
@@ -449,6 +458,18 @@ function app_migration_ensure_columns(PDO $pdo, array &$log): void
     if (app_migration_table_exists($pdo, 'webauthn_credentials')
         && !app_migration_column_exists($pdo, 'webauthn_credentials', 'sign_count')) {
         app_migration_exec($pdo, 'ALTER TABLE webauthn_credentials ADD COLUMN sign_count INT UNSIGNED NOT NULL DEFAULT 0', $log, 'Spalte webauthn_credentials.sign_count');
+    }
+
+    // @doc-note PREFS-01: Spalten fuer servergespeicherte Benutzereinstellungen nachruesten
+    //           (prefs_json = gebuendelte Profil-/Anzeigeeinstellungen, prefs_version = Sync-Version).
+    if (app_migration_table_exists($pdo, 'user_preferences')
+        && !app_migration_column_exists($pdo, 'user_preferences', 'prefs_json')) {
+        app_migration_exec($pdo, 'ALTER TABLE user_preferences ADD COLUMN prefs_json LONGTEXT NULL', $log, 'Spalte user_preferences.prefs_json');
+    }
+
+    if (app_migration_table_exists($pdo, 'user_preferences')
+        && !app_migration_column_exists($pdo, 'user_preferences', 'prefs_version')) {
+        app_migration_exec($pdo, 'ALTER TABLE user_preferences ADD COLUMN prefs_version INT NOT NULL DEFAULT 0', $log, 'Spalte user_preferences.prefs_version');
     }
 
     if (app_migration_table_exists($pdo, 'lane_timeframes')) {
