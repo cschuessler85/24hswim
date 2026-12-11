@@ -4,12 +4,14 @@
  * @doc-id tests.security.sec7_payload_limits
  * @doc-kind test-suite
  * @doc-purpose Prueft den Payload-/Groessen-Schutz: uebergrosse POST-Bodies (>262144 Byte) muessen mit 413
- *             abgewiesen werden; grosse Parameter duerfen keinen Serverfehler (5xx) ausloesen.
+ *             abgewiesen werden; die Bug-Report-Route erlaubt ein hoeheres Limit (6815744 Byte) und grosse
+ *             Parameter duerfen keinen Serverfehler (5xx) ausloesen.
  * @doc-entry CLI: php tests/security/sec7_payload_limits.php
  * @doc-input TH_BASE_URL.
  * @doc-output JSON-Ergebnis (tests/_results/security_sec7_payload_limits.json) inkl. Findings.
  * @doc-side-effects Sendet absichtlich grosse, aber wirkungslose Anfragen.
- * @doc-note Die Groessenpruefung erfolgt frueh in db_connect.php (app_enforce_request_guards(), vor der Auth).
+ * @doc-note Die Groessenpruefung erfolgt frueh in db_connect.php (app_enforce_request_guards(), vor der Auth)
+ *           mit routenabhaengigem Limit ueber app_post_payload_limit_bytes().
  */
 declare(strict_types=1);
 
@@ -60,7 +62,20 @@ th_check(
     'Nur uebergrosse Bodies abweisen, normale Anfragen unveraendert durchlassen.'
 );
 
-// --- 4) Grosser Query-Parameter (GET) -> kein 5xx ----------------------------
+// --- 4) Bug-Report-Route hat ein hoeheres Limit (> 262144 wird nicht per Groesse blockiert) -
+$bugReport = th_http('POST', $base . '/bug_report.php', [
+    'post'    => ['ajax_action' => 'bug_report_send', 'screenshot' => $bigValue],
+    'timeout' => 30,
+]);
+th_check(
+    'POST an bug_report.php (> 262144, < 6,5 MB) nicht mit 413 abgewiesen',
+    (int)$bugReport['status'] !== 413 && (int)$bugReport['status'] !== 0,
+    'HTTP ' . $bugReport['status'],
+    'hoch',
+    'app_post_payload_limit_bytes(): Bug-Report-Route erlaubt bis 6815744 Byte (Screenshot-Anhang).'
+);
+
+// --- 5) Grosser Query-Parameter (GET) -> kein 5xx ----------------------------
 $longQuery = str_repeat('x', 8000);
 $r3 = th_http('GET', $base . '/admin.php?' . http_build_query(['ajax_action' => 'participant_search', 'q' => $longQuery]), ['follow' => false]);
 th_check(
@@ -71,6 +86,6 @@ th_check(
     'Ueberlange Parameter robust (414/4xx) statt mit Serverfehler behandeln.'
 );
 
-th_resilience(4, 'Payload-/Limit-Schutz');
+th_resilience(5, 'Payload-/Limit-Schutz');
 th_finish();
 exit(th_exit_code());
