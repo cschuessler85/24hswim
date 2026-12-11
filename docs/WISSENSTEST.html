@@ -4,101 +4,138 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CheckDeck – Wissenstest</title>
+<script>
+/* @doc-note Theme des Admin-Bereichs uebernehmen (gleiche Origin), sonst System-Praeferenz.
+   Der Test oeffnet in einem eigenen Tab und erbt das Admin-Theme daher nicht automatisch. */
+(function () {
+  try {
+    var theme = null;
+    try { theme = window.localStorage.getItem('admin_theme'); } catch (e) { /* Speicher nicht verfuegbar */ }
+    if (theme !== 'light' && theme !== 'dark') {
+      theme = (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+    }
+    document.documentElement.setAttribute('data-theme', theme);
+  } catch (e) { /* Ohne Theme bleibt das Farbschema auf dem Standard. */ }
+})();
+</script>
 <style>
+  /* @doc-note Design-Tokens 1:1 aus live_web/assets/style.css gespiegelt, damit der Wissenstest
+     dieselbe Optik wie die App nutzt. Bewusst self-contained (kein externer Link), weil die Datei
+     auch offline/lokal unter docs/ funktionieren muss. */
   :root{
-    --red:#e30613; --red-dark:#9f0810; --yellow:#ffed00; --blue:#0569b4;
-    --ink:#1f2933; --muted:#64748b; --bg:#f4f6f9; --panel:#ffffff;
-    --border:#e2e8f0; --ok:#16a34a; --warn:#ea580c; --danger:#dc2626;
-    --shadow:0 10px 30px rgba(15,23,42,.10);
-    --radius:16px; --mono:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;
-    --sans:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+    --dlrg-rot:#E30613; --dlrg-gelb:#FFED00; --dlrg-blau:#0569b4; --dlrg-schwarz:#575756;
+    --text:#222222; --bg:#f4f5f7; --panel:#ffffff;
+    --border:#d7dbe0; --muted:#5a6570; --focus:rgba(227,6,19,.25);
+    --surface-muted:#f7f8fa; --success-bg:#e6f4ea; --success-text:#1a7f37; --danger-bg:#fdecea;
+    --radius:0.75rem;
+    --font-family-ui:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+  }
+  html[data-theme="dark"]{
+    color-scheme:dark;
+    --text:#e6e9ef; --bg:#0f131a; --panel:#141a24;
+    --border:rgba(255,255,255,.08); --muted:#a9b3c3; --focus:rgba(255,237,0,.18);
+    --surface-muted:#111720; --success-bg:#12291b; --success-text:#7ee2a8; --danger-bg:#2a1416;
   }
   *{box-sizing:border-box}
-  html,body{margin:0;padding:0}
-  body{font-family:var(--sans);color:var(--ink);background:var(--bg);line-height:1.55}
-  header.hero{background:linear-gradient(135deg,#7a0810 0%,#c60510 40%,#e30613 100%);
-    color:#fff;padding:34px 22px 28px;box-shadow:var(--shadow)}
-  .wrap{max-width:1000px;margin:0 auto}
-  .hero h1{margin:0 0 6px;font-size:clamp(22px,3.4vw,34px);letter-spacing:.2px}
-  .hero p{margin:0;max-width:820px;opacity:.95}
-  .badges{margin-top:14px;display:flex;flex-wrap:wrap;gap:8px}
-  .badge{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.35);
-    padding:4px 10px;border-radius:999px;font-size:12.5px;font-weight:600}
-  main{max-width:1000px;margin:0 auto;padding:26px 16px 80px}
-  h2{font-size:22px;margin:4px 0 6px}
-  h3{font-size:16px;margin:22px 0 8px}
-  .lead{color:var(--muted);margin:0 0 18px}
+  html{font-size:clamp(16px,calc(12px + .42vw),20px);-webkit-text-size-adjust:100%;text-size-adjust:100%}
+  html,body{margin:0;padding:0;min-height:100%}
+  body{font-family:var(--font-family-ui);background:var(--bg);color:var(--text);line-height:1.55}
+  .wrap{max-width:72rem;margin:0 auto;padding:0 1rem}
+
+  .doc-header{background:var(--panel);border-bottom:3px solid var(--dlrg-rot)}
+  .doc-header .wrap{padding-top:1.75rem;padding-bottom:1.5rem}
+  .doc-eyebrow{margin:0 0 .25rem;font-size:.8125rem;font-weight:800;letter-spacing:.08em;
+    text-transform:uppercase;color:var(--dlrg-rot)}
+  .doc-header h1{margin:0 0 .5rem;font-size:clamp(1.375rem,1rem + 1.6vw,2rem);letter-spacing:.2px}
+  .doc-lead{margin:0;max-width:52rem;color:var(--muted)}
+  .badges{margin-top:1rem;display:flex;flex-wrap:wrap;gap:.5rem}
+  .badge{background:var(--surface-muted);border:1px solid var(--border);color:var(--muted);
+    padding:.25rem .625rem;border-radius:999px;font-size:.75rem;font-weight:700}
+
+  main{max-width:72rem;margin:0 auto;padding:1.5rem 1rem 4rem}
+  h2{font-size:1.375rem;margin:.25rem 0 .375rem}
+  h3{font-size:1.0625rem;margin:1.25rem 0 .5rem}
+  .lead{color:var(--muted);margin:0 0 1.125rem}
   .card{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);
-    padding:20px;box-shadow:var(--shadow);margin-bottom:16px}
+    padding:1.25rem;margin-bottom:1rem}
   .screen{display:none}
   .screen.active{display:block;animation:fade .25s ease}
   @keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 
-  .optgrid{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}
-  .opt{border:1.5px solid var(--border);background:#fff;border-radius:12px;padding:12px 14px;
-    cursor:pointer;font:600 14.5px var(--sans);color:var(--ink);text-align:left;transition:.15s}
-  .opt:hover{border-color:var(--blue);transform:translateY(-1px)}
-  .opt.sel{border-color:var(--red);background:#fef2f2;box-shadow:0 0 0 3px rgba(227,6,19,.12)}
-  .opt small{display:block;font-weight:500;color:var(--muted);font-size:12.5px;margin-top:2px}
+  .optgrid{display:grid;gap:.625rem;grid-template-columns:repeat(auto-fit,minmax(15rem,1fr))}
+  .opt{border:1.5px solid var(--border);background:var(--panel);border-radius:.625rem;padding:.75rem .875rem;
+    cursor:pointer;font:700 .9375rem var(--font-family-ui);color:var(--text);text-align:left;transition:.15s}
+  .opt:hover{border-color:var(--dlrg-blau)}
+  .opt:focus-visible{outline:none;box-shadow:0 0 0 .25rem var(--focus);border-color:var(--dlrg-rot)}
+  .opt.sel{border-color:var(--dlrg-rot);background:var(--danger-bg);box-shadow:0 0 0 .1875rem var(--focus)}
+  .opt small{display:block;font-weight:500;color:var(--muted);font-size:.8125rem;margin-top:.125rem}
 
-  .btn{border:0;border-radius:12px;padding:11px 20px;font:700 14.5px var(--sans);cursor:pointer;transition:.15s}
-  .btn-primary{background:var(--red);color:#fff}
-  .btn-primary:hover{background:var(--red-dark)}
-  .btn-secondary{background:#eef2f7;color:#334155}
-  .btn-secondary:hover{background:#e2e8f0}
-  .btn:disabled{opacity:.5;cursor:not-allowed;transform:none}
-  .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+  .btn{border:1px solid transparent;border-radius:.625rem;padding:.8125rem 1rem;
+    font:800 1.0625rem var(--font-family-ui);cursor:pointer;min-height:3.125rem;
+    display:inline-flex;align-items:center;justify-content:center;gap:.625rem;text-align:center;transition:.15s}
+  .btn-primary{background:var(--dlrg-rot);color:#fff}
+  .btn-primary:hover:not(:disabled){background:#c40510}
+  .btn-secondary{background:var(--dlrg-schwarz);color:#fff}
+  .btn-secondary:hover:not(:disabled){background:var(--dlrg-blau)}
+  .btn:focus-visible{outline:none;box-shadow:0 0 0 .25rem var(--focus)}
+  .btn:disabled{opacity:.5;cursor:not-allowed}
+  .actions{display:flex;gap:.75rem;flex-wrap:wrap;margin-top:1.125rem}
 
-  .progress{height:10px;background:#e9eef5;border-radius:999px;overflow:hidden;margin:10px 0 4px}
-  .progress>i{display:block;height:100%;width:0;background:var(--red);transition:width .3s ease}
-  .meta{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);font-weight:600}
-  .qtext{font-size:17px;font-weight:700;margin:14px 0 16px}
-  .answers{display:grid;gap:10px}
-  .ans{border:1.5px solid var(--border);background:#fff;border-radius:12px;padding:12px 14px;
-    cursor:pointer;font:500 14.5px var(--sans);text-align:left;transition:.15s}
-  .ans:hover{border-color:var(--blue)}
-  .ans.correct{border-color:var(--ok);background:#f0fdf4}
-  .ans.wrong{border-color:var(--danger);background:#fef2f2}
+  .progress{height:.625rem;background:var(--surface-muted);border:1px solid var(--border);border-radius:999px;
+    overflow:hidden;margin:.625rem 0 .25rem}
+  .progress>i{display:block;height:100%;width:0;background:var(--dlrg-rot);transition:width .3s ease}
+  .meta{display:flex;justify-content:space-between;gap:.5rem;font-size:.8125rem;color:var(--muted);font-weight:700}
+  .qtext{font-size:1.125rem;font-weight:700;margin:.875rem 0 1rem}
+  .answers{display:grid;gap:.625rem}
+  .ans{border:1.5px solid var(--border);background:var(--panel);border-radius:.625rem;padding:.75rem .875rem;
+    cursor:pointer;font:500 .9375rem var(--font-family-ui);color:var(--text);text-align:left;transition:.15s}
+  .ans:hover{border-color:var(--dlrg-blau)}
+  .ans:focus-visible{outline:none;box-shadow:0 0 0 .25rem var(--focus)}
+  .ans.correct{border-color:var(--success-text);background:var(--success-bg)}
+  .ans.wrong{border-color:var(--dlrg-rot);background:var(--danger-bg)}
   .ans.locked{cursor:default}
-  .ans .mark{font-weight:800;margin-right:8px}
-  .ans.correct .mark{color:var(--ok)}
-  .ans.wrong .mark{color:var(--danger)}
-  .feedback{border-radius:12px;padding:12px 14px;font-size:14px;margin-top:14px;border-left:4px solid}
-  .feedback.ok{border-color:var(--ok);background:#f0fdf4}
-  .feedback.no{border-color:var(--danger);background:#fef2f2}
-  .feedback b{display:block;margin-bottom:2px}
+  .ans .mark{font-weight:800;margin-right:.5rem}
+  .ans.correct .mark{color:var(--success-text)}
+  .ans.wrong .mark{color:var(--dlrg-rot)}
+  .feedback{border-radius:.625rem;padding:.75rem .875rem;font-size:.875rem;margin-top:.875rem;border-left:4px solid}
+  .feedback.ok{border-color:var(--success-text);background:var(--success-bg)}
+  .feedback.no{border-color:var(--dlrg-rot);background:var(--danger-bg)}
+  .feedback b{display:block;margin-bottom:.125rem}
 
-  .results{display:flex;gap:20px;align-items:center;flex-wrap:wrap}
-  .score-ring{width:130px;height:130px;border-radius:50%;display:grid;place-items:center;
-    font-size:26px;font-weight:800;color:var(--ink);background:
-    conic-gradient(var(--ok) calc(var(--pct) * 1%), #e9eef5 0);}
-  .score-ring>span{width:100px;height:100px;border-radius:50%;background:#fff;display:grid;place-items:center;
-    font-size:24px;line-height:1}
-  .score-ring small{display:block;font-size:11px;color:var(--muted);font-weight:700;text-align:center}
-  .kpi{display:flex;gap:10px;flex-wrap:wrap}
-  .kpi div{background:#f8fafc;border:1px solid var(--border);border-radius:10px;padding:8px 12px;font-size:13px}
-  .kpi b{display:block;font-size:18px;color:var(--red)}
-  .review{margin-top:14px}
-  .rev{border:1px solid var(--border);border-radius:12px;padding:12px 14px;margin-bottom:10px;background:#fff}
-  .rev .rq{font-weight:700;font-size:14.5px;margin:0 0 6px}
-  .rev .ra{font-size:13.5px;margin:2px 0}
-  .rev .ra.ok{color:#166534}
-  .rev .ra.no{color:#991b1b}
-  .rev .re{font-size:13px;color:#334155;margin-top:6px;padding-top:6px;border-top:1px dashed var(--border)}
-  .tagbadge{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;
-    background:#eef2f7;color:#475569;margin-left:6px}
-  .note{border-left:4px solid var(--blue);background:#eff6ff;padding:10px 14px;border-radius:0 10px 10px 0;
-    font-size:13.5px;margin:14px 0}
-  .saved{font-size:13px;color:var(--muted);margin-top:10px}
-  footer{text-align:center;color:var(--muted);font-size:12.5px;padding:22px}
+  .results{display:flex;gap:1.25rem;align-items:center;flex-wrap:wrap}
+  .score-ring{width:8.5rem;height:8.5rem;border-radius:50%;display:grid;place-items:center;font-weight:800;
+    color:var(--text);border:1px solid var(--border);
+    background:conic-gradient(var(--success-text) calc(var(--pct) * 1%), var(--surface-muted) 0)}
+  .score-ring>span{width:6.5rem;height:6.5rem;border-radius:50%;background:var(--panel);display:grid;
+    place-items:center;font-size:1.5rem;line-height:1}
+  .score-ring small{display:block;font-size:.6875rem;color:var(--muted);font-weight:700;text-align:center}
+  .kpi{display:flex;gap:.625rem;flex-wrap:wrap}
+  .kpi div{background:var(--surface-muted);border:1px solid var(--border);border-radius:.625rem;
+    padding:.5rem .75rem;font-size:.8125rem;color:var(--muted)}
+  .kpi b{display:block;font-size:1.125rem;color:var(--dlrg-rot)}
+  .review{margin-top:.875rem}
+  .rev{border:1px solid var(--border);border-radius:.625rem;padding:.75rem .875rem;margin-bottom:.625rem;
+    background:var(--panel)}
+  .rev .rq{font-weight:700;font-size:.9375rem;margin:0 0 .375rem}
+  .rev .ra{font-size:.875rem;margin:.125rem 0}
+  .rev .ra.ok{color:var(--success-text)}
+  .rev .ra.no{color:var(--dlrg-rot)}
+  .rev .re{font-size:.8125rem;color:var(--muted);margin-top:.375rem;padding-top:.375rem;
+    border-top:1px dashed var(--border)}
+  .note{border-left:4px solid var(--dlrg-blau);background:var(--surface-muted);padding:.625rem .875rem;
+    border-radius:0 .625rem .625rem 0;font-size:.875rem;margin:.875rem 0}
+  .saved{font-size:.8125rem;color:var(--muted);margin-top:.625rem}
+  footer{text-align:center;color:var(--muted);font-size:.8125rem;padding:1.5rem 1rem}
+  @media (max-width:480px){.doc-header .wrap{padding-top:1.25rem}.card{padding:1rem}}
 </style>
 </head>
 <body>
 
-<header class="hero">
+<header class="doc-header">
   <div class="wrap">
-    <h1>CheckDeck – Wissenstest</h1>
-    <p>Teste dein Wissen über <b>Check Deck</b>, den <b>LaneCounter</b> und die <b>MariaDB</b> –
+    <p class="doc-eyebrow">Check Deck · Selbsttest</p>
+    <h1>Wissenstest</h1>
+    <p class="doc-lead">Teste dein Wissen über <b>Check Deck</b>, den <b>LaneCounter</b> und die <b>MariaDB</b> –
        wähle Thema und Schwierigkeit, erhalte sofortiges Feedback mit Erklärung und am Ende eine
        Gesamtauswertung. Alles läuft lokal im Browser, keine Daten verlassen das Gerät.</p>
     <div class="badges">
