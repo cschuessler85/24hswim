@@ -114,6 +114,7 @@ if ($configured) {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>LaneCounter-Brücke</title>
   <link rel="stylesheet" href="<?= escape($assetBase . '/assets/style.css') ?>?v=<?= escape(app_asset_version('assets/style.css')) ?>">
+  <meta name="csrf-token" content="<?= escape(csrf_token_get()) ?>">
   <?php echo user_prefs_island_html($pdo, $currentUser ?? null); ?>
   <script src="<?= escape($assetBase . '/assets/theme-init.js') ?>?v=<?= escape(app_asset_version('assets/theme-init.js')) ?>"></script>
   <link rel="stylesheet" href="<?= escape($assetBase . '/assets/bridge.css') ?>?v=<?= escape(app_asset_version('assets/bridge.css')) ?>">

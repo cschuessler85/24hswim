@@ -234,6 +234,127 @@ window.appFetchJson = async (url, options = {}, timeoutMs = 10000) => {
   }
 };
 
+// @doc-section app-user-prefs
+// @doc-purpose Buendelt das serverseitige Speichern persoenlicher Anzeigeeinstellungen (Theme, Akzentfarbe,
+//             Sprache) an einer Stelle. admin.js und theme-toggle.js nutzen denselben Weg, damit die Auswahl
+//             auf jeder Seite erhalten bleibt und nicht nur im LocalStorage liegt. Ausgangswerte liefert die
+//             JSON-Dateninsel #user_prefs (servergespeichert); ohne Dateninsel (nicht angemeldet) sind die
+//             Helfer bewusst No-Ops.
+// @doc-ui-flow user-prefs-save
+// @doc-ui-step 1 Der Nutzer aendert eine Anzeigeeinstellung (z. B. Hell/Dunkel).
+// @doc-ui-step 2 appSaveUserPrefs() sendet die vollstaendige Einstellungsstruktur samt Basisversion an prefs_save.
+// @doc-ui-step 3 Bei einem Versionskonflikt (Aenderung auf einem anderen Geraet) wird der Serverstand uebernommen
+//               und die eigene Aenderung einmalig erneut gespeichert.
+// @doc-ui-result Die Auswahl ist serverseitig gespeichert und gilt geraeteuebergreifend.
+(function () {
+  'use strict';
+
+  const PREFS_ENDPOINT = 'admin.php';
+  let state = null;
+  let retried = false;
+
+  /**
+   * @doc-function live_web.assets.app.readUserPrefsIsland
+   * @doc-purpose Liest die servergespeicherten Einstellungen samt Sync-Version aus der JSON-Dateninsel.
+   * @returns {Object|null} Zustand {version, prefs} oder null, wenn keine Dateninsel vorhanden ist.
+   */
+  const readUserPrefsIsland = () => {
+    const node = document.getElementById('user_prefs');
+    if (!node) {
+      return null;
+    }
+    try {
+      const data = JSON.parse(node.textContent || '{}');
+      return {
+        version: Number(data && data.version) || 0,
+        prefs: Object.assign({}, (data && typeof data.prefs === 'object' && data.prefs !== null) ? data.prefs : {})
+      };
+    } catch (e) {
+      return null;
+    }
+  };
+
+  /**
+   * @doc-function live_web.assets.app.userPrefsState
+   * @doc-purpose Liefert den einmalig aus der Dateninsel gelesenen Einstellungszustand (gecacht).
+   * @returns {Object|false} Zustand {version, prefs} oder false, wenn keine Dateninsel vorhanden ist.
+   */
+  const userPrefsState = () => {
+    if (state === null) {
+      state = readUserPrefsIsland() || false;
+    }
+    return state;
+  };
+
+  /**
+   * @doc-function live_web.assets.app.appGetUserPref
+   * @doc-purpose Liefert eine Anzeigeeinstellung: bevorzugt aus den Server-Einstellungen, sonst aus dem LocalStorage.
+   * @param {string} key Schluessel in den Server-Einstellungen.
+   * @param {string} storageKey Fallback-Schluessel im LocalStorage.
+   * @returns {string|null} Gespeicherter Wert oder null.
+   */
+  window.appGetUserPref = (key, storageKey) => {
+    const current = userPrefsState();
+    if (current && typeof current.prefs[key] === 'string' && current.prefs[key] !== '') {
+      return current.prefs[key];
+    }
+    try {
+      return localStorage.getItem(storageKey);
+    } catch (e) {
+      return null;
+    }
+  };
+
+  /**
+   * @doc-function live_web.assets.app.appSaveUserPrefs
+   * @doc-purpose Speichert geaenderte Anzeigeeinstellungen serverseitig (Upsert mit Versionsvergleich).
+   * @param {Object} patch Zu aendernde Schluessel/Werte (wird mit dem vorhandenen Stand zusammengefuehrt).
+   * @returns {void}
+   */
+  window.appSaveUserPrefs = (patch) => {
+    const current = userPrefsState();
+    if (!current) {
+      return;
+    }
+    Object.assign(current.prefs, patch);
+    const fetchJson = window.appFetchJson;
+    if (typeof fetchJson !== 'function') {
+      return;
+    }
+    const csrfMeta = document.querySelector('meta[name="csrf-token"]');
+    fetchJson(PREFS_ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        ajax_action: 'prefs_save',
+        prefs: JSON.stringify(current.prefs),
+        base_version: String(current.version),
+        csrf_token: csrfMeta ? csrfMeta.content : ''
+      })
+    }, 8000)
+      .then(({ ok, data }) => {
+        if (data && typeof data.version === 'number') {
+          current.version = data.version;
+        }
+        if (ok && data && data.success) {
+          if (data.prefs) {
+            current.prefs = Object.assign(current.prefs, data.prefs);
+          }
+          return;
+        }
+        // @doc-note Konflikt: Serverstand uebernehmen und eigene Aenderung einmalig erneut senden.
+        if (data && data.conflict && !retried) {
+          retried = true;
+          if (data.prefs) {
+            current.prefs = Object.assign({}, data.prefs);
+          }
+          window.appSaveUserPrefs(patch);
+        }
+      })
+      .catch(() => {});
+  };
+})();
+
 // @doc-section app-toasts
 // @doc-purpose Additives, schwebendes Toast-System. Es spiegelt Erfolg-/Warn-/Fehler-/Hinweismeldungen
 //             oben mittig ueber dem Inhalt und ergaenzt die bestehenden Inline-.alert-Kaesten, statt sie

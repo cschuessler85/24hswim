@@ -7,7 +7,9 @@
  * @doc-entry Wird am Ende von Seiten mit #theme_toggle per <script src=".../theme-toggle.js"> geladen.
  * @doc-input Das vorhandene data-theme am <html>-Element (aus theme-init.js) und der Button #theme_toggle.
  * @doc-output Aktualisiert data-theme, aria-pressed und die Button-Beschriftung.
- * @doc-side-effects Schreibt die Auswahl unter dem Schluessel admin_theme in den LocalStorage.
+ * @doc-side-effects Schreibt die Auswahl unter dem Schluessel admin_theme in den LocalStorage und speichert
+ *                  sie zusaetzlich serverseitig in den Benutzereinstellungen (window.appSaveUserPrefs), damit
+ *                  die Auswahl beim Neuladen und auf anderen Geraeten erhalten bleibt.
  */
 (function () {
   'use strict';
@@ -28,6 +30,10 @@
       try {
         localStorage.setItem('admin_theme', next);
       } catch (e) {}
+      // @doc-note Serverseitige Speicherung (geraeteuebergreifend); ohne Dateninsel ist der Aufruf ein No-Op.
+      if (typeof window.appSaveUserPrefs === 'function') {
+        window.appSaveUserPrefs({ theme: next });
+      }
     }
     var btn = document.getElementById('theme_toggle');
     if (btn) {

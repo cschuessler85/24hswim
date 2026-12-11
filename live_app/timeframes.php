@@ -322,6 +322,7 @@ $is_standalone = isset($_GET['standalone']) && (string)$_GET['standalone'] === '
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Zeitfenster verwalten</title>
     <link rel="stylesheet" href="<?php echo tf_escape($assetBase . '/assets/style.css'); ?>?v=<?php echo tf_escape(app_asset_version('assets/style.css')); ?>">
+    <meta name="csrf-token" content="<?php echo tf_escape(csrf_token_get()); ?>">
     <?php echo user_prefs_island_html($pdo, $current_user ?? null); ?>
     <script src="<?php echo tf_escape($assetBase . '/assets/theme-init.js'); ?>?v=<?php echo tf_escape(app_asset_version('assets/theme-init.js')); ?>"></script>
     <link rel="stylesheet" href="<?php echo tf_escape($assetBase . '/assets/timeframes.css'); ?>?v=<?php echo tf_escape(app_asset_version('assets/timeframes.css')); ?>">

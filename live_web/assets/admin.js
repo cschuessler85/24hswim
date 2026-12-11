@@ -32,24 +32,11 @@ document.addEventListener('DOMContentLoaded', () => {
   // @doc-ui-step 3 Bei einem Versionskonflikt (Aenderung auf einem anderen Geraet) wird der Serverstand
   //               uebernommen und die eigene Aenderung einmalig erneut gespeichert.
   // @doc-ui-result Die persoenliche Auswahl ist serverseitig gespeichert und gilt auch auf anderen Geraeten.
-  const prefsState = (() => {
-    const node = document.getElementById('user_prefs');
-    if (!node) {
-      return null;
-    }
-    try {
-      const data = JSON.parse(node.textContent || '{}');
-      return {
-        version: Number(data && data.version) || 0,
-        prefs: Object.assign({}, (data && typeof data.prefs === 'object' && data.prefs !== null) ? data.prefs : {})
-      };
-    } catch (e) {
-      return null;
-    }
-  })();
+  // @doc-note Die eigentliche Synchronisation liegt zentral in window.appGetUserPref/appSaveUserPrefs
+  //           (live_web/assets/app.js), damit admin.js und theme-toggle.js denselben Weg nutzen.
   const readServerPref = (key, storageKey) => {
-    if (prefsState && typeof prefsState.prefs[key] === 'string' && prefsState.prefs[key] !== '') {
-      return prefsState.prefs[key];
+    if (typeof window.appGetUserPref === 'function') {
+      return window.appGetUserPref(key, storageKey);
     }
     try {
       return localStorage.getItem(storageKey);
@@ -57,47 +44,10 @@ document.addEventListener('DOMContentLoaded', () => {
       return null;
     }
   };
-  let prefsSaveRetried = false;
   const saveServerPrefs = (patch) => {
-    if (!prefsState) {
-      return;
+    if (typeof window.appSaveUserPrefs === 'function') {
+      window.appSaveUserPrefs(patch);
     }
-    Object.assign(prefsState.prefs, patch);
-    const fetchJson = window.appFetchJson;
-    if (typeof fetchJson !== 'function') {
-      return;
-    }
-    const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
-    fetchJson('admin.php', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        ajax_action: 'prefs_save',
-        prefs: JSON.stringify(prefsState.prefs),
-        base_version: String(prefsState.version),
-        csrf_token: csrf
-      })
-    }, 8000)
-      .then(({ ok, data }) => {
-        if (data && typeof data.version === 'number') {
-          prefsState.version = data.version;
-        }
-        if (ok && data && data.success) {
-          if (data.prefs) {
-            prefsState.prefs = Object.assign(prefsState.prefs, data.prefs);
-          }
-          return;
-        }
-        // @doc-note Konflikt: Serverstand uebernehmen und eigene Aenderung einmalig erneut senden.
-        if (data && data.conflict && !prefsSaveRetried) {
-          prefsSaveRetried = true;
-          if (data.prefs) {
-            prefsState.prefs = Object.assign({}, data.prefs);
-          }
-          saveServerPrefs(patch);
-        }
-      })
-      .catch(() => {});
   };
 
   const setTheme = (theme, persist) => {

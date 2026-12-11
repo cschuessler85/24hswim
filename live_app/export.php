@@ -889,6 +889,7 @@ try {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Daten exportieren</title>
   <link rel="stylesheet" href="<?= export_html($assetBase . '/assets/style.css') ?>?v=<?= export_html(app_asset_version('assets/style.css')) ?>">
+  <meta name="csrf-token" content="<?= export_html(csrf_token_get()) ?>">
   <?php echo user_prefs_island_html($pdo, $currentUser ?? null); ?>
   <script src="<?= export_html($assetBase . '/assets/theme-init.js') ?>?v=<?= export_html(app_asset_version('assets/theme-init.js')) ?>"></script>
   <link rel="stylesheet" href="<?= export_html($assetBase . '/assets/export.css') ?>?v=<?= export_html(app_asset_version('assets/export.css')) ?>">
