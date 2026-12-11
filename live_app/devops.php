@@ -63,7 +63,7 @@ $is_standalone = isset($_GET['standalone']) && (string)$_GET['standalone'] === '
 </head>
 <body class="admin-page">
 <div class="page">
-    <div class="container">
+    <div class="container devops-container">
         <div class="app-logo-bar">
             <picture>
                 <source type="image/webp" srcset="<?php echo escape($assetBase . '/assets/check_deck_logo.webp'); ?> 1600w" sizes="(max-width: 360px) 120px, 240px" />

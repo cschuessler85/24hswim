@@ -9,6 +9,12 @@
  * @doc-side-effects Keine (reine Darstellung).
  */
 
+/* @doc-note ARCH-21: Seitenlokale Verbreiterung. Die globale 72rem-Begrenzung bleibt fuer alle
+   anderen Seiten unangetastet; auf breiten Bildschirmen nutzt die Konsole so den Platz aus. */
+.devops-container {
+  max-width: min(132rem, 100%);
+}
+
 .devops-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -17,19 +23,40 @@
 }
 
 .devops-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(24rem, 1fr));
-  gap: var(--spacing-lg);
+  /* @doc-note ARCH-21: Masonry-Packung per CSS-Multicolumn. Panels fliessen lueckenlos in die
+     naechste Spalte statt in starre Grid-Zeilen; die Spaltenzahl waechst mit der Bildschirmbreite. */
+  columns: 1;
+  column-gap: var(--spacing-lg);
 }
 
-.devops-grid .panel {
+@media (min-width: 720px) {
+  .devops-grid {
+    columns: 2;
+  }
+}
+
+@media (min-width: 1200px) {
+  .devops-grid {
+    columns: 3;
+  }
+}
+
+@media (min-width: 1680px) {
+  .devops-grid {
+    columns: 4;
+  }
+}
+
+.devops-grid > .panel {
   display: flex;
   flex-direction: column;
+  break-inside: avoid;
+  margin: 0 0 var(--spacing-lg);
 }
 
 .devops-stats {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
   gap: 0.5rem;
   margin-bottom: var(--spacing-base);
 }
@@ -101,15 +128,23 @@
 }
 
 .devops-form {
-  display: flex;
-  flex-direction: column;
+  /* @doc-note ARCH-21: Felder liegen responsiv nebeneinander (auto-fit) statt nur untereinander;
+     Checkbox-Zeilen und Aktions-Buttons spannen weiter die volle Panelbreite. */
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
   gap: 0.5rem;
+  align-items: end;
 }
 
 .devops-form .field {
   display: flex;
   flex-direction: column;
   gap: 0.2rem;
+}
+
+.devops-form .check-row,
+.devops-form > .btn {
+  grid-column: 1 / -1;
 }
 
 .devops-form .check-row {
@@ -157,12 +192,39 @@
   font-weight: 700;
 }
 
-/* @doc-note ARCH-21: Dunkelmodus-Overrides der zusaetzlichen Design-Tokens, damit die Konsole
-   auch im dunklen Design lesbar bleibt (nur auf dieser Seite geladen). */
+/* @doc-note ARCH-21: Dunkelmodus. Die Konsole laedt weder admin.css noch export.css, daher muessen
+   die Basis-Tokens hier gesetzt werden. Ohne diese Overrides blieben Container und Panels weiss
+   (Ursache der grossen weissen Flaeche im Dunkelmodus, da style.css .panel hart auf #fff setzt). */
 html[data-theme="dark"] {
+  --text: #e6e9ef;
+  --bg: #0b0d10;
+  --panel: #141a24;
+  --border: #283246;
+  --muted: #a9b3c3;
+  --focus: rgba(255, 237, 0, 0.18);
+  --dlrg-schwarz: #2f3845;
   --surface-muted: #1a2130;
   --surface-code: #141a24;
+  --code-bg: #0f131a;
+  --code-text: #e6e8eb;
   --success-bg: rgba(26, 127, 55, 0.18);
   --success-text: #4ade80;
   --danger-bg: rgba(227, 6, 19, 0.16);
+}
+
+html[data-theme="dark"] .container,
+html[data-theme="dark"] .panel,
+html[data-theme="dark"] .alert {
+  background: #141a24;
+  color: var(--text);
+}
+
+/* @doc-note Statusfarben der Hinweisboxen im Dunkelmodus erhalten (gleiche Spezifitaet wie oben,
+   daher nach der Basiszelle). */
+html[data-theme="dark"] .alert-error {
+  background: rgba(227, 6, 19, 0.16);
+}
+
+html[data-theme="dark"] .alert-warn {
+  background: rgba(255, 237, 0, 0.12);
 }
