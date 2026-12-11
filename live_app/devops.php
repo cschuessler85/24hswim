@@ -79,6 +79,7 @@ $is_standalone = isset($_GET['standalone']) && (string)$_GET['standalone'] === '
 
         <div class="page-shell<?php echo $is_standalone ? ' page-shell-standalone' : ''; ?>">
             <div class="page-main">
+                <?php echo app_back_button('admin.php'); ?>
                 <input type="hidden" id="devops_csrf" value="<?php echo escape(csrf_token_get()); ?>">
                 <div id="devops_alert_slot" aria-live="polite"></div>
 

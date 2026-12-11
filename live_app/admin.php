@@ -1662,8 +1662,16 @@ if ($can_manage_users) {
           <!-- @doc-ui-step 1 Nutzer oeffnet den Bereich Teilnehmerliste. -->
           <!-- @doc-ui-step 2 In der letzten Spalte stehen kontextsensitive Aktionen wie Bearbeiten oder Loeschen bereit. -->
           <!-- @doc-ui-result Alle Kernaktionen fuer Teilnehmer bleiben direkt an der Tabellenzeile verfuegbar. -->
-          <div id="participants_list" class="panel admin-section admin-anchor-target u-mt-12" data-admin-section-title="Teilnehmerliste" >
-            <h2 class="u-m-block-10">Teilnehmerliste</h2>
+          <!-- @doc-note Standard ist die schlanke Listenansicht; admin.js kann sie anhand der
+               gespeicherten Auswahl auf die Kachelansicht umschalten. -->
+          <div id="participants_list" class="panel admin-section admin-anchor-target u-mt-12" data-admin-section-title="Teilnehmerliste" data-participant-view="list">
+            <div class="u-flex-between u-mb-12">
+              <h2 class="u-m-0">Teilnehmerliste</h2>
+              <div class="participant-view-toggle" role="group" aria-label="Ansicht der Teilnehmerliste">
+                <button type="button" class="participant-view-btn" data-participant-view-btn="cards" aria-pressed="false" title="Kachelansicht" aria-label="Kachelansicht"><span aria-hidden="true">&#9638;</span></button>
+                <button type="button" class="participant-view-btn" data-participant-view-btn="list" aria-pressed="true" title="Listenansicht" aria-label="Listenansicht"><span aria-hidden="true">&#9776;</span></button>
+              </div>
+            </div>
             <div class="table-wrap admin-anchor-target" id="participants_list_table" data-admin-anchor-label="Tabelle">
               <table class="data-table" id="participants_table" data-table-version="participants-v2">
                 <thead>

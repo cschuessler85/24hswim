@@ -62,6 +62,7 @@ if (isset($_GET['format']) && (string)$_GET['format'] === 'json') {
 <body>
     <div class="page<?php echo $isStandalone ? ' is-standalone' : ''; ?>" id="eventLiveRoot" data-endpoint="<?php echo escape($selfHref . '?format=json'); ?>" data-initial="<?php echo escape((string)json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)); ?>">
         <?php if (!$isStandalone): ?>
+        <?php echo app_back_button($rootBase . '/admin.php'); ?>
         <section class="toolbar">
             <div class="toolbar-title">
                 <picture>

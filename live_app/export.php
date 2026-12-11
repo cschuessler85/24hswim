@@ -938,6 +938,7 @@ try {
       </aside>
       <?php endif; ?>
       <div class="page-main">
+      <?php echo app_back_button('admin.php'); ?>
       <?php if ($errorMessage !== ''): ?>
         <div class="alert alert-error"><strong>Fehler:</strong> <?= export_html($errorMessage) ?></div>
       <?php endif; ?>

@@ -379,6 +379,7 @@ $is_standalone = isset($_GET['standalone']) && (string)$_GET['standalone'] === '
             <?php endif; ?>
 
             <div class="page-main">
+                <?php echo app_back_button('admin.php'); ?>
                 <?php if ($success_msg !== ''): ?>
                     <div class="alert alert-success"><strong>Erfolg:</strong> <?php echo tf_escape($success_msg); ?></div>
                 <?php endif; ?>

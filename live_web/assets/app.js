@@ -26,12 +26,24 @@ const escapeHtml = (str) => {
 /**
  * @doc-function live_web.assets.app.appBack
  * @doc-purpose Geht einen Schritt in der Browser-Historie zurueck, alternativ per Fallback-URL weiter.
- * @param {string} [fallbackUrl] Ziel-URL, falls kein Verlaufseintrag verfuegbar ist.
+ * @doc-note Der Fallback greift nur, wenn die vorherige Seite aus derselben Anwendung stammt
+ *           (gleicher Origin als Referrer) und ein Verlaufseintrag existiert. Bei einem Deep-Link
+ *           (neuer Tab, leere Historie oder fremder Referrer) wird zuverlaessig die Fallback-URL
+ *           angesteuert, damit der Nutzer nicht aus der Anwendung herausfaellt.
+ * @param {string} [fallbackUrl] Ziel-URL, falls kein passender Verlaufseintrag verfuegbar ist.
  * @returns {void}
  */
 window.appBack = (fallbackUrl) => {
+  let sameOriginReferrer = false;
   try {
-    if (window.history && window.history.length > 1) {
+    if (document.referrer) {
+      sameOriginReferrer = new URL(document.referrer, window.location.href).origin === window.location.origin;
+    }
+  } catch (e) {
+    sameOriginReferrer = false;
+  }
+  try {
+    if (sameOriginReferrer && window.history && window.history.length > 1) {
       window.history.back();
       return;
     }
@@ -41,6 +53,28 @@ window.appBack = (fallbackUrl) => {
     window.location.href = String(fallbackUrl);
   }
 };
+
+/**
+ * @doc-ui-flow app-back-button
+ * @doc-ui-step 1 Ein Klick auf ein Element mit data-app-back wird dokumentweit abgefangen.
+ * @doc-ui-step 2 window.appBack() nutzt bevorzugt die Browser-Historie.
+ * @doc-ui-step 3 Ohne Verlaufseintrag greift das serverseitige Fallback-Ziel aus data-app-back.
+ * @doc-ui-result Der Nutzer landet zuverlaessig auf der vorherigen Ansicht bzw. der Teilnehmerliste.
+ */
+// @doc-note Zentraler Klick-Handler fuer alle Zurueck-Buttons ([data-app-back]). Ein Inline-onclick waere laut
+//           CSP (script-src ohne 'unsafe-inline') nicht erlaubt; daher gebuendelt hier registriert.
+document.addEventListener('click', (event) => {
+  const target = event.target;
+  if (!target || typeof target.closest !== 'function') {
+    return;
+  }
+  const backBtn = target.closest('[data-app-back]');
+  if (!backBtn) {
+    return;
+  }
+  event.preventDefault();
+  window.appBack(backBtn.getAttribute('data-app-back') || undefined);
+});
 
 // @doc-section app-navigation
 // @doc-purpose Einheitlicher In-App-Navigationsstack fuer alle Seiten. Die native System-Zurueck-Geste
@@ -200,6 +234,89 @@ window.appFetchJson = async (url, options = {}, timeoutMs = 10000) => {
   }
 };
 
+// @doc-section app-toasts
+// @doc-purpose Additives, schwebendes Toast-System. Es spiegelt Erfolg-/Warn-/Fehler-/Hinweismeldungen
+//             oben mittig ueber dem Inhalt und ergaenzt die bestehenden Inline-.alert-Kaesten, statt sie
+//             zu ersetzen. So bleiben Hinweise auch dann sichtbar, wenn ihr Kasten in einer zugeklappten
+//             Admin-Sektion liegt. Zentrale Ausgabe erfolgt ueber window.appShowToast().
+/**
+ * @doc-function live_web.assets.app.appShowToast
+ * @doc-purpose Blendet eine schwebende Statusmeldung oben mittig ein und entfernt sie automatisch.
+ * @doc-param {string} type Meldungstyp ("success", "warn", "error" oder "info").
+ * @doc-param {string} message Anzuzeigender Text (wird als reiner Text eingefuegt).
+ * @doc-param {Object} [options] Optionen; duration in Millisekunden (0 = kein Auto-Hide).
+ * @doc-return {HTMLElement|null} Das erzeugte Toast-Element oder null bei leerem Text.
+ *
+ * @param {string} type
+ * @param {string} message
+ * @param {Object} [options]
+ * @returns {HTMLElement|null}
+ */
+window.appShowToast = (function () {
+  const TYPE_META = {
+    success: { icon: '\u2713' },
+    warn: { icon: '!' },
+    error: { icon: '\u2715' },
+    info: { icon: 'i' },
+  };
+  const DEFAULT_DURATION_MS = 6000;
+
+  const getStack = () => {
+    let el = document.getElementById('app_toast_stack');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'app_toast_stack';
+      el.className = 'app-toast-stack';
+      el.setAttribute('aria-live', 'polite');
+      el.setAttribute('aria-atomic', 'false');
+      document.body.appendChild(el);
+    }
+    return el;
+  };
+
+  return (type, message, options = {}) => {
+    const text = (message == null ? '' : String(message)).trim();
+    if (text === '') return null;
+    const kind = Object.prototype.hasOwnProperty.call(TYPE_META, type) ? type : 'info';
+    const meta = TYPE_META[kind];
+
+    const toast = document.createElement('div');
+    toast.className = 'app-toast app-toast--' + kind;
+    toast.setAttribute('role', kind === 'error' ? 'alert' : 'status');
+
+    const icon = document.createElement('span');
+    icon.className = 'app-toast__icon';
+    icon.setAttribute('aria-hidden', 'true');
+    icon.textContent = meta.icon;
+
+    const body = document.createElement('span');
+    body.className = 'app-toast__text';
+    body.textContent = text;
+
+    toast.appendChild(icon);
+    toast.appendChild(body);
+    getStack().appendChild(toast);
+
+    let removed = false;
+    const remove = () => {
+      if (removed) return;
+      removed = true;
+      toast.classList.remove('is-visible');
+      toast.classList.add('is-leaving');
+      window.setTimeout(() => toast.remove(), 250);
+    };
+    toast.addEventListener('click', remove);
+
+    window.requestAnimationFrame(() => toast.classList.add('is-visible'));
+
+    const duration = Number.isFinite(options.duration) ? Number(options.duration) : DEFAULT_DURATION_MS;
+    if (duration > 0) {
+      window.setTimeout(remove, duration);
+    }
+    return toast;
+  };
+})();
+
 /**
  * @doc-function live_web.assets.app.appSetupResizableTable
  * @doc-purpose Macht eine Tabelle per Ziehgriff in der Kopfzeile spaltengenau veraenderbar und merkt
@@ -315,10 +432,11 @@ document.addEventListener('DOMContentLoaded', () => {
   } catch (e) {}
 
   // @doc-section alerts
-  // @doc-purpose Steuert das automatische Ausblenden neuer und bestehender Statusmeldungen.
+  // @doc-purpose Steuert das automatische Ausblenden neuer und bestehender Statusmeldungen und spiegelt
+  //             jede .alert-Meldung zusaetzlich als schwebenden Toast (window.appShowToast).
   // @doc-ui-flow alerts-autohide
   // @doc-ui-step 1 Eine Meldung mit der Klasse .alert erscheint im DOM.
-  // @doc-ui-step 2 Das Skript markiert die Meldung als verarbeitet und blendet sie zeitverzoegert aus.
+  // @doc-ui-step 2 Das Skript markiert die Meldung als verarbeitet, zeigt einen Toast und blendet den Kasten zeitverzoegert aus.
   // @doc-ui-result Kurzlebige Hinweise verschwinden automatisch, waehrend no-autohide-Meldungen stehen bleiben.
   const hideAlert = (alert) => {
     if (alert.classList.contains('no-autohide')) return;
@@ -331,16 +449,43 @@ document.addEventListener('DOMContentLoaded', () => {
     }, 3000);
   };
 
-  document.querySelectorAll('.alert').forEach(hideAlert);
+  // @doc-note Bug 3: Bestehende Inline-Meldungen werden unveraendert weitergenutzt, aber zusaetzlich als
+  //           schwebender Toast gespiegelt, damit Hinweise auch in zugeklappten Sektionen sichtbar sind.
+  // @doc-ui-flow alert-to-toast
+  // @doc-ui-step 1 Der Typ wird aus der alert-Klasse abgeleitet (success/warn/error, sonst info).
+  // @doc-ui-step 2 Der sichtbare Text wird einmalig pro Element an window.appShowToast() uebergeben.
+  // @doc-ui-result Jede Meldung erscheint zusaetzlich als Toast, ohne den Inline-Kasten zu veraendern.
+  const toastFromAlert = (alert) => {
+    if (!alert || alert.dataset.toastShown === 'true') return;
+    alert.dataset.toastShown = 'true';
+    const text = (alert.textContent || '').replace(/\s+/g, ' ').trim();
+    if (text === '' || typeof window.appShowToast !== 'function') return;
+    let type = 'info';
+    if (alert.classList.contains('alert-success') || alert.classList.contains('alert--ok')) {
+      type = 'success';
+    } else if (alert.classList.contains('alert-error') || alert.classList.contains('alert-danger')) {
+      type = 'error';
+    } else if (alert.classList.contains('alert-warn') || alert.classList.contains('alert-warning')) {
+      type = 'warn';
+    }
+    window.appShowToast(type, text);
+  };
+
+  const processAlert = (alert) => {
+    toastFromAlert(alert);
+    hideAlert(alert);
+  };
+
+  document.querySelectorAll('.alert').forEach(processAlert);
 
   const alertObserver = new MutationObserver((mutations) => {
     mutations.forEach((mutation) => {
       mutation.addedNodes.forEach((node) => {
         if (node.nodeType === 1) {
           if (node.classList.contains('alert')) {
-            hideAlert(node);
+            processAlert(node);
           } else {
-            node.querySelectorAll('.alert').forEach(hideAlert);
+            node.querySelectorAll('.alert').forEach(processAlert);
           }
         }
       });

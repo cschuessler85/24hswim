@@ -158,6 +158,7 @@ $paidPct = $gesamt > 0 ? (int)round(($bezahlt / $gesamt) * 100) : 0;
 <body>
     <div class="page">
         <div class="container dash-container">
+            <?php echo app_back_button($rootBase . '/admin.php'); ?>
             <div class="dash-head">
                 <div class="dash-title">
                     <picture>

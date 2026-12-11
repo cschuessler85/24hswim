@@ -308,6 +308,7 @@ $is_standalone = isset($_GET['standalone']) && (string)$_GET['standalone'] === '
           <?php endif; ?>
 
           <div class="page-main">
+        <?php echo app_back_button($assetBase . '/admin.php'); ?>
         <?php if ($error_msg !== ''): ?>
           <div class="alert alert-error"><strong>Fehler:</strong> <?php echo escape($error_msg); ?></div>
         <?php endif; ?>

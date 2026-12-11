@@ -48,6 +48,34 @@ function escape(?string $value): string
     return htmlspecialchars((string)($value ?? ''), ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML5, 'UTF-8');
 }
 
+// @doc-section navigation-helpers
+// @doc-purpose Stellt einheitliche Navigations-Bausteine fuer die gesamte Oberflaeche bereit.
+/**
+ * @doc-function live_app.includes.functions.app_back_button
+ * @doc-purpose Rendert den globalen Zurueck-Button mit serverseitigem Fallback-Ziel.
+ * @doc-param string $fallbackUrl Ziel-URL, falls kein Verlaufseintrag vorhanden ist.
+ * @doc-param string $label Sichtbare und vorgelesene Beschriftung.
+ * @doc-return string HTML-Markup des Zurueck-Buttons.
+ * @doc-note Ohne JavaScript greift der href als reines Fallback-Ziel; mit JavaScript uebernimmt
+ *           window.appBack() (live_web/assets/app.js) und bevorzugt die Browser-Historie.
+ *
+ * @param string $fallbackUrl Ziel-URL fuer den Fallback (Standard: admin.php).
+ * @param string $label Sichtbare Beschriftung (Standard: Zurueck).
+ * @return string HTML-Markup.
+ */
+function app_back_button(string $fallbackUrl = 'admin.php', string $label = 'Zurück'): string
+{
+    $url = escape($fallbackUrl);
+    $text = escape($label);
+
+    return '<div class="app-back-bar">'
+        . '<a class="app-back-btn" href="' . $url . '" data-app-back="' . $url . '"'
+        . ' title="' . $text . '" aria-label="' . $text . '">'
+        . '<span class="app-back-btn__icon" aria-hidden="true">&#8592;</span>'
+        . '<span class="app-back-btn__label">' . $text . '</span>'
+        . '</a></div>';
+}
+
 /**
  * @doc-function live_app.includes.functions.db_escape_like
  * @doc-purpose Entschaerft einen Suchbegriff fuer die Verwendung in einem SQL-LIKE-Muster.

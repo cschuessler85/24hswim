@@ -1160,12 +1160,56 @@ html[data-admin-embedded-frame="true"][data-theme="dark"] .participant-actions-w
     window.appSetupResizableTable(document.getElementById('teams_table'), { storageKey: 'teams_table_widths', minWidth: 100 });
   }
 
-  // @doc-note In der Mobilansicht stellt style.css jede Teilnehmerzeile als Karte dar. Ein Tipp auf die Karte
+  // @doc-section participant-view-toggle
+  // @doc-purpose Ermoeglicht das Umschalten der Teilnehmerliste zwischen Kachel- und Listenansicht.
+  // @doc-ui-flow participant-view-toggle
+  // @doc-ui-step 1 Der Nutzer klickt den Piktogramm-Button "Kacheln" oder "Liste" ueber der Teilnehmerliste.
+  // @doc-ui-step 2 admin.js setzt data-participant-view am Container und synchronisiert aria-pressed.
+  // @doc-ui-step 3 Die Auswahl wird im Browser gespeichert und beim naechsten Laden wieder angewandt.
+  // @doc-ui-result Die Liste zeigt dauerhaft die gewaehlte Ansicht, ohne die Seite neu zu laden.
+  const participantListView = document.getElementById('participants_list');
+  if (participantListView) {
+    const participantViewKey = 'admin_participants_view';
+    const participantViewButtons = Array.from(participantListView.querySelectorAll('[data-participant-view-btn]'));
+    const readStoredParticipantView = () => {
+      let stored = null;
+      try { stored = localStorage.getItem(participantViewKey); } catch (e) {}
+      return stored === 'cards' || stored === 'list' ? stored : null;
+    };
+    const applyParticipantView = (view, persist) => {
+      const next = view === 'cards' ? 'cards' : 'list';
+      participantListView.setAttribute('data-participant-view', next);
+      participantViewButtons.forEach((btn) => {
+        btn.setAttribute('aria-pressed', btn.getAttribute('data-participant-view-btn') === next ? 'true' : 'false');
+      });
+      if (persist) {
+        try { localStorage.setItem(participantViewKey, next); } catch (e) {}
+      }
+    };
+    // @doc-note Ohne gespeicherte Auswahl startet die Mobilansicht mit Kacheln, der Desktop mit der Liste.
+    const defaultParticipantView = document.documentElement.getAttribute('data-display-mode') === 'mobile' ? 'cards' : 'list';
+    applyParticipantView(readStoredParticipantView() || defaultParticipantView, false);
+    participantViewButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        applyParticipantView(btn.getAttribute('data-participant-view-btn'), true);
+      });
+    });
+    // @doc-note Nur ohne gespeicherte Auswahl folgt die Ansicht der Anzeigebreite (z. B. bei Geraetedrehung).
+    window.addEventListener('app:display-mode-change', (event) => {
+      if (readStoredParticipantView()) {
+        return;
+      }
+      applyParticipantView(event.detail && event.detail.mode === 'mobile' ? 'cards' : 'list', false);
+    });
+  }
+
+  // @doc-note In der Kachelansicht stellt style.css jede Teilnehmerzeile als Karte dar. Ein Tipp auf die Karte
   // ausserhalb der Bedienelemente oeffnet denselben Bearbeiten-Dialog wie der vorhandene Bearbeiten-Button.
   // @doc-purpose Macht die gesamte Karte zur Trefferflaeche fuer die Bearbeitung eines Teilnehmers.
   // @doc-side-effects Loest einen Klick auf den Bearbeiten-Button der angetippten Zeile aus.
   document.addEventListener('click', (event) => {
-    if (document.documentElement.getAttribute('data-display-mode') !== 'mobile') {
+    const listEl = document.getElementById('participants_list');
+    if (!listEl || listEl.getAttribute('data-participant-view') !== 'cards') {
       return;
     }
     const target = event.target;

@@ -159,6 +159,7 @@ if ($configured) {
       <?php endif; ?>
 
       <div class="page-main">
+      <?php echo app_back_button('admin.php'); ?>
       <?php if ($errorMessage !== ''): ?>
         <div class="alert alert-error"><strong>Hinweis:</strong> <?= escape($errorMessage) ?></div>
       <?php endif; ?>
@@ -167,14 +168,22 @@ if ($configured) {
         <div class="alert alert--ok" ><strong>Erledigt.</strong> <?= escape($successMessage) ?></div>
       <?php endif; ?>
 
-      <div class="hint-box">
-        <strong>Wie die Brücke arbeitet:</strong><br>
-        Übernommen werden ausschließlich Teilnehmer, die <strong>bezahlt</strong> sind und eine <strong>Startnummer</strong> haben.
-        Jede Nummer ist fest an genau einen Teilnehmer gebunden. Erhält eine Nummer einen neuen Teilnehmer,
-        werden die Bahnen der vorherigen Person <strong>zurückgesetzt</strong>, damit keine Bahnen übernommen werden.
-        Wird eine Nummer freigegeben oder die Zahlung entzogen, verschwindet die Zeile aus der Zeitnahme.
-        Ohne Cron läuft die Brücke gedrosselt im Seitenaufruf; die Statusdaten zeigen den letzten Lauf.
-      </div>
+      <!-- @doc-section bridge-explainer -->
+      <!-- @doc-purpose Erklaert die Funktionsweise der Bruecke als platzsparendes Ausklapp-Element. -->
+      <!-- @doc-ui-flow bridge-explainer -->
+      <!-- @doc-ui-step 1 Eingeklappt zeigt der Kopf nur die Ueberschrift "Wie die Brücke arbeitet". -->
+      <!-- @doc-ui-step 2 Ein Klick auf den Kopf klappt den vollstaendigen Erklaertext auf. -->
+      <!-- @doc-ui-result Der Erklaertext belegt erst auf Wunsch Platz; die Funktion ist reines HTML und damit auch ohne JavaScript verfuegbar. -->
+      <details class="hint-box hint-box--collapsible">
+        <summary class="hint-box-summary">Wie die Brücke arbeitet</summary>
+        <div class="hint-box-body">
+          Übernommen werden ausschließlich Teilnehmer, die <strong>bezahlt</strong> sind und eine <strong>Startnummer</strong> haben.
+          Jede Nummer ist fest an genau einen Teilnehmer gebunden. Erhält eine Nummer einen neuen Teilnehmer,
+          werden die Bahnen der vorherigen Person <strong>zurückgesetzt</strong>, damit keine Bahnen übernommen werden.
+          Wird eine Nummer freigegeben oder die Zahlung entzogen, verschwindet die Zeile aus der Zeitnahme.
+          Ohne Cron läuft die Brücke gedrosselt im Seitenaufruf; die Statusdaten zeigen den letzten Lauf.
+        </div>
+      </details>
 
       <?php if ($configured): ?>
         <div class="stats-grid">
