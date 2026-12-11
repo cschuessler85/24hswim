@@ -670,6 +670,10 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     };
 
+    // @doc-note CSP-konform ohne 'unsafe-inline': Frame-Styles werden als Constructable Stylesheet
+    //           gehalten und per adoptedStyleSheets in den eingebetteten Frame uebernommen.
+    let embeddedFrameSheet = null;
+
     const syncEmbeddedAdminFrame = () => {
       try {
         const frameDoc = adminContentIframe.contentDocument;
@@ -709,10 +713,9 @@ document.addEventListener('DOMContentLoaded', () => {
           el.hidden = true;
         });
 
-        if (!frameDoc.getElementById('admin_embedded_frame_style')) {
-          const frameStyle = frameDoc.createElement('style');
-          frameStyle.id = 'admin_embedded_frame_style';
-          frameStyle.textContent = `
+        if (embeddedFrameSheet === null) {
+          embeddedFrameSheet = new CSSStyleSheet();
+          embeddedFrameSheet.replaceSync(`
 html[data-admin-embedded-frame="true"] {
   --text: #222222;
   --bg: #ffffff;
@@ -860,10 +863,10 @@ html[data-admin-embedded-frame="true"][data-theme="dark"] .participant-actions-w
   border-color: rgba(255, 255, 255, 0.08) !important;
   color: #e6e9ef !important;
 }
-          `;
-          if (frameDoc.head) {
-            frameDoc.head.appendChild(frameStyle);
-          }
+          `);
+        }
+        if (!frameDoc.adoptedStyleSheets.includes(embeddedFrameSheet)) {
+          frameDoc.adoptedStyleSheets = [...frameDoc.adoptedStyleSheets, embeddedFrameSheet];
         }
         // @doc-note Block 2: Frame exakt an die Inhaltshoehe anpassen, damit im Inline-Modus die ganze
         //           Seite scrollt und der Frame keine eigene Scrollleiste zeigt.
