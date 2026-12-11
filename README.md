@@ -150,10 +150,19 @@ Veranstaltungsspezifische Werte sind zentral und über die `.env` überschreibba
 - [docs/BEDIENUNGSANLEITUNG.md](docs/BEDIENUNGSANLEITUNG.md) – Anwender-Anleitung
 - [docs/BENUTZERHANDBUCH.html](docs/BENUTZERHANDBUCH.html) – offline-fähiges
   Helfer-Handbuch
+- [docs/funktionsdiagramm.html](docs/funktionsdiagramm.html) – interaktive
+  Architektur-Visualisierung
+- [docs/SERVER_STRUKTUR.html](docs/SERVER_STRUKTUR.html) – Server-Struktur &
+  Rechtekonzept (Verzeichnisbaum, chmod/chown)
+- [docs/WISSENSTEST.html](docs/WISSENSTEST.html) – interaktiver Wissenstest
+  (Check Deck, LaneCounter, MariaDB)
 - [docs/SCHNITTSTELLE_LANECOUNTER.md](docs/SCHNITTSTELLE_LANECOUNTER.md) –
   Datenbank-Schnittstelle Check Deck ↔ LaneCounter
 - [deploy/vps/DEPLOYMENT_CHECKLIST.md](deploy/vps/DEPLOYMENT_CHECKLIST.md) –
   Deployment auf dem VPS
+
+> Alle Whitelist-Dokumente sind zusätzlich login-geschützt über
+> `dokumentation.php` im Admin-Bereich abrufbar.
 
 ---
 

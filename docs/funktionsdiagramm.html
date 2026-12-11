@@ -124,7 +124,7 @@
        – für Einsteiger und Technik-Interessierte. Klickbare Elemente heben Datenwege hervor; aufklappbare
        Panels liefern technische Details.</p>
     <div class="badges">
-      <span class="badge">PHP ≥ 8.0</span>
+      <span class="badge">PHP ≥ 8.2</span>
       <span class="badge">MySQL / MariaDB (PDO)</span>
       <span class="badge">Vanilla JS</span>
       <span class="badge">Split-Webroot</span>
@@ -334,10 +334,10 @@
      <code class="inline">schwimmer</code> laufen ausschließlich hier).</p>
 
   <div class="note blue"><b>Zugangsdaten:</b> Die Brücke liest ihre Verbindung aus
-     <code class="inline">LC_DB_USER</code>/<code class="inline">LC_DB_PASS</code>. Auf dem Strato-Webspace
-     existiert pro Datenbank nur <b>ein</b> Benutzer, daher sind diese Werte mit
-     <code class="inline">DB_USER</code>/<code class="inline">DB_PASS</code> identisch – eine Rechte-Trennung
-     über zwei DB-Benutzer gibt es nicht.</div>
+     <code class="inline">LC_DB_USER</code>/<code class="inline">LC_DB_PASS</code> (Benutzer
+     <code class="inline">cd_bridge</code>). Check Deck nutzt für die eigenen Tabellen
+     <code class="inline">cd_app</code>. Beide Zugänge sind getrennte Datenbankbenutzer mit
+     Minimalrechten (5-User-Modell, siehe <code class="inline">deploy/vps/setup_db_users.sql</code>).</div>
 
   <details open><summary>Synchronisationslogik (teilnehmer → schwimmer)</summary><div class="body">
     <ul>
@@ -418,7 +418,7 @@
 <section class="view" id="view-iface">
   <h2>Schnittstellen &amp; externe Systeme</h2>
   <p class="lead">CheckDeck interagiert über HTTP/JSON nach außen und teilt sich mit dem LaneCounter eine
-     MySQL-Datenbank (pro Datenbank nur ein Benutzer; CheckDeck- und Brücken-Verbindung nutzen dieselben Zugangsdaten).</p>
+     MySQL-Datenbank (getrennte Benutzer je Zweck: cd_app für Check Deck, cd_bridge für die Brücke).</p>
 
   <table>
     <thead><tr><th>Schnittstelle</th><th>Richtung</th><th>Technik</th><th>Zweck</th></tr></thead>
@@ -436,7 +436,7 @@
 
   <h3>CLI / Betriebsskripte</h3>
   <div class="grid g3">
-    <div class="card"><h4>migrate.php</h4><p>Idempotente Schema-Migration (Auto-Run im ersten Request via Marker <code class="inline">storage/.schema_v5.migrated</code>).</p></div>
+    <div class="card"><h4>migrate.php</h4><p>Idempotente Schema-Migration (Auto-Run im ersten Request via Marker <code class="inline">storage/.schema_v7.migrated</code>).</p></div>
     <div class="card"><h4>create_admin.php</h4><p>Erst-Admin anlegen – Pflicht, da Login ohne Nutzer gesperrt ist.</p></div>
     <div class="card"><h4>lc_bridge.php</h4><p>Manueller Brückenlauf (CLI/Cron-Alternative).</p></div>
     <div class="card"><h4>backup.php</h4><p>CLI-Backup (bindet <code class="inline">../backup.php</code> ein).</p></div>
@@ -453,7 +453,7 @@
     <div class="card"><h4>Sessions</h4><p>Sichere Cookies: <code class="inline">httponly</code>, <code class="inline">SameSite=Strict</code>, <code class="inline">secure</code> unter HTTPS. Speicherpfad mit Fallback <code class="inline">storage/sessions</code>.</p></div>
     <div class="card"><h4>Autorisierung</h4><p>Rollen (<code class="inline">admin/cashier/orga/viewer</code>) &amp; feingranulare Rechte via <code class="inline">auth_can()</code>; JSON-403 bei fehlendem Recht.</p></div>
     <div class="card"><h4>CSRF</h4><p>Alle schreibenden Formulare und AJAX-Aktionen prüfen ein CSRF-Token.</p></div>
-    <div class="card"><h4>Zugangsdaten</h4><p>DB-Zugangsdaten liegen ausschließlich in <code class="inline">config/.env</code> (nicht versioniert); pro Datenbank existiert ein Benutzer.</p></div>
+    <div class="card"><h4>Zugangsdaten</h4><p>DB-Zugangsdaten liegen ausschließlich in <code class="inline">config/.env</code> (nicht versioniert); getrennte Datenbankbenutzer je Zweck (5-User-Modell).</p></div>
     <div class="card"><h4>DSGVO</h4><p>Zustimmungsfelder (DSGVO, Bild/Ton), personenbezogene Bahnspeicherung mit kaskadierender Löschung, <code class="inline">privacy_cleanup.php</code> für Bereinigung.</p></div>
   </div>
   <div class="note">In Produktion empfehlenswert: <code class="inline">APP_DEBUG=0</code>,

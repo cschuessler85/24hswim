@@ -21,8 +21,8 @@ Legende:
 - **Split-Verzeichnis:** `live_web/` ist der öffentliche DocumentRoot (Webroot). `live_app/` enthält die private Logik,
   Config und Storage und **muss ein Geschwisterordner** von `live_web/` sein.
 - **Öffentliche Routen** sind dünne Proxy-Dateien in `live_web/`, die über `_bootstrap.php` den privaten Code laden.
-- **Stack:** PHP ≥ 8.0 (Multi-Page), MySQL/MariaDB via `pdo_mysql`, Vanilla JS, `.env`, `.htaccess`. SQLite wurde entfernt.
-- **Erststart-Kette:** `db_connect.php` lädt `.env` → verbindet PDO → prüft Marker `storage/.schema_v5.migrated` →
+- **Stack:** PHP ≥ 8.2 (Multi-Page), MySQL/MariaDB via `pdo_mysql`, Vanilla JS, `.env`, `.htaccess`. SQLite wurde entfernt.
+- **Erststart-Kette:** `db_connect.php` lädt `.env` → verbindet PDO → prüft Marker `storage/.schema_v7.migrated` →
   führt bei Fehlen einmalig `scripts/migrate.php` aus → betreibt gedrosselt die LC-Brücke.
 - **Kritisch:** `scripts/migrate.php` legt die Kerntabelle `teilnehmer` **bewusst nicht** an. Diese muss aus
   `setup.sql` stammen. Ohne `setup.sql` (bzw. vorab angelegter `teilnehmer`-Tabelle) bricht der Frischstart hart ab.
@@ -259,7 +259,7 @@ Optional (nur für die jeweilige Funktion):
 4. **Abhängigkeiten:** keine — es gibt keine externen Bibliotheken, `vendor/` ist nicht erforderlich.
 5. **Schreibrechte:** `live_app/storage/` inkl. `sessions/`, `backups/`, `logs/` beschreibbar setzen.
 6. **Erst-Admin:** `php live_app/scripts/create_admin.php <benutzer> admin` (Passwort wird interaktiv abgefragt).
-7. **Migration:** erfolgt automatisch beim ersten Request (Marker `storage/.schema_v5.migrated`) oder manuell via
+7. **Migration:** erfolgt automatisch beim ersten Request (Marker `storage/.schema_v7.migrated`) oder manuell via
    `php live_app/scripts/migrate.php`.
 8. **Verifikation:** `php live_app/scripts/diagnose.php` und Aufruf der Startseite.
 

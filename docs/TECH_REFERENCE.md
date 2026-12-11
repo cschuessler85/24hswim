@@ -324,7 +324,7 @@ Namen: `audit_<tabelle>_ai` / `_au` / `_ad`. Bestehende Trigger werden nur mit `
 
 ### 2.12 Migrationsschritte (`migrate.php`, idempotent)
 
-Marker-Datei `storage/.schema_v5.migrated`, Serialisierung über Datei-Lock `storage/.schema_v5.lock`. **DDL läuft nie in einer Transaktion** (impliziter Commit); nur der Nummern-Seed ist transaktional.
+Marker-Datei `storage/.schema_v7.migrated`, Serialisierung über Datei-Lock `storage/.schema_v7.lock`. **DDL läuft nie in einer Transaktion** (impliziter Commit); nur der Nummern-Seed ist transaktional.
 
 1. Basistabellen anlegen (teams, startnummern, lc_bindung, bahn_ereignisse, users, lane_timeframes, audit_log, access_tokens, webauthn_credentials). `teilnehmer` **nicht** — muss aus `setup.sql` stammen.
 2. Fehlende Spalten/Indizes nachrüsten (`teilnehmer.*`, `idx_teilnehmer_*`, `idx_users_role`, `startnummern.team_id`+`idx_team_id`, `lc_bindung.letzte_action_id`, `webauthn_credentials.sign_count`, `lane_timeframes.*`).
@@ -816,7 +816,7 @@ Aufruf: `php live_app/scripts/devops.php <modus> [--param=wert …]`. Exit-Codes
 - Backups: `live_app/storage/backups/`, Dateiname `{DB_NAME}_{YYYY-MM-DD_His}.sql`, Rechte `0640`, Rotation 7 Tage (kein zusätzlicher 14-Tage-Lauf nötig).
 - Logs: `live_app/storage/logs/app-error.log` sowie Cron-Logs `cron-lc_bridge.log`, `cron-backup.log`, `cron-privacy.log` (Rotation siehe 5.1).
 - **Dev-Ops-Artefakte:** Backups `storage/backups/{DB_NAME}_{YYYY-MM-DD_His}_{tag}.sql` (Rechte `0640`); PII-armes JSONL-Journal `storage/logs/devops_{YYYY-MM-DD}.jsonl` (Zeilen `{ts, mode, host, actor ∈ {cli,web}, event}`); Job-Logs `storage/logs/devops_job_{tag}_{Ymd_His}.log`; Simulationsprofil `storage/logs/sim_profile_{Ymd_His}.json`. Der Bericht aggregiert Journal-Einträge (`total`, `by_mode`, `errors`) und markiert kritische Konsistenzverletzungen.
-- Schema-Marker: `live_app/storage/.schema_v5.migrated`; Brücken-Marker/-Lock: `storage/.lc_bridge.last` / `storage/.lc_bridge.lock`; Live-Cache: `storage/.live_overview.cache.json`.
+- Schema-Marker: `live_app/storage/.schema_v7.migrated`; Brücken-Marker/-Lock: `storage/.lc_bridge.last` / `storage/.lc_bridge.lock`; Live-Cache: `storage/.live_overview.cache.json`.
 - `.gitignore` hält `.env`, `.htpasswd`, `storage/`, Backups (`*.sql` außer `setup.sql` und `deploy/vps/*.sql`), Logs, `lane_counter/` u. a. aus dem Repo.
 
 ### 5.6 Rechte-Matrix (`auth_role_permissions()`)

@@ -208,7 +208,7 @@ Zuerst das Check-Deck-Schema (als `cd_migrator`), dann das LaneCounter-Schema.
 # Check-Deck-Grundschema:
 sudo mariadb -u cd_migrator -p dlrg_schwimmen < /var/www/checkdeck/live_app/setup.sql
 
-# Idempotente Migration + Audit-Trigger (Marker: storage/.schema_v5.migrated):
+# Idempotente Migration + Audit-Trigger (Marker: storage/.schema_v7.migrated):
 cd /var/www/checkdeck/live_app
 sudo -u www-data php scripts/migrate.php --force-triggers
 

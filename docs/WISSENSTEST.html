@@ -1,0 +1,484 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CheckDeck – Wissenstest</title>
+<style>
+  :root{
+    --red:#e30613; --red-dark:#9f0810; --yellow:#ffed00; --blue:#0569b4;
+    --ink:#1f2933; --muted:#64748b; --bg:#f4f6f9; --panel:#ffffff;
+    --border:#e2e8f0; --ok:#16a34a; --warn:#ea580c; --danger:#dc2626;
+    --shadow:0 10px 30px rgba(15,23,42,.10);
+    --radius:16px; --mono:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;
+    --sans:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{font-family:var(--sans);color:var(--ink);background:var(--bg);line-height:1.55}
+  header.hero{background:linear-gradient(135deg,#7a0810 0%,#c60510 40%,#e30613 100%);
+    color:#fff;padding:34px 22px 28px;box-shadow:var(--shadow)}
+  .wrap{max-width:1000px;margin:0 auto}
+  .hero h1{margin:0 0 6px;font-size:clamp(22px,3.4vw,34px);letter-spacing:.2px}
+  .hero p{margin:0;max-width:820px;opacity:.95}
+  .badges{margin-top:14px;display:flex;flex-wrap:wrap;gap:8px}
+  .badge{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.35);
+    padding:4px 10px;border-radius:999px;font-size:12.5px;font-weight:600}
+  main{max-width:1000px;margin:0 auto;padding:26px 16px 80px}
+  h2{font-size:22px;margin:4px 0 6px}
+  h3{font-size:16px;margin:22px 0 8px}
+  .lead{color:var(--muted);margin:0 0 18px}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);
+    padding:20px;box-shadow:var(--shadow);margin-bottom:16px}
+  .screen{display:none}
+  .screen.active{display:block;animation:fade .25s ease}
+  @keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+  .optgrid{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}
+  .opt{border:1.5px solid var(--border);background:#fff;border-radius:12px;padding:12px 14px;
+    cursor:pointer;font:600 14.5px var(--sans);color:var(--ink);text-align:left;transition:.15s}
+  .opt:hover{border-color:var(--blue);transform:translateY(-1px)}
+  .opt.sel{border-color:var(--red);background:#fef2f2;box-shadow:0 0 0 3px rgba(227,6,19,.12)}
+  .opt small{display:block;font-weight:500;color:var(--muted);font-size:12.5px;margin-top:2px}
+
+  .btn{border:0;border-radius:12px;padding:11px 20px;font:700 14.5px var(--sans);cursor:pointer;transition:.15s}
+  .btn-primary{background:var(--red);color:#fff}
+  .btn-primary:hover{background:var(--red-dark)}
+  .btn-secondary{background:#eef2f7;color:#334155}
+  .btn-secondary:hover{background:#e2e8f0}
+  .btn:disabled{opacity:.5;cursor:not-allowed;transform:none}
+  .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+
+  .progress{height:10px;background:#e9eef5;border-radius:999px;overflow:hidden;margin:10px 0 4px}
+  .progress>i{display:block;height:100%;width:0;background:var(--red);transition:width .3s ease}
+  .meta{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);font-weight:600}
+  .qtext{font-size:17px;font-weight:700;margin:14px 0 16px}
+  .answers{display:grid;gap:10px}
+  .ans{border:1.5px solid var(--border);background:#fff;border-radius:12px;padding:12px 14px;
+    cursor:pointer;font:500 14.5px var(--sans);text-align:left;transition:.15s}
+  .ans:hover{border-color:var(--blue)}
+  .ans.correct{border-color:var(--ok);background:#f0fdf4}
+  .ans.wrong{border-color:var(--danger);background:#fef2f2}
+  .ans.locked{cursor:default}
+  .ans .mark{font-weight:800;margin-right:8px}
+  .ans.correct .mark{color:var(--ok)}
+  .ans.wrong .mark{color:var(--danger)}
+  .feedback{border-radius:12px;padding:12px 14px;font-size:14px;margin-top:14px;border-left:4px solid}
+  .feedback.ok{border-color:var(--ok);background:#f0fdf4}
+  .feedback.no{border-color:var(--danger);background:#fef2f2}
+  .feedback b{display:block;margin-bottom:2px}
+
+  .results{display:flex;gap:20px;align-items:center;flex-wrap:wrap}
+  .score-ring{width:130px;height:130px;border-radius:50%;display:grid;place-items:center;
+    font-size:26px;font-weight:800;color:var(--ink);background:
+    conic-gradient(var(--ok) calc(var(--pct) * 1%), #e9eef5 0);}
+  .score-ring>span{width:100px;height:100px;border-radius:50%;background:#fff;display:grid;place-items:center;
+    font-size:24px;line-height:1}
+  .score-ring small{display:block;font-size:11px;color:var(--muted);font-weight:700;text-align:center}
+  .kpi{display:flex;gap:10px;flex-wrap:wrap}
+  .kpi div{background:#f8fafc;border:1px solid var(--border);border-radius:10px;padding:8px 12px;font-size:13px}
+  .kpi b{display:block;font-size:18px;color:var(--red)}
+  .review{margin-top:14px}
+  .rev{border:1px solid var(--border);border-radius:12px;padding:12px 14px;margin-bottom:10px;background:#fff}
+  .rev .rq{font-weight:700;font-size:14.5px;margin:0 0 6px}
+  .rev .ra{font-size:13.5px;margin:2px 0}
+  .rev .ra.ok{color:#166534}
+  .rev .ra.no{color:#991b1b}
+  .rev .re{font-size:13px;color:#334155;margin-top:6px;padding-top:6px;border-top:1px dashed var(--border)}
+  .tagbadge{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;
+    background:#eef2f7;color:#475569;margin-left:6px}
+  .note{border-left:4px solid var(--blue);background:#eff6ff;padding:10px 14px;border-radius:0 10px 10px 0;
+    font-size:13.5px;margin:14px 0}
+  .saved{font-size:13px;color:var(--muted);margin-top:10px}
+  footer{text-align:center;color:var(--muted);font-size:12.5px;padding:22px}
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <h1>CheckDeck – Wissenstest</h1>
+    <p>Teste dein Wissen über <b>Check Deck</b>, den <b>LaneCounter</b> und die <b>MariaDB</b> –
+       wähle Thema und Schwierigkeit, erhalte sofortiges Feedback mit Erklärung und am Ende eine
+       Gesamtauswertung. Alles läuft lokal im Browser, keine Daten verlassen das Gerät.</p>
+    <div class="badges">
+      <span class="badge">Check Deck</span>
+      <span class="badge">LaneCounter</span>
+      <span class="badge">MariaDB</span>
+      <span class="badge">Leicht · Mittel · Schwer</span>
+      <span class="badge">Offline · lokal</span>
+    </div>
+  </div>
+</header>
+
+<main>
+
+<!-- ===== START ===== -->
+<section class="screen active" id="screen-start">
+  <div class="card">
+    <h2>1 · Thema wählen</h2>
+    <p class="lead">Einzelnes Thema oder ein gemischter Test über alle Bereiche.</p>
+    <div class="optgrid" id="topic-grid">
+      <button class="opt sel" data-topic="checkdeck">Check Deck<small>Eventmanager: Anmeldung, Startnummern, Kasse, Dashboard</small></button>
+      <button class="opt" data-topic="lanecounter">LaneCounter<small>Bahnzählung am Beckenrand, Erfassungsgeräte, Aktionen</small></button>
+      <button class="opt" data-topic="mariadb">MariaDB<small>Datenbank, Benutzer/Rechte, Server-Einstellungen</small></button>
+      <button class="opt" data-topic="mixed">Gemischt<small>Fragen aus allen drei Bereichen</small></button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>2 · Schwierigkeit wählen</h2>
+    <p class="lead">Bestimmt den Anspruch der Fragen.</p>
+    <div class="optgrid" id="level-grid">
+      <button class="opt" data-level="1">Leicht<small>Grundlagen und Überblick</small></button>
+      <button class="opt" data-level="2">Mittel<small>Funktionsweise und Details</small></button>
+      <button class="opt" data-level="3">Schwer<small>Zusammenhänge und Sonderfälle</small></button>
+      <button class="opt sel" data-level="0">Alle Stufen<small>Gemischt aus allen Stufen</small></button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="actions">
+      <button class="btn btn-primary" id="btn-start">Test starten</button>
+      <button class="btn btn-secondary" id="btn-clear">Gespeicherte Ergebnisse löschen</button>
+    </div>
+    <p class="saved" id="saved-info"></p>
+  </div>
+</section>
+
+<!-- ===== QUIZ ===== -->
+<section class="screen" id="screen-quiz">
+  <div class="card">
+    <div class="meta">
+      <span id="q-counter">Frage 1 / 1</span>
+      <span id="q-score">Richtig: 0</span>
+    </div>
+    <div class="progress"><i id="q-bar"></i></div>
+    <p class="qtext" id="q-text"></p>
+    <div class="answers" id="q-answers"></div>
+    <div id="q-feedback"></div>
+    <div class="actions">
+      <button class="btn btn-primary" id="btn-next" disabled>Weiter</button>
+      <button class="btn btn-secondary" id="btn-abort">Abbrechen</button>
+    </div>
+  </div>
+</section>
+
+<!-- ===== RESULT ===== -->
+<section class="screen" id="screen-result">
+  <div class="card">
+    <h2 id="res-title">Auswertung</h2>
+    <div class="results">
+      <div class="score-ring" id="res-ring"><span id="res-pct">0%<small>Ergebnis</small></span></div>
+      <div>
+        <div class="kpi">
+          <div><b id="res-correct">0</b>Richtig</div>
+          <div><b id="res-wrong">0</b>Falsch</div>
+          <div><b id="res-total">0</b>Fragen</div>
+        </div>
+        <p class="saved" id="res-note"></p>
+      </div>
+    </div>
+    <div class="actions">
+      <button class="btn btn-primary" id="btn-again">Nochmal (gleiche Auswahl)</button>
+      <button class="btn btn-secondary" id="btn-home">Andere Auswahl</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Auswertung der Antworten</h3>
+    <div class="review" id="res-review"></div>
+  </div>
+</section>
+
+</main>
+
+<footer>CheckDeck – Wissenstest · Fragen aus dem Projektwissen · Ergebnisse nur lokal im Browser gespeichert</footer>
+
+<script>
+(function(){
+  'use strict';
+
+  /* ---------- Fragenbank ----------
+     t = Thema (checkdeck|lanecounter|mariadb), l = Stufe (1 leicht, 2 mittel, 3 schwer),
+     q = Frage, a = Antwortoptionen, c = Index der richtigen Antwort, e = Erklärung. */
+  var BANK = [
+    /* ===== CHECK DECK – leicht ===== */
+    {t:'checkdeck',l:1,q:'Welches Verzeichnis ist der öffentliche Webroot von Check Deck?',a:['live_app/','live_web/','docs/','deploy/'],c:1,e:'Nur live_web/ ist DocumentRoot. live_app/ liegt als privater Geschwisterordner daneben.'},
+    {t:'checkdeck',l:1,q:'Mit welcher serverseitigen Technik arbeitet Check Deck?',a:['Node.js','Python/Flask','PHP 8.2+','Ruby on Rails'],c:2,e:'Check Deck ist eine PHP-Anwendung (>= 8.2, PSR-12, declare(strict_types=1)); das Frontend ist Vanilla JS.'},
+    {t:'checkdeck',l:1,q:'Welche vier Kernrollen gibt es in Check Deck?',a:['admin, cashier, orga, viewer','root, user, guest, bot','admin, editor, author, subscriber','manager, staff, guest, api'],c:0,e:'Die users-Tabelle kennt die Rollen admin, cashier, orga und viewer (plus die Nummern-Funktion).'},
+    {t:'checkdeck',l:1,q:'Was bedeutet „Zero-CDN“ im Projekt?',a:['Alle Ressourcen kommen vom CDN des Hosters','Nur Fonts sind extern','Alle Ressourcen liegen lokal, keine externen Fonts/Skripte/Tracker','Bilder werden von einem Bild-CDN geladen'],c:2,e:'Zero-CDN heißt strikt: kein externes Font, Skript, Stylesheet, Bild oder Tracker – alles lokal unter live_web/.'},
+    {t:'checkdeck',l:1,q:'Was ist die Hauptaufgabe von Check Deck?',a:['Bahnzählung am Beckenrand','Teilnehmerverwaltung, Startnummern, Kasse und Auswertung','Betriebssystem-Update','E-Mail-Versand'],c:1,e:'Check Deck verwaltet Teilnehmer, vergibt Startnummern, führt die Kasse und wertet den Wettkampf aus.'},
+
+    /* ===== CHECK DECK – mittel ===== */
+    {t:'checkdeck',l:2,q:'Wie werden Passwörter gespeichert?',a:['Im Klartext','Als MD5-Hash','Als Argon2id-Hash (Fallback bcrypt)','Verschlüsselt mit AES'],c:2,e:'Passwörter werden mit PASSWORD_ARGON2ID gehasht (Fallback PASSWORD_BCRYPT) und über auth_password_validate() geprüft.'},
+    {t:'checkdeck',l:2,q:'Welche Status-Werte kennt eine Startnummer?',a:['neu/alt/gelöscht','frei/reserviert/vergeben','offen/geschlossen','aktiv/inaktiv'],c:1,e:'startnummern.status ist ein ENUM aus frei, reserviert und vergeben.'},
+    {t:'checkdeck',l:2,q:'Wie oft läuft das Brückenskript lc_bridge.php per Cron?',a:['Jede Sekunde','Jede Minute','Stündlich','Täglich'],c:1,e:'Die Brücke wird minütlich per Cron ausgeführt; im Webkontext greift zusätzlich eine 60-Sekunden-Drosselung.'},
+    {t:'checkdeck',l:2,q:'Liefert json_live.php die vollständigen Volllisten standardmäßig aus?',a:['Ja, immer','Nein – nur Top-Listen; Vollliste nur mit Recht und ?full=1','Nur für angemeldete Viewer','Nur nachts'],c:1,e:'Aus Datensparsamkeit werden toplists.*_full nur bei Berechtigung participants.read_full UND ?full=1 geliefert.'},
+    {t:'checkdeck',l:2,q:'Welches Cookie-Flag verhindert den Zugriff auf das Session-Cookie per JavaScript?',a:['Secure','HttpOnly','SameSite','Domain'],c:1,e:'HttpOnly verhindert das Auslesen des Cookies durch JavaScript (XSS-Schutz).'},
+
+    /* ===== CHECK DECK – schwer ===== */
+    {t:'checkdeck',l:3,q:'Was bedeutet „Deny by Default“ bei auth_can()?',a:['Alle dürfen alles','Ohne ausdrücklich erteiltes Recht wird verweigert','Nur Admins werden verweigert','Rechte werden zufällig vergeben'],c:1,e:'auth_can() verweigert grundsätzlich; ein Zugriff ist nur bei explizit vorhandener Berechtigung erlaubt.'},
+    {t:'checkdeck',l:3,q:'Warum darf ALTER TABLE nie innerhalb einer Transaktion laufen?',a:['Es ist langsamer','Es verursacht einen impliziten Commit','Es sperrt die ganze Datenbank dauerhaft','MariaDB verbietet es per Nutzerrecht'],c:1,e:'DDL wie ALTER TABLE löst einen impliziten Commit aus und beendet damit die offene Transaktion – die Atomarität ist verloren.'},
+    {t:'checkdeck',l:3,q:'Wozu dient FOR UPDATE bei der Startnummernvergabe?',a:['Nummern zu sortieren','Die Zeile zu sperren und Vergabe-Races zu verhindern','Nummern zu reservieren','Ein Backup zu erstellen'],c:1,e:'FOR UPDATE sperrt die betroffene Zeile innerhalb der InnoDB-Transaktion, damit zwei gleichzeitige Vergaben sich nicht überschreiben.'},
+    {t:'checkdeck',l:3,q:'Was ist das „Wasserzeichen“ der LaneCounter-Brücke?',a:['lc_bindung.letzte_action_id','teilnehmer.code','actions.kommando','users.id'],c:0,e:'lc_bindung.letzte_action_id merkt sich die höchste bereits gespiegelte actions.id – so wird jedes Ereignis genau einmal verarbeitet.'},
+    {t:'checkdeck',l:3,q:'Wie verhindert bahn_ereignisse eine doppelte Spiegelung?',a:['Durch eine Zufalls-ID','Durch den UNIQUE-Schlüssel quelle_action_id','Durch einen Trigger','Durch tägliches Aufräumen'],c:1,e:'quelle_action_id ist UNIQUE und verweist auf actions.id – dieselbe Aktion kann nur einmal eingetragen werden.'},
+
+    /* ===== LANECOUNTER – leicht ===== */
+    {t:'lanecounter',l:1,q:'Wofür ist der LaneCounter da?',a:['Teilnehmer anzumelden','Die geschwommenen Bahnen am Beckenrand zu erfassen','Rechnungen zu schreiben','Startnummern zu drucken'],c:1,e:'Der LaneCounter zählt die Bahnen der Schwimmer an den Erfassungsgeräten (Tablet/Smartphone).'},
+    {t:'lanecounter',l:1,q:'Worüber wird ein Schwimmer am Erfassungsgerät identifiziert?',a:['Über den Nachnamen','Über die Startnummer','Über die Teamfarbe','Über die Bahnnummer allein'],c:1,e:'Erfasst wird über die Startnummer; sie ist der Schlüssel zwischen Check Deck und LaneCounter.'},
+    {t:'lanecounter',l:1,q:'Wie melden sich Erfassungsgeräte am LaneCounter an?',a:['Per QR-Code mit der Serveradresse','Per USB-Kabel','Per E-Mail-Link','Per Bluetooth-Pairing'],c:0,e:'Der Admin-Bereich zeigt einen QR-Code mit der Serveradresse; jedes Gerät scannt ihn und meldet sich mit Zugangsdaten an.'},
+    {t:'lanecounter',l:1,q:'Auf welchem Port läuft die Flask-Variante standardmäßig?',a:['80','443','8080','3306'],c:2,e:'Der mitgelieferte Webserver lauscht standardmäßig auf Port 8080.'},
+    {t:'lanecounter',l:1,q:'Welche Einstellung beeinflusst die gesamte Streckenberechnung?',a:['fade_time_s','laenge_bahn_m','view2_page_interval_s','mobile_cards_col'],c:1,e:'laenge_bahn_m (Bahnlänge in Metern) wird mit der Bahnanzahl multipliziert und bestimmt Strecke und CSV-Export.'},
+
+    /* ===== LANECOUNTER – mittel ===== */
+    {t:'lanecounter',l:2,q:'Welches Kommando fügt einem Schwimmer Bahnen hinzu?',a:['ADD','GET','ACT','SUB'],c:0,e:'ADD fügt Bahnen hinzu, SUB zieht ab, GET liest Daten, ACT ändert den Aktiv-Status.'},
+    {t:'lanecounter',l:2,q:'Wie ist das parameter-Feld einer ADD-Aktion aufgebaut?',a:['[bahn, zeit]','[nummer, anzahl, bahnnr]','[name, team]','[id]'],c:1,e:'Eine ADD-Aktion trägt [nummer, anzahl, bahnnr]; anzahl ist vorzeichenbehaftet (Rücknahmen sind -1).'},
+    {t:'lanecounter',l:2,q:'In welcher Zeitzone werden die Zeitstempel der actions gespeichert?',a:['Lokalzeit ohne Zone','UTC im ISO-8601-Format mit Z','Nur Datum','Unix-Sekunden als Text'],c:1,e:'Zeitstempel werden als UTC-ISO-String mit Z-Suffix gespeichert; Check Deck rechnet beim Spiegeln nach Europe/Berlin um.'},
+    {t:'lanecounter',l:2,q:'Was passiert auf der Erfassungsseite, wenn der Server ausfällt?',a:['Eingaben werden verworfen','Actions werden lokal gepuffert und später automatisch nachgesendet','Die Seite sperrt sich','Es wird automatisch neu gestartet'],c:1,e:'Nicht übertragene Actions bleiben im Browser gespeichert und werden beim nächsten erfolgreichen Senden nachgesendet.'},
+    {t:'lanecounter',l:2,q:'Mit welcher Tastenkombination erstellt man ein Actions-Backup?',a:['Shift+D','Shift+B','Shift+S','Shift+G'],c:1,e:'Shift+B erzeugt view_backup.json mit allen empfangenen Actions – wichtig für die Notfall-Wiederherstellung.'},
+
+    /* ===== LANECOUNTER – schwer ===== */
+    {t:'lanecounter',l:3,q:'Warum entstehen beim erneuten Import von Actions keine Duplikate?',a:['Der Import wird blockiert','Der Server dedupliziert anhand von Zeitstempel, Kommando und Parametern','Actions werden überschrieben','Der Admin muss doppelte Einträge löschen'],c:1,e:'Actions werden inhaltsbasiert dedupliziert – mehrfacher Import derselben Datei ist unkritisch.'},
+    {t:'lanecounter',l:3,q:'Warum darf schwimmer.erstellt_von_client_id nicht 0 sein?',a:['0 ist zu groß','Die Spalte hat einen Fremdschlüssel auf clients(id) – 0 verletzt ihn, NULL nutzen','0 bedeutet „gelöscht“','Es ist nur ein Anzeigefeld'],c:1,e:'erstellt_von_client_id verweist per Fremdschlüssel auf clients(id). Ohne gültigen Client muss NULL übergeben werden.'},
+    {t:'lanecounter',l:3,q:'Worauf beziehen sich die Spezialzeiten (Geisterstunde, Gute Nacht …)?',a:['Auf Mitternacht','Relativ zur konfigurierten startzeit','Auf den ersten Klick','Auf die Serverzeit ohne Bezug'],c:1,e:'Die Zeitgrenzen werden relativ zur konfigurierten startzeit (UTC) berechnet.'},
+    {t:'lanecounter',l:3,q:'Auf welche Tabellen hat der Datenbankbenutzer lc_app Zugriff?',a:['Auf alle Tabellen der Datenbank','Nur auf benutzer, clients, schwimmer und actions','Nur auf teilnehmer','Nur lesend auf alles'],c:1,e:'lc_app hat Least Privilege und darf ausschließlich die vier eigenen LaneCounter-Tabellen lesen und schreiben.'},
+    {t:'lanecounter',l:3,q:'Warum ist init_db() im Requestpfad auf dem VPS problematisch?',a:['Es ist zu langsam','lc_app hat kein CREATE – jeder Aufruf erzeugt einen Rechte-Fehler im Log','Es löscht Daten','Es blockiert den Login'],c:1,e:'Auf dem VPS sind die Tabellen vorab angelegt, lc_app besitzt kein CREATE. Empfehlung: automatische Schema-Anlage per Schalter abschalten.'},
+
+    /* ===== MARIADB – leicht ===== */
+    {t:'mariadb',l:1,q:'Wie heißt die gemeinsame Datenbank?',a:['checkdeck','dlrg_schwimmen','lanecounter_db','swim24'],c:1,e:'Check Deck und LaneCounter teilen sich die Datenbank dlrg_schwimmen.'},
+    {t:'mariadb',l:1,q:'Welche Storage-Engine verwenden die Tabellen?',a:['MyISAM','InnoDB','Memory','CSV'],c:1,e:'Alle Tabellen sind ENGINE=InnoDB – Voraussetzung für Transaktionen und Fremdschlüssel.'},
+    {t:'mariadb',l:1,q:'An welche Adresse bindet MariaDB auf dem VPS?',a:['0.0.0.0 (alle)','127.0.0.1 (nur lokal)','Nur die Server-IP','Nur IPv6'],c:1,e:'bind-address = 127.0.0.1 – die Datenbank ist ausschließlich lokal erreichbar.'},
+    {t:'mariadb',l:1,q:'Welcher Zeichensatz ist servernah eingestellt?',a:['latin1','utf8mb4','ascii','utf16'],c:1,e:'utf8mb4 mit utf8mb4_unicode_ci – vollständige Unicode-Unterstützung inkl. Emoji.'},
+    {t:'mariadb',l:1,q:'Welche zwei Anwendungen teilen sich die Datenbank?',a:['Check Deck und LaneCounter','Check Deck und ein CMS','Zwei getrennte Datenbanken','Nur Check Deck'],c:0,e:'Beide Anwendungen greifen – über getrennte Benutzer – auf dieselbe Datenbank zu.'},
+
+    /* ===== MARIADB – mittel ===== */
+    {t:'mariadb',l:2,q:'Wie viele getrennte Datenbankbenutzer gibt es?',a:['1','2','5','10'],c:2,e:'Das 5-User-Modell: cd_migrator, cd_backup, cd_app, cd_bridge und lc_app.'},
+    {t:'mariadb',l:2,q:'Welcher Benutzer darf das Schema ändern (DDL)?',a:['cd_app','cd_migrator','cd_bridge','lc_app'],c:1,e:'Nur cd_migrator hat volle Rechte (CREATE/ALTER/DROP/INDEX/REFERENCES/TRIGGER) und wird ausschließlich per CLI genutzt.'},
+    {t:'mariadb',l:2,q:'Welche Rechte hat der Backup-Benutzer cd_backup?',a:['ALL PRIVILEGES','SELECT und LOCK TABLES','Nur INSERT','Keine'],c:1,e:'cd_backup erhält nur SELECT und LOCK TABLES – ausreichend für einen konsistenten Read-Dump, nicht mehr.'},
+    {t:'mariadb',l:2,q:'Wie hoch ist max_connections in der CheckDeck-Konfiguration?',a:['8','24','100','500'],c:1,e:'max_connections = 24 ist auf die kleine VPS-Umgebung mit wenigen FPM-Workern abgestimmt.'},
+    {t:'mariadb',l:2,q:'Wie groß ist innodb_buffer_pool_size?',a:['16M','64M','256M','1G'],c:2,e:'innodb_buffer_pool_size = 256M – passend zum Speicherprofil des VPS.'},
+
+    /* ===== MARIADB – schwer ===== */
+    {t:'mariadb',l:3,q:'Warum benötigt cd_bridge ein SELECT-Recht auf bahn_ereignisse?',a:['Um Daten zu löschen','Weil information_schema eine Tabelle nur listet, wenn der Benutzer irgendein Privileg darauf hat','Um Indizes anzulegen','Aus Sicherheitsgründen'],c:1,e:'Die Brücke prüft per information_schema.TABLES die Existenz des Spiegels; MariaDB zeigt die Tabelle nur mit mindestens einem Privileg.'},
+    {t:'mariadb',l:3,q:'Was gilt für DDL (z. B. ALTER TABLE) innerhalb einer Transaktion?',a:['Es ist erlaubt','Es verursacht einen impliziten Commit','Es wird gepuffert','Es verlängert die Transaktion'],c:1,e:'DDL committed implizit – deshalb laufen Schemaänderungen nie innerhalb einer Transaktion.'},
+    {t:'mariadb',l:3,q:'Welche PDO-Einstellung verhindert die Emulation von Prepared Statements?',a:['ATTR_ERRMODE => EXCEPTION','ATTR_EMULATE_PREPARES => false','ATTR_DEFAULT_FETCH_MODE => ASSOC','ATTR_TIMEOUT => 5'],c:1,e:'ATTR_EMULATE_PREPARES => false erzwingt echte serverseitige Prepared Statements.'},
+    {t:'mariadb',l:3,q:'Warum benötigt cd_app ein UPDATE-Recht auf bahn_ereignisse?',a:['Zum Ändern der Zeitstempel','Weil INSERT … ON DUPLICATE KEY UPDATE das UPDATE-Recht verlangt','Zum Löschen','Für Statistiken'],c:1,e:'Der idempotente Spiegel nutzt INSERT … ON DUPLICATE KEY UPDATE; MariaDB prüft dafür zusätzlich das UPDATE-Recht.'},
+    {t:'mariadb',l:3,q:'Wie ist der Zugriff auf die Datenbank von außerhalb des Servers geregelt?',a:['Offen für alle','Nur mit VPN','Ausgeschlossen – nur @127.0.0.1','Nur lesend erlaubt'],c:2,e:'Alle Benutzer sind auf @127.0.0.1 beschränkt und bind-address ist lokal – Zugriff von außen ist nicht möglich.'}
+  ];
+
+  var TOPIC_LABEL = {checkdeck:'Check Deck', lanecounter:'LaneCounter', mariadb:'MariaDB'};
+  var LEVEL_LABEL = {1:'Leicht', 2:'Mittel', 3:'Schwer'};
+  var STORE_KEY = 'checkdeck_wissenstest_v1';
+  var MAX_Q = 20;
+
+  var state = {topic:'checkdeck', level:0, list:[], idx:0, correct:0, log:[]};
+
+  function $(id){ return document.getElementById(id); }
+  function show(id){
+    ['screen-start','screen-quiz','screen-result'].forEach(function(s){ $(s).classList.remove('active'); });
+    $(id).classList.add('active');
+    window.scrollTo({top:0, behavior:'smooth'});
+  }
+  function shuffle(a){
+    for(var i=a.length-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)); var tmp=a[i]; a[i]=a[j]; a[j]=tmp; }
+    return a;
+  }
+
+  /* ----- Auswahl der Optionen ----- */
+  $('topic-grid').addEventListener('click', function(e){
+    var b = e.target.closest('.opt'); if(!b) return;
+    this.querySelectorAll('.opt').forEach(function(o){ o.classList.remove('sel'); });
+    b.classList.add('sel'); state.topic = b.dataset.topic;
+  });
+  $('level-grid').addEventListener('click', function(e){
+    var b = e.target.closest('.opt'); if(!b) return;
+    this.querySelectorAll('.opt').forEach(function(o){ o.classList.remove('sel'); });
+    b.classList.add('sel'); state.level = parseInt(b.dataset.level, 10);
+  });
+
+  /* ----- Start ----- */
+  $('btn-start').addEventListener('click', function(){
+    var pool = BANK.filter(function(q){
+      var okTopic = (state.topic === 'mixed') || (q.t === state.topic);
+      var okLevel = (state.level === 0) || (q.l === state.level);
+      return okTopic && okLevel;
+    });
+    if(pool.length === 0){ return; }
+    shuffle(pool);
+    var chosen = pool.slice(0, MAX_Q);
+    state.list = chosen.map(function(q){
+      var opts = q.a.map(function(text, i){ return {text:text, correct:i === q.c}; });
+      shuffle(opts);
+      return {t:q.t, l:q.l, q:q.q, e:q.e, opts:opts};
+    });
+    state.idx = 0; state.correct = 0; state.log = [];
+    show('screen-quiz');
+    renderQuestion();
+  });
+
+  /* ----- Frage rendern ----- */
+  function renderQuestion(){
+    var item = state.list[state.idx];
+    $('q-counter').textContent = 'Frage ' + (state.idx + 1) + ' / ' + state.list.length
+      + '   ·   ' + TOPIC_LABEL[item.t] + ' · ' + LEVEL_LABEL[item.l];
+    $('q-score').textContent = 'Richtig: ' + state.correct;
+    $('q-bar').style.width = Math.round((state.idx / state.list.length) * 100) + '%';
+    $('q-text').textContent = item.q;
+
+    var box = $('q-answers');
+    box.replaceChildren();
+    item.opts.forEach(function(opt, i){
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'ans';
+      var mark = document.createElement('span');
+      mark.className = 'mark';
+      mark.textContent = String.fromCharCode(65 + i);
+      b.appendChild(mark);
+      b.appendChild(document.createTextNode(opt.text));
+      b.addEventListener('click', function(){ answer(i, item); });
+      box.appendChild(b);
+    });
+
+    $('q-feedback').replaceChildren();
+    $('btn-next').disabled = true;
+    $('btn-next').textContent = (state.idx === state.list.length - 1) ? 'Ergebnis anzeigen' : 'Weiter';
+  }
+
+  /* ----- Antwort werten ----- */
+  function answer(picked, item){
+    var buttons = $('q-answers').querySelectorAll('.ans');
+    if(buttons[0] && buttons[0].classList.contains('locked')) return;
+
+    var isCorrect = item.opts[picked].correct;
+    if(isCorrect){ state.correct++; }
+
+    buttons.forEach(function(b, i){
+      b.classList.add('locked');
+      if(item.opts[i].correct){ b.classList.add('correct'); }
+      else if(i === picked){ b.classList.add('wrong'); }
+    });
+
+    var fb = document.createElement('div');
+    fb.className = 'feedback ' + (isCorrect ? 'ok' : 'no');
+    var head = document.createElement('b');
+    head.textContent = isCorrect ? 'Richtig!' : 'Leider falsch.';
+    fb.appendChild(head);
+    fb.appendChild(document.createTextNode(item.e));
+    $('q-feedback').replaceChildren(fb);
+
+    state.log.push({q:item.q, correct:isCorrect, e:item.e,
+      your:item.opts[picked].text,
+      right:(item.opts.find(function(o){ return o.correct; }) || {}).text});
+
+    $('q-score').textContent = 'Richtig: ' + state.correct;
+    $('btn-next').disabled = false;
+  }
+
+  $('btn-next').addEventListener('click', function(){
+    if(state.idx < state.list.length - 1){ state.idx++; renderQuestion(); }
+    else { renderResult(); }
+  });
+
+  $('btn-abort').addEventListener('click', function(){ show('screen-start'); renderSaved(); });
+
+  /* ----- Ergebnis ----- */
+  function renderResult(){
+    var total = state.list.length;
+    var pct = total ? Math.round((state.correct / total) * 100) : 0;
+    $('q-bar').style.width = '100%';
+    $('res-title').textContent = 'Auswertung – ' + pct + '%';
+    $('res-ring').style.setProperty('--pct', String(pct));
+    $('res-ring').querySelector('span').replaceChildren(
+      document.createTextNode(pct + '%'),
+      (function(){ var s = document.createElement('small'); s.textContent = 'Ergebnis'; return s; })()
+    );
+    $('res-correct').textContent = String(state.correct);
+    $('res-wrong').textContent = String(total - state.correct);
+    $('res-total').textContent = String(total);
+
+    var note;
+    if(pct === 100){ note = 'Perfekt – alles richtig!'; }
+    else if(pct >= 80){ note = 'Sehr gut – das meiste sitzt.'; }
+    else if(pct >= 60){ note = 'Solide Basis – ein Blick in die Doku lohnt sich.'; }
+    else { note = 'Noch Luft nach oben – die Dokumentation hilft weiter.'; }
+    $('res-note').textContent = note;
+
+    var rev = $('res-review');
+    rev.replaceChildren();
+    state.log.forEach(function(r, i){
+      var d = document.createElement('div');
+      d.className = 'rev';
+      var p = document.createElement('p');
+      p.className = 'rq';
+      p.textContent = (i + 1) + '. ' + r.q;
+      d.appendChild(p);
+      var yb = document.createElement('div');
+      yb.className = 'ra ' + (r.correct ? 'ok' : 'no');
+      yb.textContent = (r.correct ? '✓ Deine Antwort: ' : '✗ Deine Antwort: ') + r.your;
+      d.appendChild(yb);
+      if(!r.correct){
+        var rb = document.createElement('div');
+        rb.className = 'ra ok';
+        rb.textContent = '✓ Richtig: ' + r.right;
+        d.appendChild(rb);
+      }
+      var e = document.createElement('div');
+      e.className = 're';
+      e.textContent = r.e;
+      d.appendChild(e);
+      rev.appendChild(d);
+    });
+
+    saveResult(state.topic, state.level, state.correct, total, pct);
+    show('screen-result');
+  }
+
+  $('btn-again').addEventListener('click', function(){ $('btn-start').click(); });
+  $('btn-home').addEventListener('click', function(){ show('screen-start'); renderSaved(); });
+
+  /* ----- localStorage ----- */
+  function readStore(){
+    try{
+      var raw = window.localStorage.getItem(STORE_KEY);
+      if(!raw){ return {runs:[], best:{}}; }
+      var obj = JSON.parse(raw);
+      if(!obj || typeof obj !== 'object'){ return {runs:[], best:{}}; }
+      if(!Array.isArray(obj.runs)){ obj.runs = []; }
+      if(!obj.best || typeof obj.best !== 'object'){ obj.best = {}; }
+      return obj;
+    }catch(e){ return {runs:[], best:{}}; }
+  }
+  function writeStore(obj){
+    try{ window.localStorage.setItem(STORE_KEY, JSON.stringify(obj)); }catch(e){ /* Speicher nicht verfügbar */ }
+  }
+  function saveResult(topic, level, correct, total, pct){
+    var store = readStore();
+    store.runs.push({ts:Date.now(), topic:topic, level:level, correct:correct, total:total, pct:pct});
+    if(store.runs.length > 25){ store.runs = store.runs.slice(-25); }
+    var key = topic + '|' + level;
+    if(typeof store.best[key] !== 'number' || pct > store.best[key]){ store.best[key] = pct; }
+    writeStore(store);
+  }
+  function renderSaved(){
+    var store = readStore();
+    var info = $('saved-info');
+    if(store.runs.length === 0){ info.textContent = 'Noch keine gespeicherten Ergebnisse.'; return; }
+    var last = store.runs[store.runs.length - 1];
+    var tl = (last.topic === 'mixed') ? 'Gemischt' : TOPIC_LABEL[last.topic];
+    var ll = (last.level === 0) ? 'Alle Stufen' : LEVEL_LABEL[last.level];
+    info.textContent = 'Gespeicherte Läufe: ' + store.runs.length
+      + ' · Letzter: ' + tl + ' / ' + ll + ' → ' + last.pct + '% ('
+      + last.correct + '/' + last.total + ')';
+  }
+  $('btn-clear').addEventListener('click', function(){
+    try{ window.localStorage.removeItem(STORE_KEY); }catch(e){ /* ignorieren */ }
+    renderSaved();
+  });
+
+  renderSaved();
+})();
+</script>
+</body>
+</html>
