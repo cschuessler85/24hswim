@@ -116,20 +116,24 @@ function user_prefs_decode(?string $json): array
  * Laedt die Profil-Einstellungen samt Versionsstand eines Benutzers.
  *
  * @doc-function live_app.includes.user_prefs_endpoints.user_prefs_load
- * @doc-purpose Liefert die vollstaendigen Einstellungen (Standardwerte mit gespeicherten Werten
- *           ueberschrieben) und die aktuelle Sync-Version.
+ * @doc-purpose Liefert die Einstellungen und die aktuelle Sync-Version. Mit $withDefaults werden fehlende
+ *           Schluessel mit den Standardwerten aufgefuellt; ohne werden nur explizit gespeicherte Werte
+ *           zurueckgegeben. Die Dateninsel nutzt bewusst nur explizite Werte, damit ungesetzte
+ *           Einstellungen im Frontend auf System-/LocalStorage-Werte zurueckfallen koennen.
  * @doc-param PDO $pdo Aktive Datenbankverbindung.
  * @doc-param int $userId Benutzer-ID.
+ * @doc-param bool $withDefaults Fehlende Schluessel mit den Standardwerten auffuellen.
  * @doc-return array{prefs:array<string,mixed>,version:int} Einstellungen und Version.
  * @doc-side-effects Liest user_preferences; Fehler werden nur protokolliert.
  *
  * @param PDO $pdo Aktive Datenbankverbindung.
  * @param int $userId Benutzer-ID.
+ * @param bool $withDefaults Fehlende Schluessel mit Standardwerten auffuellen.
  * @return array{prefs:array<string,mixed>,version:int}
  */
-function user_prefs_load(PDO $pdo, int $userId): array
+function user_prefs_load(PDO $pdo, int $userId, bool $withDefaults = true): array
 {
-    $result = ['prefs' => user_prefs_defaults(), 'version' => 0];
+    $result = ['prefs' => $withDefaults ? user_prefs_defaults() : [], 'version' => 0];
     if ($userId <= 0) {
         return $result;
     }
@@ -153,6 +157,8 @@ function user_prefs_load(PDO $pdo, int $userId): array
  * @doc-function live_app.includes.user_prefs_endpoints.user_prefs_island_html
  * @doc-purpose Rendert die servergespeicherten Einstellungen als nicht-ausfuehrbares JSON in die Seite,
  *           damit das Frontend sie ohne zusaetzlichen HTTP-Request und ohne Flackern anwenden kann.
+ *           Es werden nur explizit gespeicherte Werte ausgegeben (keine Standardwerte), damit Theme,
+ *           Akzent und Sprache bei nie gespeicherten Profilen auf System-/LocalStorage-Werte zurueckfallen.
  * @doc-param PDO $pdo Aktive Datenbankverbindung.
  * @doc-param array<string,mixed>|null $currentUser Angemeldeter Benutzer oder null.
  * @doc-return string Fertiges <script type="application/json">-Element oder Leerstring (nicht angemeldet).
@@ -166,7 +172,7 @@ function user_prefs_island_html(PDO $pdo, ?array $currentUser): string
     if ($currentUser === null) {
         return '';
     }
-    $state = user_prefs_load($pdo, (int)($currentUser['id'] ?? 0));
+    $state = user_prefs_load($pdo, (int)($currentUser['id'] ?? 0), false);
     $payload = [
         'userId' => (int)($currentUser['id'] ?? 0),
         'version' => $state['version'],
@@ -257,7 +263,7 @@ function user_prefs_handle_ajax(PDO $pdo, array $currentUser): bool
 
         if ($baseVersion >= 0 && $baseVersion !== $currentVersion) {
             $pdo->rollBack();
-            $server = user_prefs_load($pdo, $userId);
+            $server = user_prefs_load($pdo, $userId, false);
             app_json_response([
                 'success' => false,
                 'conflict' => true,
@@ -323,7 +329,9 @@ function user_prefs_update_key(PDO $pdo, int $userId, string $key, mixed $value)
     }
 
     try {
-        $state = user_prefs_load($pdo, $userId);
+        // @doc-note Nur explizit gespeicherte Werte uebernehmen (plus den geaenderten Schluessel),
+        //           damit Standardwerte die Tabelle nicht fuellen und die Dateninsel schlank bleibt.
+        $state = user_prefs_load($pdo, $userId, false);
         $prefs = array_merge($state['prefs'], [$key => $normalized[$key]]);
         $stmt = $pdo->prepare(
             'INSERT INTO user_preferences (user_id, prefs_json, prefs_version) VALUES (:uid, :json, :ver)
