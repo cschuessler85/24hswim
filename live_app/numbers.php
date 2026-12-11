@@ -255,6 +255,7 @@ $is_standalone = isset($_GET['standalone']) && (string)$_GET['standalone'] === '
     <title>Startnummern – <?php echo escape(EVENT_NAME); ?> (<?php echo escape(ORG_NAME); ?>)</title>
     <link rel="stylesheet" href="<?php echo escape($assetBase . '/assets/style.css'); ?>?v=<?php echo escape(app_asset_version('assets/style.css')); ?>" />
     <meta name="csrf-token" content="<?php echo escape(csrf_token_get()); ?>" />
+    <?php echo user_prefs_island_html($pdo, $current_user ?? null); ?>
     <script src="<?php echo escape($assetBase . '/assets/theme-init.js'); ?>?v=<?php echo escape(app_asset_version('assets/theme-init.js')); ?>"></script>
     <link rel="stylesheet" href="<?php echo escape($assetBase . '/assets/numbers.css'); ?>?v=<?php echo escape(app_asset_version('assets/numbers.css')); ?>" />
   </head>
@@ -442,6 +443,6 @@ $is_standalone = isset($_GET['standalone']) && (string)$_GET['standalone'] === '
     <script src="<?php echo escape($assetBase . '/assets/theme-toggle.js'); ?>?v=<?php echo escape(app_asset_version('assets/theme-toggle.js')); ?>"></script>
     <script src="<?php echo escape($assetBase . '/assets/numbers.js'); ?>?v=<?php echo escape(app_asset_version('assets/numbers.js')); ?>"></script>
     <script src="<?php echo escape($assetBase . '/assets/app.js'); ?>?v=<?php echo escape(app_asset_version('assets/app.js')); ?>"></script>
-    <?php echo bug_report_fab(); ?>
+    <?php echo bug_report_fab($pdo); ?>
   </body>
 </html>

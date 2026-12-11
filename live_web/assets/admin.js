@@ -21,6 +21,85 @@ document.addEventListener('DOMContentLoaded', () => {
   const adminMobileMenuToggle = document.getElementById('admin_mobile_menu_toggle');
   const adminMobileMenuToggleLabel = adminMobileMenuToggle ? adminMobileMenuToggle.querySelector('.admin-mobile-menu-toggle-label') : null;
   const adminMobileMenuClose = document.getElementById('admin_mobile_menu_close');
+
+  // @doc-section settings-prefs-sync-client
+  // @doc-purpose Spiegelt Theme, Akzentfarbe und Sprache zusaetzlich in die serverseitigen Benutzereinstellungen
+  //             (user_preferences), damit die Auswahl geraeteuebergreifend erhalten bleibt. Ausgangswerte und
+  //             Sync-Version liefert die Dateninsel #user_prefs.
+  // @doc-ui-flow settings-prefs-sync
+  // @doc-ui-step 1 Der Nutzer aendert Theme, Akzentfarbe oder Sprache in den Einstellungen.
+  // @doc-ui-step 2 Die Auswahl wirkt sofort lokal und wird per AJAX an prefs_save uebermittelt.
+  // @doc-ui-step 3 Bei einem Versionskonflikt (Aenderung auf einem anderen Geraet) wird der Serverstand
+  //               uebernommen und die eigene Aenderung einmalig erneut gespeichert.
+  // @doc-ui-result Die persoenliche Auswahl ist serverseitig gespeichert und gilt auch auf anderen Geraeten.
+  const prefsState = (() => {
+    const node = document.getElementById('user_prefs');
+    if (!node) {
+      return null;
+    }
+    try {
+      const data = JSON.parse(node.textContent || '{}');
+      return {
+        version: Number(data && data.version) || 0,
+        prefs: Object.assign({}, (data && typeof data.prefs === 'object' && data.prefs !== null) ? data.prefs : {})
+      };
+    } catch (e) {
+      return null;
+    }
+  })();
+  const readServerPref = (key, storageKey) => {
+    if (prefsState && typeof prefsState.prefs[key] === 'string' && prefsState.prefs[key] !== '') {
+      return prefsState.prefs[key];
+    }
+    try {
+      return localStorage.getItem(storageKey);
+    } catch (e) {
+      return null;
+    }
+  };
+  let prefsSaveRetried = false;
+  const saveServerPrefs = (patch) => {
+    if (!prefsState) {
+      return;
+    }
+    Object.assign(prefsState.prefs, patch);
+    const fetchJson = window.appFetchJson;
+    if (typeof fetchJson !== 'function') {
+      return;
+    }
+    const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
+    fetchJson('admin.php', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        ajax_action: 'prefs_save',
+        prefs: JSON.stringify(prefsState.prefs),
+        base_version: String(prefsState.version),
+        csrf_token: csrf
+      })
+    }, 8000)
+      .then(({ ok, data }) => {
+        if (data && typeof data.version === 'number') {
+          prefsState.version = data.version;
+        }
+        if (ok && data && data.success) {
+          if (data.prefs) {
+            prefsState.prefs = Object.assign(prefsState.prefs, data.prefs);
+          }
+          return;
+        }
+        // @doc-note Konflikt: Serverstand uebernehmen und eigene Aenderung einmalig erneut senden.
+        if (data && data.conflict && !prefsSaveRetried) {
+          prefsSaveRetried = true;
+          if (data.prefs) {
+            prefsState.prefs = Object.assign({}, data.prefs);
+          }
+          saveServerPrefs(patch);
+        }
+      })
+      .catch(() => {});
+  };
+
   const setTheme = (theme, persist) => {
     const next = theme === 'dark' ? 'dark' : 'light';
     document.documentElement.setAttribute('data-theme', next);
@@ -28,6 +107,7 @@ document.addEventListener('DOMContentLoaded', () => {
       try {
         localStorage.setItem(themeKey, next);
       } catch (e) {}
+      saveServerPrefs({ theme: next });
     }
     // @doc-note Alle vorhandenen Theme-Toggle-Buttons werden synchron aktualisiert.
     themeToggleBtns.forEach((btn) => {
@@ -69,14 +149,20 @@ document.addEventListener('DOMContentLoaded', () => {
     blau: '#0569b4',
     gelb: '#FFED00'
   };
-  const applyAccent = (accent) => {
+  const applyAccent = (accent, persist) => {
     const color = accentColors[accent] || accentColors.rot;
     document.documentElement.style.setProperty('--dlrg-rot', color);
     try { localStorage.setItem('admin_accent', accent); } catch (e) {}
+    if (persist) {
+      saveServerPrefs({ accent: accent });
+    }
   };
-  const applyLanguage = (lang) => {
+  const applyLanguage = (lang, persist) => {
     document.documentElement.setAttribute('lang', lang);
     try { localStorage.setItem('admin_language', lang); } catch (e) {}
+    if (persist) {
+      saveServerPrefs({ language: lang });
+    }
   };
   const applyEventType = (type) => {
     try { localStorage.setItem('admin_event_type', type); } catch (e) {}
@@ -93,20 +179,20 @@ document.addEventListener('DOMContentLoaded', () => {
     window.addEventListener('admin-theme-changed', syncSettingsTheme);
   }
   if (settingsAccent) {
-    const savedAccent = (() => { try { return localStorage.getItem('admin_accent'); } catch (e) { return null; } })();
+    const savedAccent = readServerPref('accent', 'admin_accent');
     if (savedAccent && accentColors[savedAccent]) {
       settingsAccent.value = savedAccent;
-      applyAccent(savedAccent);
+      applyAccent(savedAccent, false);
     }
-    settingsAccent.addEventListener('change', () => applyAccent(settingsAccent.value));
+    settingsAccent.addEventListener('change', () => applyAccent(settingsAccent.value, true));
   }
   if (settingsLanguage) {
-    const savedLang = (() => { try { return localStorage.getItem('admin_language'); } catch (e) { return null; } })();
+    const savedLang = readServerPref('language', 'admin_language');
     if (savedLang) {
       settingsLanguage.value = savedLang;
-      applyLanguage(savedLang);
+      applyLanguage(savedLang, false);
     }
-    settingsLanguage.addEventListener('change', () => applyLanguage(settingsLanguage.value));
+    settingsLanguage.addEventListener('change', () => applyLanguage(settingsLanguage.value, true));
   }
   if (settingsEventType) {
     const savedType = (() => { try { return localStorage.getItem('admin_event_type'); } catch (e) { return null; } })();
@@ -155,6 +241,48 @@ document.addEventListener('DOMContentLoaded', () => {
         })
         .catch(() => {
           settingsOpenModeStatus.textContent = 'Öffnungsverhalten konnte nicht gespeichert werden (Netzwerkfehler).';
+        });
+    });
+  }
+
+  // @doc-section settings-bug-report-client
+  // @doc-purpose Schaltet app-weit den schwebenden Melde-Button (Fehlerbericht an den Entwickler) ein oder aus.
+  //             Nur Administratoren sehen diesen Schalter.
+  // @doc-ui-flow settings-bug-report
+  // @doc-ui-step 1 Der Administrator waehlt im Bereich Fehlermeldungen Aktiviert oder Deaktiviert.
+  // @doc-ui-step 2 Die Auswahl wird per AJAX global in app_settings gespeichert.
+  // @doc-ui-step 3 Eine Statuszeile informiert ueber das Ergebnis.
+  // @doc-ui-result Der Melde-Button ist app-weit fuer angemeldete Benutzer aktiv oder inaktiv.
+  const settingsBugReport = document.getElementById('settings_bug_report_toggle');
+  const settingsBugReportStatus = document.getElementById('settings_bug_report_status');
+  if (settingsBugReport) {
+    settingsBugReport.addEventListener('change', () => {
+      const enabled = settingsBugReport.value === '1' ? '1' : '0';
+      if (!settingsBugReportStatus) {
+        return;
+      }
+      settingsBugReportStatus.hidden = false;
+      settingsBugReportStatus.textContent = 'Wird gespeichert …';
+      const fetchJson = window.appFetchJson;
+      if (typeof fetchJson !== 'function') {
+        settingsBugReportStatus.textContent = 'Speichern ist derzeit nicht möglich.';
+        return;
+      }
+      const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
+      fetchJson('admin.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ ajax_action: 'bug_report_toggle', enabled: enabled, csrf_token: csrf })
+      }, 8000)
+        .then(({ ok, data }) => {
+          if (ok && data && data.success) {
+            settingsBugReportStatus.textContent = data.enabled ? 'Melde-Button aktiviert.' : 'Melde-Button deaktiviert.';
+          } else {
+            settingsBugReportStatus.textContent = (data && data.error) || 'Einstellung konnte nicht gespeichert werden.';
+          }
+        })
+        .catch(() => {
+          settingsBugReportStatus.textContent = 'Einstellung konnte nicht gespeichert werden (Netzwerkfehler).';
         });
     });
   }

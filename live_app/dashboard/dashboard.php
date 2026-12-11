@@ -379,7 +379,7 @@ $paidPct = $gesamt > 0 ? (int)round(($bezahlt / $gesamt) * 100) : 0;
         </div>
     </div>
     <script src="<?php echo escape($rootBase . '/assets/app.js'); ?>?v=<?php echo escape(app_asset_version('assets/app.js')); ?>"></script>
-    <?php echo bug_report_fab(); ?>
+    <?php echo bug_report_fab($pdo); ?>
     <script src="<?php echo escape($rootBase . '/assets/dashboard.js'); ?>?v=<?php echo escape(app_asset_version('assets/dashboard.js')); ?>"></script>
 </body>
 </html>

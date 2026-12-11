@@ -114,6 +114,7 @@ if ($configured) {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>LaneCounter-Brücke</title>
   <link rel="stylesheet" href="<?= escape($assetBase . '/assets/style.css') ?>?v=<?= escape(app_asset_version('assets/style.css')) ?>">
+  <?php echo user_prefs_island_html($pdo, $currentUser ?? null); ?>
   <script src="<?= escape($assetBase . '/assets/theme-init.js') ?>?v=<?= escape(app_asset_version('assets/theme-init.js')) ?>"></script>
   <link rel="stylesheet" href="<?= escape($assetBase . '/assets/bridge.css') ?>?v=<?= escape(app_asset_version('assets/bridge.css')) ?>">
 </head>
@@ -275,6 +276,6 @@ if ($configured) {
 
   <script src="<?= escape($assetBase . '/assets/theme-toggle.js') ?>?v=<?= escape(app_asset_version('assets/theme-toggle.js')) ?>"></script>
   <script src="<?= escape($assetBase . '/assets/app.js') ?>?v=<?= escape(app_asset_version('assets/app.js')) ?>"></script>
-  <?php echo bug_report_fab(); ?>
+  <?php echo bug_report_fab($pdo); ?>
 </body>
 </html>

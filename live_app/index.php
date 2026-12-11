@@ -365,6 +365,5 @@ $assetBase = $assetBase === '' ? '' : $assetBase;
       <script src="<?php echo escape($assetBase . '/static/qrcode.min.js'); ?>?v=<?php echo escape(app_asset_version('static/qrcode.min.js')); ?>"></script>
       <script src="<?php echo escape($assetBase . '/assets/registration_qr.js'); ?>?v=<?php echo escape(app_asset_version('assets/registration_qr.js')); ?>"></script>
     <?php endif; ?>
-    <?php echo bug_report_fab(); ?>
   </body>
 </html>

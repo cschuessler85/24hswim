@@ -57,6 +57,7 @@ $is_standalone = isset($_GET['standalone']) && (string)$_GET['standalone'] === '
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Dev-Ops &middot; Check Deck</title>
     <link rel="stylesheet" href="<?php echo escape($assetBase . '/assets/style.css'); ?>?v=<?php echo escape(app_asset_version('assets/style.css')); ?>">
+    <?php echo user_prefs_island_html($pdo, $current_user ?? null); ?>
     <script src="<?php echo escape($assetBase . '/assets/theme-init.js'); ?>?v=<?php echo escape(app_asset_version('assets/theme-init.js')); ?>"></script>
     <link rel="stylesheet" href="<?php echo escape($assetBase . '/assets/devops.css'); ?>?v=<?php echo escape(app_asset_version('assets/devops.css')); ?>">
 </head>
@@ -252,6 +253,6 @@ $is_standalone = isset($_GET['standalone']) && (string)$_GET['standalone'] === '
 <script src="<?php echo escape($assetBase . '/assets/theme-toggle.js'); ?>?v=<?php echo escape(app_asset_version('assets/theme-toggle.js')); ?>"></script>
 <script src="<?php echo escape($assetBase . '/assets/app.js'); ?>?v=<?php echo escape(app_asset_version('assets/app.js')); ?>"></script>
 <script src="<?php echo escape($assetBase . '/assets/devops.js'); ?>?v=<?php echo escape(app_asset_version('assets/devops.js')); ?>"></script>
-<?php echo bug_report_fab(); ?>
+<?php echo bug_report_fab($pdo); ?>
 </body>
 </html>

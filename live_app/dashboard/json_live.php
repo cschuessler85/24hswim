@@ -188,6 +188,6 @@ function json_live_html(string $value): string
     </div>
 
     <script src="<?php echo json_live_html($rootBase . '/assets/json_live.js'); ?>?v=<?php echo json_live_html(app_asset_version('assets/json_live.js')); ?>"></script>
-<?php echo bug_report_fab(); ?>
+<?php echo bug_report_fab($pdo); ?>
 </body>
 </html>

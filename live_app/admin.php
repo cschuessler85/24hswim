@@ -20,6 +20,7 @@ require_once __DIR__ . '/includes/admin_team_endpoints.php';
 require_once __DIR__ . '/includes/admin_webauthn_endpoints.php';
 require_once __DIR__ . '/includes/admin_devops_endpoints.php';
 require_once __DIR__ . '/includes/admin_settings_endpoints.php';
+require_once __DIR__ . '/includes/bug_report_endpoints.php';
 
 // @doc-section logout-and-entry
 // @doc-purpose Behandelt fruehe Admin-Einstiege wie Logout, bevor weitere Controller-Logik ausgefuehrt wird.
@@ -168,6 +169,12 @@ if ($is_logged_in) {
         exit;
     }
     if (admin_handle_settings_ajax($pdo, $current_user ?? [])) {
+        exit;
+    }
+    if (bug_report_handle_ajax($pdo, $current_user ?? [])) {
+        exit;
+    }
+    if (user_prefs_handle_ajax($pdo, $current_user ?? [])) {
         exit;
     }
 
@@ -674,6 +681,9 @@ $can_manage_timeframes = $is_logged_in && auth_can($pdo, 'timeframes.manage');
 $can_admin_pages = $is_logged_in && $role === 'admin';
 $can_devops = $is_logged_in && $role === 'admin' && devops_is_enabled();
 $can_manage_teams = $is_logged_in && auth_can($pdo, 'teams.manage');
+// @doc-note Verwaltung app-weiter Schalter (z. B. globaler Bugreport-Schalter) ist Administratoren vorbehalten.
+$can_manage_settings = $is_logged_in && auth_can($pdo, 'settings.manage');
+$bug_report_enabled = bug_report_is_enabled($pdo);
 $teams = [];
 if ($can_create_participant || $can_edit_participants) {
     try {
@@ -721,6 +731,7 @@ if ($can_manage_users) {
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Admin – <?php echo escape(EVENT_NAME); ?> (<?php echo escape(ORG_NAME); ?>)</title>
     <link rel="stylesheet" href="<?php echo escape($assetBase . '/assets/style.css'); ?>?v=<?php echo escape(app_asset_version('assets/style.css')); ?>" />
+    <?php echo user_prefs_island_html($pdo, $current_user ?? null); ?>
     <script src="<?php echo escape($assetBase . '/assets/theme-init.js'); ?>?v=<?php echo escape(app_asset_version('assets/theme-init.js')); ?>"></script>
     <?php if ($is_logged_in && $can_pay): ?>
     <script charset="utf-8" src="<?php echo escape($assetBase . '/static/html5-qrcode.min.js'); ?>?v=<?php echo escape(app_asset_version('static/html5-qrcode.min.js')); ?>"></script>
@@ -1171,6 +1182,21 @@ if ($can_manage_users) {
               </ul>
               <p class="muted u-m-0" id="settings_open_mode_status" role="status" aria-live="polite" hidden></p>
             </div>
+
+            <?php if ($can_manage_settings): ?>
+            <div class="panel admin-anchor-target u-mt-12" id="settings_bug_report" data-admin-anchor-label="Fehlermeldungen" >
+              <h3 class="u-m-block-10">Fehlermeldungen an den Entwickler</h3>
+              <p class="muted u-m-block-10" >Steuert app-weit, ob angemeldete Benutzer über den schwebenden Melde-Button einen Fehlerbericht mit Screenshot an den Entwickler senden können. Diese Einstellung gilt global für alle Benutzerkonten und Geräte.</p>
+              <div class="field u-maxw-320" >
+                <label for="settings_bug_report_toggle">Melde-Button anzeigen</label>
+                <select id="settings_bug_report_toggle" name="settings_bug_report_toggle">
+                  <option value="1" <?php echo $bug_report_enabled ? 'selected' : ''; ?>>Aktiviert</option>
+                  <option value="0" <?php echo !$bug_report_enabled ? 'selected' : ''; ?>>Deaktiviert</option>
+                </select>
+              </div>
+              <p class="muted u-m-0" id="settings_bug_report_status" role="status" aria-live="polite" hidden></p>
+            </div>
+            <?php endif; ?>
 
             <div class="panel admin-anchor-target u-mt-12" id="settings_language_panel" data-admin-anchor-label="Sprache" >
               <h3 class="u-m-block-10">Sprache</h3>
@@ -1960,6 +1986,6 @@ if ($can_manage_users) {
     </div>
     <script charset="utf-8" src="<?php echo escape($assetBase . '/assets/app.js'); ?>?v=<?php echo escape(app_asset_version('assets/app.js')); ?>"></script>
     <script src="<?php echo escape($assetBase . '/assets/admin.js'); ?>?v=<?php echo escape(app_asset_version('assets/admin.js')); ?>"></script>
-    <?php echo bug_report_fab(); ?>
+    <?php echo bug_report_fab($pdo); ?>
   </body>
 </html>

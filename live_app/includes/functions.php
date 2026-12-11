@@ -169,45 +169,91 @@ require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/webauthn.php';
 require_once __DIR__ . '/registration.php';
 require_once __DIR__ . '/live_analytics.php';
+require_once __DIR__ . '/app_settings.php';
+require_once __DIR__ . '/user_prefs_endpoints.php';
 
 // @doc-section bug-report
-// @doc-purpose Stellt einen auf jeder Seite sichtbaren Melde-Button bereit, ueber den Tester dem Entwickler
-//             mit einem Klick eine vorbereitete Bug-Report-E-Mail senden koennen.
+// @doc-purpose Stellt auf jeder (angemeldeten) Seite einen dezenten Melde-Button bereit, ueber den Tester
+//             dem Entwickler eine Fehlerbeschreibung samt optionalem Screenshot senden koennen; der Versand
+//             laeuft serverseitig ueber live_app/bug_report.php (PHP mail(), MIME-Multipart).
 // @doc-note TEMPORAER (nur Testphase): Zum Entfernen diesen gesamten @doc-section bis Dateiende loeschen
 //           und alle Aufrufe von bug_report_fab() in den Seiten entfernen.
-// @doc-note SEC-16: Der Button ist striktes Opt-in. Er wird ausschliesslich ausgegeben, wenn
-//           BUG_REPORT_ENABLED explizit auf 1/true/yes/on gesetzt ist. Empfaenger ist per BUG_REPORT_EMAIL aenderbar.
+// @doc-note SEC-16: Der Meldeweg ist striktes Opt-in. Er erscheint nur, wenn (a) der globale Schalter
+//           bug_report_enabled in app_settings aktiv ist (Vorbelegung aus BUG_REPORT_ENABLED), (b) eine
+//           Empfaengeradresse per BUG_REPORT_EMAIL gesetzt ist und (c) der Betrachter angemeldet ist.
+
+/**
+ * Prueft, ob der Meldeweg global aktiviert ist.
+ *
+ * @doc-function live_app.includes.functions.bug_report_is_enabled
+ * @doc-purpose Ermittelt den aktiven Zustand des Meldewegs: Der Datenbank-Schalter app_settings
+ *           (bug_report_enabled) hat Vorrang; ohne Datenbank gilt der Umgebungswert BUG_REPORT_ENABLED.
+ * @doc-param PDO|null $pdo Aktive Datenbankverbindung oder null.
+ * @doc-return bool True, wenn der Meldeweg aktiv ist.
+ * @doc-side-effects Liest app_settings; Fehler werden nur protokolliert.
+ *
+ * @param PDO|null $pdo Aktive Datenbankverbindung oder null.
+ * @return bool True, wenn aktiv.
+ */
+function bug_report_is_enabled(?PDO $pdo): bool
+{
+    $raw = getenv('BUG_REPORT_ENABLED');
+    if ($raw === false) {
+        $raw = $_ENV['BUG_REPORT_ENABLED'] ?? '';
+    }
+    $envDefault = in_array(strtolower(trim((string)$raw)), ['1', 'true', 'yes', 'on'], true);
+
+    if ($pdo instanceof PDO) {
+        return app_setting_bool($pdo, 'bug_report_enabled', $envDefault);
+    }
+    return $envDefault;
+}
+
+/**
+ * Liefert die konfigurierte Empfaengeradresse fuer Bug-Reports.
+ *
+ * @doc-function live_app.includes.functions.bug_report_recipient
+ * @doc-purpose Liest die Zieladresse aus BUG_REPORT_EMAIL; ohne gueltige Adresse bleibt der Meldeweg aus.
+ * @doc-return string Empfaengeradresse oder Leerstring, wenn nicht konfiguriert.
+ *
+ * @return string Empfaengeradresse oder Leerstring.
+ */
+function bug_report_recipient(): string
+{
+    $email = trim((string)(getenv('BUG_REPORT_EMAIL') ?: ''));
+    if ($email === '') {
+        $email = trim((string)($_ENV['BUG_REPORT_EMAIL'] ?? ''));
+    }
+    if ($email === '' || strpos($email, '@') === false) {
+        return '';
+    }
+    return $email;
+}
+
 /**
  * @doc-function live_app.includes.functions.bug_report_fab
- * @doc-purpose Liefert das Markup eines schwebenden Melde-Buttons mit vorbereitetem mailto-Link zum Bug-Report.
- * @doc-return string Fertiges HTML (Stylesheet-Link und Anker) oder leerer String, wenn deaktiviert oder in einem eingebetteten Frame.
- * @doc-note Der Mailtext enthaelt die aufgerufene Seite, Uhrzeit und Browserkennung als Kontext,
- *           damit der Entwickler den Fehlerort schneller findet.
+ * @doc-purpose Liefert das Markup des schwebenden Melde-Buttons inklusive Melde-Dialog und der beiden
+ *             zugehoerigen Assets (bug-report.css, bug-report.js).
+ * @doc-param PDO|null $pdo Aktive Datenbankverbindung, um globalen Schalter und Anmeldung zu pruefen.
+ * @doc-return string Fertiges HTML oder leerer String, wenn deaktiviert, nicht angemeldet oder in einem Frame.
  * @doc-note In eingebetteten Frames (z. B. Admin-Inhalts-Iframe) wird bewusst nichts ausgegeben,
  *           damit die Melde-Moeglichkeit pro Seite nur einmal erscheint.
  *
- * @return string Fertiges HTML (Stylesheet-Link und Anker) oder leerer String.
+ * @param PDO|null $pdo Aktive Datenbankverbindung oder null.
+ * @return string Fertiges HTML oder leerer String.
  */
-function bug_report_fab(): string
+function bug_report_fab(?PDO $pdo = null): string
 {
-    // @doc-note Empfaenger: per Umgebungsvariable ueberschreibbar; die Rueckfalladresse ist ein
-    //           neutraler Platzhalter, damit keine echte Adresse im Code steht.
-    $defaultEmail = 'bugreport@example.org';
-
-    // @doc-note SEC-16: Striktes Opt-in. Der Schalter BUG_REPORT_ENABLED ist die einzige Steuerung:
-    //           ohne explizit gesetzten Wert (1/true/yes/on) wird nichts ausgegeben. Damit ist der
-    //           temporaere Melde-Button auch auf dem VPS (APP_ENV=production) per Flag aktivierbar.
-    $enabledRaw = getenv('BUG_REPORT_ENABLED');
-    if ($enabledRaw === false) {
-        $enabledRaw = $_ENV['BUG_REPORT_ENABLED'] ?? '';
+    if (!bug_report_is_enabled($pdo)) {
+        return '';
     }
-    $enabled = strtolower(trim((string)$enabledRaw));
-    if (!in_array($enabled, ['1', 'true', 'yes', 'on'], true)) {
+    if (bug_report_recipient() === '') {
         return '';
     }
 
-    $email = trim((string)(getenv('BUG_REPORT_EMAIL') ?: $defaultEmail));
-    if ($email === '' || strpos($email, '@') === false) {
+    // @doc-note Nur angemeldete Benutzer duerfen melden; oeffentliche Seiten bleiben ohne Meldeweg.
+    $currentUser = ($pdo instanceof PDO) ? auth_current_user($pdo) : null;
+    if ($pdo instanceof PDO && $currentUser === null) {
         return '';
     }
 
@@ -216,31 +262,52 @@ function bug_report_fab(): string
         return '';
     }
 
-    // @doc-note SEC-08: Basis-URL stammt aus APP_ORIGIN statt aus dem (faelschbaren) Host-Header; die Query
-    //           der aufgerufenen Seite wird entfernt, damit keine Parameter in den Mailtext gelangen.
-    $origin = webauthn_expected_origin();
-    $host = $origin !== '' ? (string)(parse_url($origin, PHP_URL_HOST) ?: '') : '';
-    $requestPath = (string)parse_url((string)($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH);
-    $pageUrl = $origin !== '' ? $origin . $requestPath : $requestPath;
+    // @doc-note Persoenliche Vorbelegung des E-Mail-Schalters aus den servergespeicherten Profil-Einstellungen.
+    $emailPref = true;
+    if ($pdo instanceof PDO && $currentUser !== null) {
+        $state = user_prefs_load($pdo, (int)($currentUser['id'] ?? 0));
+        $emailPref = (bool)($state['prefs']['bug_report_email'] ?? true);
+    }
 
-    $subject = 'Bug-Report 24h-Schwimmen' . ($host !== '' ? ' (' . $host . ')' : '');
-    $body = "Beschreibung des Fehlers:\n\n\n---\nSeite: " . $pageUrl
-        . "\nZeitpunkt: " . date('d.m.Y H:i:s')
-        . "\nBrowser: " . (string)($_SERVER['HTTP_USER_AGENT'] ?? '');
-    $href = 'mailto:' . $email
-        . '?subject=' . rawurlencode($subject)
-        . '&body=' . rawurlencode($body);
-
-    // @doc-note ARCH-01: Die Styles des Buttons liegen als eigenes Asset vor (live_web/assets/bug-report.css);
-    //           hier wird nur noch ein <link> ausgegeben, damit die Seiten ohne Inline-<style> auskommen.
     // @doc-note Der Basis-Pfad wird aus dem aufgerufenen Skript abgeleitet und entfernt zugleich ein
     //           etwaiges /dashboard/-Segment, damit auch die Dashboard-Unterseiten den Webroot treffen.
     $scriptPath = str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? ''));
     $webBase = rtrim((string)preg_replace('#/(?:dashboard/)?[^/]+\.php$#', '', $scriptPath), '/');
     $cssHref = $webBase . '/assets/bug-report.css?v=' . rawurlencode(app_asset_version('assets/bug-report.css'));
+    $jsHref = $webBase . '/assets/bug-report.js?v=' . rawurlencode(app_asset_version('assets/bug-report.js'));
+    $endpoint = $webBase . '/bug_report.php';
+    $pageUrl = (string)parse_url((string)($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH);
 
-    return '<link rel="stylesheet" href="' . escape($cssHref) . '">'
-        . '<a class="bug-report-fab" href="' . escape($href) . '" title="Fehler an den Entwickler melden" rel="noopener">🐞 Bug melden</a>';
+    $html = '<link rel="stylesheet" href="' . escape($cssHref) . '">';
+    $html .= '<script defer src="' . escape($jsHref) . '"></script>';
+    $html .= '<button type="button" class="bug-report-fab" data-bug-report-open'
+        . ' data-bug-report-endpoint="' . escape($endpoint) . '"'
+        . ' data-bug-report-page="' . escape($pageUrl) . '"'
+        . ' aria-haspopup="dialog" title="Fehler an den Entwickler melden">🐞 Bug melden</button>';
+    $html .= '<div class="bug-report-dialog" id="bug_report_dialog" role="dialog" aria-modal="true"'
+        . ' aria-labelledby="bug_report_title" hidden>';
+    $html .= '<div class="bug-report-dialog__backdrop" data-bug-report-close></div>';
+    $html .= '<div class="bug-report-dialog__panel" role="document">';
+    $html .= '<h2 class="bug-report-dialog__title" id="bug_report_title">Fehler melden</h2>';
+    $html .= '<p class="muted u-m-block-10">Beschreibe den Fehler möglichst genau. Optional kannst du einen Screenshot des Bildschirms anhängen.</p>';
+    $html .= '<form id="bug_report_form" novalidate>';
+    $html .= '<input type="hidden" name="csrf_token" value="' . escape(csrf_token_get()) . '">';
+    $html .= '<div class="field"><label for="bug_report_description">Beschreibung</label>'
+        . '<textarea id="bug_report_description" name="description" rows="5" maxlength="5000"'
+        . ' placeholder="Was ist passiert? Was hast du erwartet?" required></textarea></div>';
+    $html .= '<div class="field"><label for="bug_report_screenshot">Screenshot (optional)</label>'
+        . '<input type="file" id="bug_report_screenshot" name="screenshot" accept="image/png,image/jpeg,image/webp">'
+        . '<div class="bug-report-capture">'
+        . '<button type="button" class="btn btn-secondary" data-bug-report-capture>Screenshot aufnehmen</button>'
+        . '<span class="muted" data-bug-report-capture-hint></span>'
+        . '</div>'
+        . '<div class="bug-report-preview" data-bug-report-preview hidden></div></div>';
+    $html .= '<label class="bug-report-email-toggle"><input type="checkbox" name="send_email" value="1"'
+        . ($emailPref ? ' checked' : '') . '> <span>Bericht per E-Mail an den Entwickler senden</span></label>';
+    $html .= '<div class="actions"><button type="submit" class="btn btn-primary" data-bug-report-submit>Bericht senden</button>'
+        . '<button type="button" class="btn btn-secondary" data-bug-report-close>Abbrechen</button></div>';
+    $html .= '<p class="muted bug-report-dialog__status" role="status" aria-live="polite" data-bug-report-status></p>';
+    $html .= '</form></div></div>';
+
+    return $html;
 }
-
-

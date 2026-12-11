@@ -151,6 +151,6 @@ if (isset($_GET['format']) && (string)$_GET['format'] === 'json') {
     </div>
 
     <script src="<?php echo escape($rootBase . '/assets/event_live.js'); ?>?v=<?php echo escape(app_asset_version('assets/event_live.js')); ?>"></script>
-<?php echo bug_report_fab(); ?>
+<?php echo bug_report_fab($pdo); ?>
 </body>
 </html>

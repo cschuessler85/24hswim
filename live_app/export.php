@@ -889,6 +889,7 @@ try {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Daten exportieren</title>
   <link rel="stylesheet" href="<?= export_html($assetBase . '/assets/style.css') ?>?v=<?= export_html(app_asset_version('assets/style.css')) ?>">
+  <?php echo user_prefs_island_html($pdo, $currentUser ?? null); ?>
   <script src="<?= export_html($assetBase . '/assets/theme-init.js') ?>?v=<?= export_html(app_asset_version('assets/theme-init.js')) ?>"></script>
   <link rel="stylesheet" href="<?= export_html($assetBase . '/assets/export.css') ?>?v=<?= export_html(app_asset_version('assets/export.css')) ?>">
 </head>
@@ -1101,6 +1102,6 @@ try {
   <script src="<?= export_html($assetBase . '/assets/theme-toggle.js') ?>?v=<?= export_html(app_asset_version('assets/theme-toggle.js')) ?>"></script>
   <script src="<?= export_html($assetBase . '/assets/app.js') ?>?v=<?= export_html(app_asset_version('assets/app.js')) ?>"></script>
   <script src="<?= export_html($assetBase . '/assets/export.js') ?>?v=<?= export_html(app_asset_version('assets/export.js')) ?>"></script>
-  <?php echo bug_report_fab(); ?>
+  <?php echo bug_report_fab($pdo); ?>
 </body>
 </html>

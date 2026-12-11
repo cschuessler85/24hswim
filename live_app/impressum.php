@@ -101,6 +101,5 @@ $assetBase = $assetBase === '' ? '' : $assetBase;
       </div>
     </div>
     <script src="<?php echo escape($assetBase . '/assets/app.js'); ?>?v=<?php echo escape(app_asset_version('assets/app.js')); ?>"></script>
-    <?php echo bug_report_fab(); ?>
   </body>
 </html>

@@ -77,6 +77,10 @@ function dokumentation_catalog(): array
             ['key' => 'software-doku', 'file' => 'SOFTWARE-DOKU.md', 'title' => 'Technische Softwaredokumentation', 'hint' => 'Bausteine und Automatismen der Doku-Pipeline.'],
             ['key' => 'schnittstelle-lanecounter', 'file' => 'SCHNITTSTELLE_LANECOUNTER.md', 'title' => 'Schnittstelle Check Deck ↔ LaneCounter', 'hint' => 'Datenfluss und Felder der Brücke.'],
             ['key' => 'funktionsdiagramm', 'file' => 'funktionsdiagramm.html', 'title' => 'Interaktive Architektur-Visualisierung', 'hint' => 'Funktionsdiagramm des Systems.'],
+            ['key' => 'server-struktur', 'file' => 'SERVER_STRUKTUR.html', 'title' => 'Server-Struktur & Rechtekonzept', 'hint' => 'Verzeichnisbaum, Pfade und chmod/chown-Konzept des Servers.'],
+        ],
+        'Lernen & Selbsttest' => [
+            ['key' => 'wissenstest', 'file' => 'WISSENSTEST.html', 'title' => 'Wissenstest (Check Deck, LaneCounter, MariaDB)', 'hint' => 'Interaktiver Selbsttest mit Themenauswahl, Schwierigkeit und Auswertung.'],
         ],
         'Test & Simulation' => [
             ['key' => 'server-testanleitung', 'file' => 'SERVER_TESTANLEITUNG.md', 'title' => 'Server-Testanleitung', 'hint' => 'Vollständige Testschritte für Check Deck und LaneCounter.'],
@@ -178,6 +182,7 @@ $doc_groups = dokumentation_catalog();
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Dokumentation – <?php echo escape(EVENT_NAME); ?> (<?php echo escape(ORG_NAME); ?>)</title>
     <link rel="stylesheet" href="<?php echo escape($assetBase . '/assets/style.css'); ?>?v=<?php echo escape(app_asset_version('assets/style.css')); ?>" />
+    <?php echo user_prefs_island_html($pdo, $current_user ?? null); ?>
     <script src="<?php echo escape($assetBase . '/assets/theme-init.js'); ?>?v=<?php echo escape(app_asset_version('assets/theme-init.js')); ?>"></script>
   </head>
   <body>
